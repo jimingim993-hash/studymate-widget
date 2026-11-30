@@ -1,0 +1,908 @@
+/* 공부메이트 StudyMate — widget logic */
+(() => {
+  'use strict';
+
+  /* ─────────────── 상수 · 기본값 ─────────────── */
+  const WAGE_DEFAULT = 10320;
+  const KEY = 'studymate.v1';
+  const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+  const ACCENTS = {
+    sage:     { name: '세이지', main: '#8FB79B', deep: '#5F8E71' },
+    peach:    { name: '복숭아', main: '#E8A98F', deep: '#B0684C' },
+    lavender: { name: '라벤더', main: '#A79BD1', deep: '#6E5FA0' },
+    sky:      { name: '하늘',   main: '#86AFCB', deep: '#4E7F9F' },
+    gold:     { name: '골드',   main: '#D9A441', deep: '#98701F' }
+  };
+  const BADGE_PRESETS = ['기말 D-8', '오늘도 화이팅', '집중 모드', '한 걸음씩', '스스로에게 선물', '조용히 쌓이는 중'];
+
+  /* ─────────────── 캐릭터 SVG ─────────────── */
+  const LEG = (x) => `<rect class="leg" x="${x}" y="53.5" width="5.4" height="8.4" rx="2.7" fill="currentColor"/>`;
+
+  const CHARACTERS = {
+    husky: {
+      name: '허스키',
+      face: '#F7F9FC',
+      svg: `
+      <g class="body">
+        <path d="M47 46.5c5-1.1 7.4-5 6.7-9.4" fill="none" stroke="#C3CBD6" stroke-width="5.2" stroke-linecap="round"/>
+        <rect class="legL" x="25" y="52.5" width="5.2" height="8.6" rx="2.6" fill="#E7EDF4"/>
+        <rect class="legR" x="33.6" y="52.5" width="5.2" height="8.6" rx="2.6" fill="#E7EDF4"/>
+        <ellipse cx="32" cy="49" rx="12.8" ry="8.6" fill="#F8FAFD" stroke="#E1E6ED" stroke-width="1.2"/>
+        <g class="earL">
+          <path d="M17.6 22 19.8 6.2c.2-1.3 1.8-1.7 2.7-.8l8.2 7.8z" fill="#A9B6C6"/>
+          <path d="M20.3 19.6 21.7 10l5.2 4.9z" fill="#F0C9C9"/>
+        </g>
+        <g class="earR">
+          <path d="M46.4 22 44.2 6.2c-.2-1.3-1.8-1.7-2.7-.8l-8.2 7.8z" fill="#A9B6C6"/>
+          <path d="M43.7 19.6 42.3 10l-5.2 4.9z" fill="#F0C9C9"/>
+        </g>
+        <circle cx="32" cy="30.5" r="16.8" fill="#FCFDFF" stroke="#E1E6ED" stroke-width="1.2"/>
+        <path d="M15.4 27.8c1.7-9.4 8.5-13.6 16.6-13.6s14.9 4.2 16.6 13.6c-4.8-4.5-10.2-6.3-16.6-6.3s-11.8 1.8-16.6 6.3z" fill="#AEBBCB"/>
+        <ellipse cx="25.2" cy="31.4" rx="2.2" ry="2.7" fill="#3A3A3F"/>
+        <ellipse cx="38.8" cy="31.4" rx="2.2" ry="2.7" fill="#3A3A3F"/>
+        <circle cx="24.5" cy="30.4" r=".8" fill="#fff"/>
+        <circle cx="38.1" cy="30.4" r=".8" fill="#fff"/>
+        <ellipse cx="32" cy="38.6" rx="9.2" ry="7" fill="#FFFFFF"/>
+        <path d="M29.6 36.7h4.8c.7 0 1.1.6.9 1.2-.5 1.6-2 2.6-3.3 2.6s-2.8-1-3.3-2.6c-.2-.6.2-1.2.9-1.2z" fill="#4C4A4E"/>
+        <path d="M32 40.7v1.6M32 42.3c-.9 1.4-2.4 1.6-3.3.5M32 42.3c.9 1.4 2.4 1.6 3.3.5" fill="none" stroke="#8B857E" stroke-width=".9" stroke-linecap="round"/>
+        <ellipse cx="19.9" cy="37.7" rx="3.3" ry="2.1" fill="#F6C6C0" opacity=".72"/>
+        <ellipse cx="44.1" cy="37.7" rx="3.3" ry="2.1" fill="#F6C6C0" opacity=".72"/>
+      </g>`
+    },
+    rabbit: {
+      name: '토끼',
+      face: '#FFFDFA',
+      svg: `
+      <g class="body">
+        <g class="earL">
+          <ellipse cx="24.4" cy="12.4" rx="4.5" ry="11.6" fill="#FFFDFB" stroke="#EFE6DE" stroke-width="1.2" transform="rotate(-8 24.4 12.4)"/>
+          <ellipse cx="24.4" cy="13" rx="2" ry="7.8" fill="#F6CDD2" transform="rotate(-8 24.4 13)"/>
+        </g>
+        <g class="earR">
+          <ellipse cx="39.6" cy="12.4" rx="4.5" ry="11.6" fill="#FFFDFB" stroke="#EFE6DE" stroke-width="1.2" transform="rotate(8 39.6 12.4)"/>
+          <ellipse cx="39.6" cy="13" rx="2" ry="7.8" fill="#F6CDD2" transform="rotate(8 39.6 13)"/>
+        </g>
+        <rect class="legL" x="25" y="52.5" width="5.2" height="8.6" rx="2.6" fill="#F6EEE6"/>
+        <rect class="legR" x="33.6" y="52.5" width="5.2" height="8.6" rx="2.6" fill="#F6EEE6"/>
+        <ellipse cx="32" cy="49" rx="12.4" ry="8.4" fill="#FFFDFB" stroke="#EFE6DE" stroke-width="1.2"/>
+        <circle cx="32" cy="31" r="16.8" fill="#FFFDFB" stroke="#EFE6DE" stroke-width="1.2"/>
+        <ellipse cx="25.2" cy="31.8" rx="2.2" ry="2.7" fill="#4A423C"/>
+        <ellipse cx="38.8" cy="31.8" rx="2.2" ry="2.7" fill="#4A423C"/>
+        <circle cx="24.5" cy="30.8" r=".8" fill="#fff"/>
+        <circle cx="38.1" cy="30.8" r=".8" fill="#fff"/>
+        <path d="M30.9 37.4h2.2c.5 0 .8.5.6.9-.4.9-1.1 1.4-1.7 1.4s-1.3-.5-1.7-1.4c-.2-.4.1-.9.6-.9z" fill="#E79B9B"/>
+        <path d="M32 39.7v1.2M32 40.9c-.9 1.3-2.3 1.4-3.1.4M32 40.9c.9 1.3 2.3 1.4 3.1.4" fill="none" stroke="#A08A7C" stroke-width=".9" stroke-linecap="round"/>
+        <ellipse cx="19.6" cy="37.4" rx="3.4" ry="2.2" fill="#F8C7C6" opacity=".8"/>
+        <ellipse cx="44.4" cy="37.4" rx="3.4" ry="2.2" fill="#F8C7C6" opacity=".8"/>
+      </g>`
+    },
+    cat: {
+      name: '고양이',
+      face: '#F6DFC9',
+      svg: `
+      <g class="body">
+        <path d="M46.6 45.4c4.6-1 7-4.6 6.6-8.6" fill="none" stroke="#E3C3A5" stroke-width="4.6" stroke-linecap="round"/>
+        <rect class="legL" x="25" y="52.5" width="5.2" height="8.6" rx="2.6" fill="#EDD3B9"/>
+        <rect class="legR" x="33.6" y="52.5" width="5.2" height="8.6" rx="2.6" fill="#EDD3B9"/>
+        <ellipse cx="32" cy="49" rx="12.6" ry="8.5" fill="#F8E3CE" stroke="#EBD2B8" stroke-width="1.2"/>
+        <g class="earL">
+          <path d="M16.6 25.4 17.4 8.6c.1-1.4 1.7-2 2.8-1l9 8.4z" fill="#F3D6B9"/>
+          <path d="M19.4 22.6l.6-9.4 5.4 5z" fill="#F0BDBD"/>
+        </g>
+        <g class="earR">
+          <path d="M47.4 25.4 46.6 8.6c-.1-1.4-1.7-2-2.8-1l-9 8.4z" fill="#F3D6B9"/>
+          <path d="M44.6 22.6l-.6-9.4-5.4 5z" fill="#F0BDBD"/>
+        </g>
+        <circle cx="32" cy="31.4" r="16.6" fill="#FAE8D6" stroke="#EBD2B8" stroke-width="1.2"/>
+        <path d="M27.4 17.6c1 2.2 1.4 4.4 1.2 6.6M32 16.8c.4 2.4.4 4.8 0 7M36.6 17.6c-1 2.2-1.4 4.4-1.2 6.6" fill="none" stroke="#E3C09C" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M22.6 31.4c1.2-1.6 3.2-1.6 4.4 0M37 31.4c1.2-1.6 3.2-1.6 4.4 0" fill="none" stroke="#4A423C" stroke-width="1.9" stroke-linecap="round"/>
+        <path d="M30.7 37.6h2.6c.5 0 .8.5.6 1-.4 1-1.2 1.5-1.9 1.5s-1.5-.5-1.9-1.5c-.2-.5.1-1 .6-1z" fill="#E08E8E"/>
+        <path d="M32 40.1v1M32 41.1c-.8 1.1-2 1.2-2.8.3M32 41.1c.8 1.1 2 1.2 2.8.3" fill="none" stroke="#A0846C" stroke-width=".85" stroke-linecap="round"/>
+        <path d="M15.6 35.4 9.6 34.2M15.8 38.2 9.6 38.8M48.4 35.4l6-1.2M48.2 38.2l6.2.6" stroke="#DCC0A0" stroke-width="1" stroke-linecap="round"/>
+        <ellipse cx="19.4" cy="37.6" rx="3.2" ry="2" fill="#F3B9AE" opacity=".6"/>
+        <ellipse cx="44.6" cy="37.6" rx="3.2" ry="2" fill="#F3B9AE" opacity=".6"/>
+      </g>`
+    },
+    chick: {
+      name: '병아리',
+      face: '#FBE08A',
+      svg: `
+      <g class="body">
+        <path d="M31 6.4c1.4-2.2 4.4-2 5.4-.2" fill="none" stroke="#EFC96A" stroke-width="2.2" stroke-linecap="round"/>
+        <rect class="legL" x="26.4" y="53" width="3.4" height="7.6" rx="1.7" fill="#E9A85C"/>
+        <rect class="legR" x="34.2" y="53" width="3.4" height="7.6" rx="1.7" fill="#E9A85C"/>
+        <ellipse cx="32" cy="48.6" rx="13" ry="9" fill="#FCE48F" stroke="#F0CE72" stroke-width="1.2"/>
+        <circle cx="32" cy="31.6" r="17" fill="#FDE998" stroke="#F0CE72" stroke-width="1.2"/>
+        <ellipse cx="25" cy="31.6" rx="2.2" ry="2.8" fill="#4A423C"/>
+        <ellipse cx="39" cy="31.6" rx="2.2" ry="2.8" fill="#4A423C"/>
+        <circle cx="24.3" cy="30.6" r=".85" fill="#fff"/>
+        <circle cx="38.3" cy="30.6" r=".85" fill="#fff"/>
+        <path d="M28.6 37.4h6.8c.9 0 1.4.9.9 1.6L32 43.4l-4.3-4.4c-.5-.7 0-1.6.9-1.6z" fill="#F0A64E"/>
+        <ellipse cx="19.4" cy="37.8" rx="3.4" ry="2.2" fill="#F5B49A" opacity=".65"/>
+        <ellipse cx="44.6" cy="37.8" rx="3.4" ry="2.2" fill="#F5B49A" opacity=".65"/>
+        <path d="M17.4 47.4c-2.6-.4-4.2-2.2-4-4.4M46.6 47.4c2.6-.4 4.2-2.2 4-4.4" fill="none" stroke="#EFCB6F" stroke-width="2.4" stroke-linecap="round"/>
+      </g>`
+    },
+    bear: {
+      name: '곰',
+      face: '#D9B18A',
+      svg: `
+      <g class="body">
+        <rect class="legL" x="24.6" y="52.5" width="5.6" height="8.6" rx="2.8" fill="#C79C74"/>
+        <rect class="legR" x="33.8" y="52.5" width="5.6" height="8.6" rx="2.8" fill="#C79C74"/>
+        <ellipse cx="32" cy="49" rx="13" ry="8.6" fill="#D7AC83" stroke="#C79C74" stroke-width="1.2"/>
+        <g class="earL"><circle cx="19.4" cy="18.6" r="7" fill="#D7AC83" stroke="#C79C74" stroke-width="1.2"/><circle cx="19.4" cy="18.6" r="3.4" fill="#EBCBB0"/></g>
+        <g class="earR"><circle cx="44.6" cy="18.6" r="7" fill="#D7AC83" stroke="#C79C74" stroke-width="1.2"/><circle cx="44.6" cy="18.6" r="3.4" fill="#EBCBB0"/></g>
+        <circle cx="32" cy="31.6" r="17" fill="#DEB68F" stroke="#C79C74" stroke-width="1.2"/>
+        <ellipse cx="25.2" cy="30.6" rx="2.1" ry="2.6" fill="#3F3934"/>
+        <ellipse cx="38.8" cy="30.6" rx="2.1" ry="2.6" fill="#3F3934"/>
+        <circle cx="24.5" cy="29.7" r=".8" fill="#fff"/>
+        <circle cx="38.1" cy="29.7" r=".8" fill="#fff"/>
+        <ellipse cx="32" cy="38.8" rx="8.6" ry="6.4" fill="#F1DCC6"/>
+        <path d="M29.8 36.8h4.4c.5 0 .8.5.7 1-.3 1.2-1.5 2-2.9 2s-2.6-.8-2.9-2c-.1-.5.2-1 .7-1z" fill="#4C4238"/>
+        <path d="M32 40.2v1.4M32 41.6c-.8 1.2-2.2 1.3-3 .3M32 41.6c.8 1.2 2.2 1.3 3 .3" fill="none" stroke="#9B8570" stroke-width=".85" stroke-linecap="round"/>
+        <ellipse cx="19.4" cy="37" rx="3.2" ry="2" fill="#EFA79B" opacity=".55"/>
+        <ellipse cx="44.6" cy="37" rx="3.2" ry="2" fill="#EFA79B" opacity=".55"/>
+      </g>`
+    }
+  };
+
+  function charMarkup(key) {
+    const c = CHARACTERS[key] || CHARACTERS.husky;
+    return `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">${c.svg}</svg>`;
+  }
+
+  /* ─────────────── 상태 ─────────────── */
+  const DEFAULT = () => ({
+    version: 1,
+    settings: {
+      wage: WAGE_DEFAULT,
+      goalHours: 3,
+      ddayName: '기말',
+      ddayDate: '2026-12-08',
+      theme: 'light',
+      character: 'husky',
+      badge: '기말 D-8',
+      accent: 'sage'
+    },
+    days: {},
+    total: { seconds: 0, earned: 0 },
+    memos: [],
+    todos: [],
+    goals: [],
+    timer: { running: false, lastAt: null }
+  });
+
+  let S = DEFAULT();
+  let viewY, viewM, selectedKey;
+  let lastSavedAt = 0;
+  let lastRenderSig = '';
+
+  const $ = (id) => document.getElementById(id);
+  const pad = (n) => String(n).padStart(2, '0');
+  const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const todayKey = () => keyOf(new Date());
+  const uid = () => Math.random().toString(36).slice(2, 9);
+  const won = (n) => '₩' + Math.round(n || 0).toLocaleString('ko-KR');
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  function dayOf(key) {
+    if (!S.days[key]) S.days[key] = { seconds: 0, earned: 0, memo: '', events: [], firstStart: '' };
+    const d = S.days[key];
+    d.events = d.events || [];
+    d.memo = d.memo || '';
+    return d;
+  }
+  const today = () => dayOf(todayKey());
+
+  function merge(raw) {
+    const base = DEFAULT();
+    if (!raw || typeof raw !== 'object') return base;
+    const s = raw.settings || {};
+    base.settings = Object.assign(base.settings, s);
+    base.days = raw.days && typeof raw.days === 'object' ? raw.days : {};
+    base.total = Object.assign(base.total, raw.total || {});
+    base.memos = Array.isArray(raw.memos) ? raw.memos : [];
+    base.todos = Array.isArray(raw.todos) ? raw.todos : [];
+    base.goals = Array.isArray(raw.goals) ? raw.goals : [];
+    base.timer = Object.assign(base.timer, raw.timer || {});
+    return base;
+  }
+
+  /* ─────────────── 저장 ─────────────── */
+  function save(force) {
+    const now = Date.now();
+    if (!force && now - lastSavedAt < 400) return;
+    lastSavedAt = now;
+    const json = JSON.stringify(S);
+    try { localStorage.setItem(KEY, json); } catch (e) {}
+    if (window.studymate && window.studymate.save) {
+      try { window.studymate.save(json); } catch (e) {}
+    }
+  }
+
+  /* ─────────────── 테마 · 꾸미기 ─────────────── */
+  function applyTheme() {
+    document.documentElement.dataset.theme = S.settings.theme;
+    $('themeBtn').textContent = S.settings.theme === 'dark' ? '라이트' : '다크';
+    const seg = $('themeSeg');
+    if (seg) [...seg.children].forEach(b => b.classList.toggle('on', b.dataset.themeSet === S.settings.theme));
+    applyAccent();
+  }
+
+  function applyAccent() {
+    const a = ACCENTS[S.settings.accent] || ACCENTS.sage;
+    const root = document.documentElement.style;
+    root.setProperty('--accent', a.main);
+    root.setProperty('--accent-deep', S.settings.theme === 'dark' ? a.main : a.deep);
+    root.setProperty('--accent-soft', S.settings.theme === 'dark'
+      ? `color-mix(in srgb, ${a.main} 22%, transparent)`
+      : `color-mix(in srgb, ${a.main} 22%, #FFFFFF)`);
+  }
+
+  function applyCharacter() {
+    const key = S.settings.character;
+    $('walker').innerHTML = charMarkup(key);
+    $('miniChar').innerHTML = charMarkup(key);
+    if ($('decoPreview')) {
+      $('decoPreview').innerHTML = `<div style="width:44px;height:44px">${charMarkup(key)}</div>
+        <div class="pv"><b>${escapeHTML(S.settings.badge || '오늘도 화이팅')}</b>
+        <span>시급 ${won(S.settings.wage)} · 하루 ${fmtHours(S.settings.goalHours)}</span></div>`;
+      const sv = $('decoPreview').querySelector('svg');
+      if (sv) { sv.style.width = '44px'; sv.style.height = '44px'; }
+    }
+  }
+
+  function renderDeco() {
+    const list = $('charList');
+    list.innerHTML = Object.keys(CHARACTERS).map(k =>
+      `<button data-char="${k}" class="${k === S.settings.character ? 'on' : ''}">
+        ${charMarkup(k)}<span>${CHARACTERS[k].name}</span></button>`).join('');
+    const chips = $('badgeList');
+    const all = [...new Set([...BADGE_PRESETS, S.settings.badge].filter(Boolean))];
+    chips.innerHTML = all.map(b =>
+      `<button data-badge="${escapeAttr(b)}" class="${b === S.settings.badge ? 'on' : ''}">${escapeHTML(b)}</button>`).join('');
+    $('badgeCustom').value = BADGE_PRESETS.includes(S.settings.badge) ? '' : S.settings.badge;
+    $('colorList').innerHTML = Object.keys(ACCENTS).map(k =>
+      `<button data-accent="${k}" class="${k === S.settings.accent ? 'on' : ''}"
+        style="background:${ACCENTS[k].main}" title="${ACCENTS[k].name}"></button>`).join('');
+    applyCharacter();
+  }
+
+  /* ─────────────── 렌더: 히어로 · 머니 ─────────────── */
+  function fmtHours(h) {
+    return Number.isInteger(h) ? `${h}시간` : `${Math.floor(h)}시간 ${Math.round((h % 1) * 60)}분`;
+  }
+  function fmtLeft(sec) {
+    sec = Math.max(0, sec);
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+    return h > 0 ? `${h}시간 ${m}분` : `${m}분`;
+  }
+
+  function renderHero() {
+    const d = today();
+    const goalSec = S.settings.goalHours * 3600;
+    const left = Math.max(0, goalSec - d.seconds);
+    const pct = clamp((d.seconds / goalSec) * 100, 0, 100);
+    const h = Math.floor(left / 3600), m = Math.floor((left % 3600) / 60);
+
+    const clock = $('clock');
+    clock.innerHTML = `<b>${h}</b><i>시간</i><b>${pad(m)}</b><i>분</i>`;
+    $('goalChip').textContent = S.settings.badge || '오늘도 화이팅';
+    $('pctText').textContent = Math.round(pct) + '%';
+    $('leftText').textContent = left <= 0 ? '목표 달성' : fmtLeft(left) + ' 남음';
+    $('fill').style.width = pct + '%';
+    $('walker').style.left = `calc(${pct}% - ${pct * 0.001}px)`;
+    $('walker').style.left = pct + '%';
+
+    // 오늘 하루 타임라인
+    const now = new Date();
+    const mins = now.getHours() * 60 + now.getMinutes();
+    $('nowText').textContent = `지금 ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    $('dlDot').style.left = (mins / 1440) * 100 + '%';
+    $('dlFill').style.width = (mins / 1440) * 100 + '%';
+    $('firstStart').textContent = d.firstStart ? `시작 ${d.firstStart}` : '시작 —';
+
+    // 머니
+    const earned = d.earned || 0;
+    $('earned').innerHTML = `<span class="cur">₩</span>${Math.floor(earned).toLocaleString('ko-KR')}`;
+    $('earnedPct').textContent = Math.round(clamp((earned / (goalSec * S.settings.wage / 3600)) * 100, 0, 999)) + '%';
+    $('wageLine').textContent = `시급 ${won(S.settings.wage)} · 하루 ${fmtHours(S.settings.goalHours)}`;
+    $('totalLine').textContent = `누적 ${won(S.total.earned)}`;
+    const g = S.goals[0];
+    $('goalLine').textContent = g
+      ? `${g.title}까지 ${Math.round(clamp((S.total.earned / Math.max(1, g.amount)) * 100, 0, 100))}%`
+      : (ddayText() || '목표를 더해보세요');
+
+    // 접힌 미니
+    $('miniTime').textContent = `${h}:${pad(m)}`;
+    $('miniWon').textContent = won(earned);
+
+    const running = S.timer.running;
+    $('playBtn').classList.toggle('running', running);
+    $('playIco').textContent = running ? '❚❚' : '▶';
+    $('playLabel').textContent = running ? '일시정지' : '시작';
+    $('walker').classList.toggle('walking', running);
+    $('miniChar').classList.toggle('walking', running);
+
+    const title = `${pad(h)}:${pad(m)} · ${won(earned)} · 공부메이트`;
+    document.title = title;
+  }
+
+  function ddayText() {
+    const { ddayName, ddayDate } = S.settings;
+    if (!ddayDate) return '';
+    const t = new Date(ddayDate + 'T00:00:00');
+    if (isNaN(t)) return '';
+    const n = new Date(); n.setHours(0, 0, 0, 0);
+    const diff = Math.round((t - n) / 86400000);
+    if (diff === 0) return `${ddayName || 'D-데이'} D-DAY`;
+    return `${ddayName || 'D-데이'} ${diff > 0 ? 'D-' + diff : 'D+' + -diff}`;
+  }
+
+  /* ─────────────── 타이머 ─────────────── */
+  function accrue(dt) {
+    const d = today();
+    if (!d.firstStart) {
+      const n = new Date();
+      d.firstStart = `${pad(n.getHours())}:${pad(n.getMinutes())}`;
+    }
+    const rate = S.settings.wage / 3600;
+    d.seconds += dt;
+    d.earned = (d.earned || 0) + dt * rate;
+    S.total.seconds += dt;
+    S.total.earned = (S.total.earned || 0) + dt * rate;
+  }
+
+  function setRunning(on) {
+    if (on && !S.timer.running) {
+      S.timer.running = true;
+      S.timer.lastAt = Date.now();
+      toast('공부 시작 · 1분에 ' + won(S.settings.wage / 60) + '씩 쌓여요');
+    } else if (!on && S.timer.running) {
+      S.timer.running = false;
+      S.timer.lastAt = null;
+      toast('잠깐 쉬는 중 · 여기까지 ' + won(today().earned));
+    }
+    save(true); renderHero();
+  }
+
+  function loop() {
+    const now = Date.now();
+    if (S.timer.running) {
+      const last = S.timer.lastAt || now;
+      let dt = (now - last) / 1000;
+      if (dt > 30) dt = 1; // 창이 잠들었다 깼을 때 과적립 방지
+      if (dt > 0) { accrue(dt); S.timer.lastAt = now; }
+      renderHero();
+      if (now - lastSavedAt > 5000) save(true);
+      if (S.settings.theme) {}
+      if (Math.random() < 0.06) spawnCoin();
+    }
+  }
+
+  function spawnCoin() {
+    const pct = clamp((today().seconds / (S.settings.goalHours * 3600)) * 100, 2, 98);
+    const el = document.createElement('span');
+    el.className = 'coin';
+    el.style.left = pct + '%';
+    el.textContent = '+' + won(S.settings.wage / 3600 * 6);
+    $('track').appendChild(el);
+    setTimeout(() => el.remove(), 1600);
+  }
+
+  /* ─────────────── 탭 ─────────────── */
+  function switchTab(tab) {
+    [...$('tabs').querySelectorAll('button')].forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+    ['cal', 'memo', 'todo', 'goal'].forEach(t => $('panel-' + t).classList.toggle('on', t === tab));
+    const idx = ['cal', 'memo', 'todo', 'goal'].indexOf(tab);
+    $('tabInk').style.left = idx * 25 + '%';
+    if (tab === 'cal') renderCalendar();
+    if (tab === 'memo') renderMemos();
+    if (tab === 'todo') renderTodos();
+    if (tab === 'goal') renderGoals();
+  }
+
+  /* ─────────────── 캘린더 ─────────────── */
+  function renderCalendar() {
+    const y = viewY, m = viewM;
+    $('calTitle').textContent = `${y}. ${pad(m + 1)}`;
+    let sum = 0;
+    Object.keys(S.days).forEach(k => {
+      const [yy, mm] = k.split('-').map(Number);
+      if (yy === y && mm === m + 1) sum += S.days[k].earned || 0;
+    });
+    $('calSum').textContent = `이번 달 ${won(sum)}`;
+
+    const first = new Date(y, m, 1);
+    const startOffset = first.getDay();
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+    const prevDays = new Date(y, m, 0).getDate();
+    const cells = [];
+    const tk = todayKey();
+
+    for (let i = 0; i < startOffset; i++) {
+      const day = prevDays - startOffset + 1 + i;
+      const d = new Date(y, m - 1, day);
+      cells.push({ day, dim: true, key: keyOf(d) });
+    }
+    for (let day = 1; day <= daysInMonth; day++) {
+      const d = new Date(y, m, day);
+      cells.push({ day, dim: false, key: keyOf(d) });
+    }
+    while (cells.length % 7 !== 0 || cells.length < 35) cells.push({ day: cells.length, dim: true, blank: true });
+    const shown = cells.slice(0, 42);
+
+    $('calGrid').innerHTML = shown.map(c => {
+      if (c.blank) return '<span class="cell dim"></span>';
+      const rec = S.days[c.key];
+      const has = rec && rec.seconds > 0;
+      return `<button class="cell ${c.dim ? 'dim' : ''} ${c.key === tk ? 'today' : ''} ${c.key === selectedKey ? 'sel' : ''} ${has ? 'has-money' : ''}" data-date="${c.key}">
+        <span class="num">${c.day}</span>
+        ${has ? `<span class="won">${Math.round(rec.earned / 1000) > 0 ? Math.round(rec.earned / 1000) + '천' : ''}</span>` : '<span class="dot empty"></span>'}
+      </button>`;
+    }).join('');
+
+    renderDayDetail();
+    const g = S.settings.goalHours;
+    $('calNote').textContent = `하루 ${fmtHours(g)}을 채우면 ${won(g * S.settings.wage)} — 조금만 더!`;
+  }
+
+  function renderDayDetail() {
+    const key = selectedKey;
+    const d = new Date(key + 'T00:00:00');
+    $('ddTitle').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEKDAYS[d.getDay()]})`;
+    const rec = S.days[key] || { seconds: 0, earned: 0, memo: '', events: [] };
+    const h = Math.floor(rec.seconds / 3600), mi = Math.floor((rec.seconds % 3600) / 60);
+    $('ddStat').textContent = `${h > 0 ? h + '시간 ' : ''}${mi}분 · ${won(rec.earned)}`;
+    $('ddEvents').innerHTML = (rec.events || []).map(e =>
+      `<span class="ev">${escapeHTML(e.text)}<button data-del-ev="${e.id}">×</button></span>`).join('') ||
+      '<span class="ev" style="opacity:.55;border-style:dashed">일정 없음</span>';
+    const memo = $('ddMemo');
+    if (document.activeElement !== memo) memo.value = rec.memo || '';
+  }
+
+  /* ─────────────── 메모 ─────────────── */
+  function renderMemos() {
+    if (!S.memos.length) {
+      $('memoList').innerHTML = '<li class="empty">첫 메모를 남겨보세요 🌱</li>';
+      return;
+    }
+    $('memoList').innerHTML = S.memos.map(m => `
+      <li data-memo="${m.id}">
+        <span class="txt" contenteditable="true" spellcheck="false">${escapeHTML(m.text)}</span>
+        <span class="time">${stamp(m.ts)}</span>
+        <button class="del" data-del-memo="${m.id}">×</button>
+      </li>`).join('');
+  }
+
+  function stamp(ts) {
+    const d = new Date(ts);
+    return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  /* ─────────────── 할 일 ─────────────── */
+  function renderTodos() {
+    if (!S.todos.length) {
+      $('todoList').innerHTML = '<li class="empty">오늘 할 일을 적어보세요 ✏️</li>';
+    } else {
+      $('todoList').innerHTML = S.todos.map(t => `
+        <li class="${t.done ? 'done' : ''}" data-todo="${t.id}">
+          <button class="box" data-toggle-todo="${t.id}">✓</button>
+          <span class="txt">${escapeHTML(t.text)}</span>
+          <button class="del" data-del-todo="${t.id}">×</button>
+        </li>`).join('');
+    }
+    const left = S.todos.filter(t => !t.done).length;
+    $('todoHint').textContent = S.todos.length ? `남은 일 ${left}개 · 완료 ${S.todos.length - left}개` : '남은 일 0개';
+  }
+
+  /* ─────────────── 목표 ─────────────── */
+  function renderGoals() {
+    $('goalTotal').textContent = won(S.total.earned);
+    if (!S.goals.length) {
+      $('goalList').innerHTML = '<li class="goal" style="text-align:center;color:var(--mute);font-size:9.5px">사고 싶은 것과 목표 금액을 적으면<br>공부한 만큼 채워져요</li>';
+      return;
+    }
+    $('goalList').innerHTML = S.goals.map(g => {
+      const pct = clamp((S.total.earned / Math.max(1, g.amount)) * 100, 0, 100);
+      const rest = Math.max(0, g.amount - S.total.earned);
+      const hoursToGo = rest / S.settings.wage;
+      return `<li class="goal">
+        <div class="g-top"><span class="g-title">${escapeHTML(g.title)}</span><span class="g-pct">${Math.floor(pct)}%</span></div>
+        <div class="g-bar"><i style="width:${pct}%"></i></div>
+        <div class="g-foot"><span>${won(Math.min(S.total.earned, g.amount))} / ${won(g.amount)}</span>
+        <span>${rest > 0 ? '약 ' + Math.ceil(hoursToGo) + '시간 남음' : '달성 🎉'}</span></div>
+        <button class="g-del" data-del-goal="${g.id}">×</button>
+      </li>`;
+    }).join('');
+  }
+
+  /* ─────────────── 설정 ─────────────── */
+  function renderSettings() {
+    $('setGoal').value = S.settings.goalHours;
+    $('setWage').value = S.settings.wage;
+    $('setDdayName').value = S.settings.ddayName || '';
+    $('setDdayDate').value = S.settings.ddayDate || '';
+    $('wageHint').textContent = S.settings.wage === WAGE_DEFAULT
+      ? '2026년 최저시급은 10,320원이에요.'
+      : `1시간 공부하면 ${won(S.settings.wage)} — 하루 ${fmtHours(S.settings.goalHours)}이면 ${won(S.settings.wage * S.settings.goalHours)}`;
+    $('savePath').textContent = window.studymate
+      ? 'PC 앱 저장소(userData)에 자동 저장돼요.'
+      : '이 브라우저에 자동 저장돼요.';
+  }
+
+  /* ─────────────── 시트 ─────────────── */
+  function openSheet(name) {
+    ['deco', 'settings', 'guide'].forEach(n => $('sheet-' + n).classList.toggle('open', n === name));
+    [...$('menu').querySelectorAll('[data-nav]')].forEach(b => b.classList.toggle('on', b.dataset.nav === name));
+    if (name === 'deco') renderDeco();
+    if (name === 'settings') renderSettings();
+  }
+  function closeSheets() {
+    ['deco', 'settings', 'guide'].forEach(n => $('sheet-' + n).classList.remove('open'));
+    [...$('menu').querySelectorAll('[data-nav]')].forEach(b => b.classList.toggle('on', b.dataset.nav === 'home'));
+  }
+
+  /* ─────────────── 유틸 ─────────────── */
+  function escapeHTML(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  const escapeAttr = escapeHTML;
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 1900);
+  }
+
+  function download(name, text) {
+    const blob = new Blob([text], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  /* ─────────────── 이벤트 ─────────────── */
+  function bind() {
+    $('playBtn').addEventListener('click', () => setRunning(!S.timer.running));
+    $('saveBtn').addEventListener('click', () => {
+      setRunning(false);
+      save(true);
+      toast('오늘 기록을 저장했어요 · ' + won(today().earned));
+    });
+
+    // 테마
+    $('themeBtn').addEventListener('click', () => {
+      S.settings.theme = S.settings.theme === 'dark' ? 'light' : 'dark';
+      applyTheme(); save(true); renderDeco();
+    });
+    $('themeSeg').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-theme-set]');
+      if (!b) return;
+      S.settings.theme = b.dataset.themeSet;
+      applyTheme(); save(true); renderDeco();
+    });
+
+    // 접기
+    $('foldBtn').addEventListener('click', toggleCollapse);
+    $('miniOpen').addEventListener('click', toggleCollapse);
+
+    // 고정
+    const pin = async () => {
+      if (window.studymate && window.studymate.togglePin) {
+        const v = await window.studymate.togglePin();
+        S.settings.pin = !!v;
+        $('pinBtn').classList.toggle('pinned', !!v);
+        $('pinBtn').textContent = v ? '고정됨' : '고정';
+        $('pinBtnHome').classList.toggle('on', !!v);
+        save(true);
+        toast(v ? '항상 위에 고정했어요' : '고정을 풀었어요');
+      } else {
+        toast('PC 앱에서 ‘항상 위’를 쓸 수 있어요');
+      }
+    };
+    $('pinBtn').addEventListener('click', pin);
+    $('pinBtnHome').addEventListener('click', pin);
+
+    // 닫기
+    $('closeBtn').addEventListener('click', () => {
+      if (window.studymate && window.studymate.hideToTray) window.studymate.hideToTray();
+      else toast('PC 앱에서는 트레이로 숨겨져요');
+    });
+
+    // 상단 메뉴
+    $('menu').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-nav]');
+      if (!b) return;
+      if (b.dataset.nav === 'home') closeSheets();
+      else openSheet(b.dataset.nav);
+    });
+    document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeSheets));
+
+    // 탭
+    $('tabs').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-tab]');
+      if (b) switchTab(b.dataset.tab);
+    });
+
+    // 캘린더
+    $('calPrev').addEventListener('click', () => {
+      viewM--; if (viewM < 0) { viewM = 11; viewY--; }
+      renderCalendar();
+    });
+    $('calNext').addEventListener('click', () => {
+      viewM++; if (viewM > 11) { viewM = 0; viewY++; }
+      renderCalendar();
+    });
+    $('calGrid').addEventListener('click', (e) => {
+      const c = e.target.closest('[data-date]');
+      if (!c) return;
+      selectedKey = c.dataset.date;
+      const [y, m] = selectedKey.split('-').map(Number);
+      viewY = y; viewM = m - 1;
+      renderCalendar();
+    });
+    $('ddAddForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = $('ddEventInput').value.trim();
+      if (!v) return;
+      dayOf(selectedKey).events.push({ id: uid(), text: v });
+      $('ddEventInput').value = '';
+      save(true); renderCalendar();
+    });
+    $('ddEvents').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-del-ev]');
+      if (!b) return;
+      const d = dayOf(selectedKey);
+      d.events = d.events.filter(x => x.id !== b.dataset.delEv);
+      save(true); renderCalendar();
+    });
+    $('ddMemo').addEventListener('input', (e) => {
+      dayOf(selectedKey).memo = e.target.value;
+      save();
+    });
+
+    // 메모
+    $('memoForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = $('memoInput').value.trim();
+      if (!v) return;
+      S.memos.unshift({ id: uid(), text: v, ts: Date.now() });
+      $('memoInput').value = '';
+      save(true); renderMemos();
+    });
+    $('memoList').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-del-memo]');
+      if (!b) return;
+      S.memos = S.memos.filter(m => m.id !== b.dataset.delMemo);
+      save(true); renderMemos();
+    });
+    $('memoList').addEventListener('blur', (e) => {
+      const li = e.target.closest('[data-memo]');
+      if (!li || !e.target.classList.contains('txt')) return;
+      const m = S.memos.find(x => x.id === li.dataset.memo);
+      if (!m) return;
+      const v = e.target.textContent.trim();
+      if (!v) { S.memos = S.memos.filter(x => x.id !== m.id); renderMemos(); }
+      else m.text = v;
+      save(true);
+    }, true);
+
+    // 할 일
+    $('todoForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = $('todoInput').value.trim();
+      if (!v) return;
+      S.todos.push({ id: uid(), text: v, done: false, ts: Date.now() });
+      $('todoInput').value = '';
+      save(true); renderTodos();
+    });
+    $('todoList').addEventListener('click', (e) => {
+      const tog = e.target.closest('[data-toggle-todo]');
+      if (tog) {
+        const t = S.todos.find(x => x.id === tog.dataset.toggleTodo);
+        if (t) { t.done = !t.done; save(true); renderTodos(); }
+        return;
+      }
+      const del = e.target.closest('[data-del-todo]');
+      if (del) {
+        S.todos = S.todos.filter(x => x.id !== del.dataset.delTodo);
+        save(true); renderTodos();
+      }
+    });
+
+    // 목표
+    $('goalForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const title = $('goalTitle').value.trim();
+      const amount = Number($('goalAmount').value);
+      if (!title || !amount || amount < 100) { toast('이름과 목표 금액을 적어주세요'); return; }
+      S.goals.push({ id: uid(), title, amount, created: Date.now() });
+      $('goalTitle').value = ''; $('goalAmount').value = '';
+      save(true); renderGoals(); renderHero();
+    });
+    $('goalList').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-del-goal]');
+      if (!b) return;
+      S.goals = S.goals.filter(g => g.id !== b.dataset.delGoal);
+      save(true); renderGoals(); renderHero();
+    });
+
+    // 꾸미기
+    $('charList').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-char]');
+      if (!b) return;
+      S.settings.character = b.dataset.char;
+      applyCharacter(); save(true); renderDeco();
+    });
+    $('badgeList').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-badge]');
+      if (!b) return;
+      S.settings.badge = b.dataset.badge;
+      save(true); renderDeco(); renderHero();
+    });
+    $('badgeCustom').addEventListener('input', (e) => {
+      const v = e.target.value.trim();
+      S.settings.badge = v || '오늘도 화이팅';
+      save(); applyCharacter(); renderHero();
+      [...$('badgeList').children].forEach(c => c.classList.toggle('on', c.dataset.badge === S.settings.badge));
+    });
+    $('colorList').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-accent]');
+      if (!b) return;
+      S.settings.accent = b.dataset.accent;
+      applyAccent(); save(true); renderDeco();
+    });
+
+    // 설정 값
+    const bindNum = (id, fn) => $(id).addEventListener('change', (e) => {
+      fn(Number(e.target.value)); save(true); renderHero(); renderSettings(); renderCalendar();
+    });
+    bindNum('setGoal', v => { S.settings.goalHours = clamp(v || 3, 0.5, 16); });
+    bindNum('setWage', v => { S.settings.wage = clamp(Math.round(v || WAGE_DEFAULT), 1000, 1000000); });
+    $('setDdayName').addEventListener('input', (e) => {
+      S.settings.ddayName = e.target.value.trim(); save(); renderHero();
+    });
+    $('setDdayDate').addEventListener('change', (e) => {
+      S.settings.ddayDate = e.target.value; save(true); renderHero();
+    });
+
+    // 백업 · 복원
+    $('backupBtn').addEventListener('click', () => {
+      const d = new Date();
+      download(`studymate-${keyOf(d)}.json`, JSON.stringify(S, null, 2));
+      toast('백업 파일을 저장했어요');
+    });
+    $('restoreBtn').addEventListener('click', () => $('restoreFile').click());
+    $('restoreFile').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      try {
+        const text = await f.text();
+        const incoming = JSON.parse(text);
+        if (!incoming.settings || !incoming.days) throw new Error('bad');
+        if (!confirm('백업 파일로 지금 기록을 덮어쓸까요?')) return;
+        S = merge(incoming);
+        applyTheme(); applyCharacter(); save(true);
+        renderHero(); renderCalendar(); renderMemos(); renderTodos(); renderGoals();
+        toast('기록을 복원했어요');
+      } catch (err) {
+        toast('복원할 수 없는 파일이에요');
+      }
+      e.target.value = '';
+    });
+    $('clearTodayBtn').addEventListener('click', () => {
+      if (!confirm('오늘 공부 기록을 지울까요? (되돌릴 수 없어요)')) return;
+      const d = today();
+      S.total.seconds = Math.max(0, S.total.seconds - d.seconds);
+      S.total.earned = Math.max(0, S.total.earned - (d.earned || 0));
+      d.seconds = 0; d.earned = 0; d.firstStart = '';
+      setRunning(false); save(true); renderHero(); renderCalendar();
+      toast('오늘 기록을 비웠어요');
+    });
+    $('resetAllBtn').addEventListener('click', () => {
+      if (!confirm('모든 기록과 설정을 처음 상태로 되돌릴까요? (되돌릴 수 없어요)')) return;
+      const theme = S.settings.theme;
+      S = DEFAULT();
+      S.settings.theme = theme;
+      applyTheme(); applyCharacter(); save(true);
+      renderHero(); renderCalendar(); renderMemos(); renderTodos(); renderGoals(); renderSettings();
+      toast('처음 상태로 돌아갔어요');
+    });
+
+    // 단축키
+    document.addEventListener('keydown', (e) => {
+      const tag = (e.target.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || e.target.isContentEditable) return;
+      if (e.code === 'Space') { e.preventDefault(); setRunning(!S.timer.running); }
+      else if (e.key === 'd' || e.key === 'D') { $('themeBtn').click(); }
+      else if (e.key === 'f' || e.key === 'F') { toggleCollapse(); }
+    });
+
+    // 저장 시점
+    window.addEventListener('beforeunload', () => { save(true); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
+  }
+
+  function toggleCollapse() {
+    if (window.studymate && window.studymate.setCollapsed) {
+      const next = !document.body.classList.contains('collapsed');
+      window.studymate.setCollapsed(next);
+    } else {
+      document.body.classList.toggle('collapsed');
+      toast(document.body.classList.contains('collapsed') ? '접었어요 · 다시 누르면 펼쳐져요' : '펼쳤어요');
+    }
+  }
+
+  /* ─────────────── 부팅 ─────────────── */
+  async function boot() {
+    let raw = null;
+    if (window.studymate && window.studymate.load) {
+      try { raw = await window.studymate.load(); } catch (e) {}
+    }
+    if (!raw) {
+      try { raw = localStorage.getItem(KEY); } catch (e) {}
+    }
+    if (raw) {
+      try { S = merge(JSON.parse(raw)); } catch (e) { S = DEFAULT(); }
+    }
+
+    // 닫혀 있던 동안의 시간은 적립하지 않아요
+    if (S.timer.running && (!S.timer.lastAt || Date.now() - S.timer.lastAt > 120000)) {
+      S.timer.running = false;
+      S.timer.lastAt = null;
+    }
+    if (S.timer.running) S.timer.lastAt = Date.now();
+
+    const now = new Date();
+    viewY = now.getFullYear();
+    viewM = now.getMonth();
+    selectedKey = todayKey();
+
+    if (S.settings.pin) {
+      $('pinBtn').classList.add('pinned');
+      $('pinBtn').textContent = '고정됨';
+      $('pinBtnHome').classList.add('on');
+    }
+
+    applyTheme();
+    applyCharacter();
+    bind();
+    renderDeco();
+    renderHero();
+    renderCalendar();
+    renderMemos();
+    renderTodos();
+    renderGoals();
+    switchTab('cal');
+
+    if (window.studymate && window.studymate.onCollapsed) {
+      window.studymate.onCollapsed((v) => {
+        document.body.classList.toggle('collapsed', !!v);
+        renderHero();
+      });
+      try {
+        const c = await window.studymate.isCollapsed();
+        document.body.classList.toggle('collapsed', !!c);
+      } catch (e) {}
+    }
+
+    setInterval(loop, 250);
+    setInterval(() => { if (!S.timer.running) renderHero(); }, 30000);
+
+    // PWA
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', boot);
+})();

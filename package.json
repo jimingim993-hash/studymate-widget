@@ -1,0 +1,53 @@
+{
+  "name": "studymate-widget",
+  "productName": "StudyMate",
+  "version": "1.0.0",
+  "description": "공부한 시간이 최저시급만큼 쌓이는 데스크톱 공부 위젯",
+  "main": "electron/main.js",
+  "author": "StudyMate",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable nsis --publish never",
+    "pack": "electron-builder --dir"
+  },
+  "devDependencies": {
+    "electron": "^32.2.7",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "app.studymate.widget",
+    "productName": "StudyMate",
+    "copyright": "StudyMate",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**/*",
+      "app/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        { "target": "portable", "arch": ["x64"] },
+        { "target": "nsis", "arch": ["x64"] }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "StudyMate-${version}-${arch}.${ext}"
+    },
+    "portable": {
+      "artifactName": "StudyMate-Widget-${version}-portable.${ext}",
+      "requestExecutionLevel": "user"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "공부메이트",
+      "artifactName": "StudyMate-Setup-${version}.${ext}"
+    }
+  }
+}
