@@ -73,6 +73,18 @@
         <button class="btn-ghost pin" id="pinBtnHome" title="항상 위에 고정">📌</button>
       </div>
 
+      <section class="quote" id="quoteCard">
+        <div class="q-top">
+          <span class="q-label">오늘의 공부 명언</span>
+          <span class="q-side">
+            <span class="q-when" id="quoteSwitch">매일 07:00</span>
+            <button id="quoteNext" title="다른 명언 보기" aria-label="다른 명언 보기">↻</button>
+          </span>
+        </div>
+        <p class="q-text" id="quoteText"></p>
+        <p class="q-author" id="quoteAuthor"></p>
+      </section>
+
       <nav class="tabs" id="tabs">
         <button data-tab="cal" class="on">캘린더</button>
         <button data-tab="memo">메모</button>
@@ -185,6 +197,7 @@
           <li><b>시작</b>을 누르면 공부 시간이 초 단위로 올라가고, 1초마다 시급만큼 돈이 쌓여요.</li>
           <li>목표 시간 없이 자유롭게 공부하고, 트랙은 <b>1시간마다 한 바퀴</b>씩 채워져요.</li>
           <li>공부 시간은 <b>아침 7시</b>에 새로 시작해요. 새벽 공부는 전날 몫으로 이어지고, 7시가 지나면 어제 기록이 자동으로 정산돼요.</li>
+          <li><b>오늘의 공부 명언</b>은 같은 하루 경계(기본 오전 7시)마다 새 문구로 바뀌어요. 옆의 <b>↻</b>를 누르면 그날 다른 명언도 볼 수 있어요.</li>
           <li><b>오늘 저장</b>은 지금까지를 기록으로 남기고 타이머를 멈춰요.</li>
           <li><b>접기</b>를 누르면 화면 오른쪽 끝에 얇게 붙어 있어요. 다시 누르면 펼쳐져요.</li>
           <li><b>고정</b>을 켜면 다른 창 위에서도 위젯이 보여요.</li>

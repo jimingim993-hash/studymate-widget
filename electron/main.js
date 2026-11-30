@@ -9,6 +9,11 @@ const WIN_H = 740;
 const MINI_W = 64;
 const MINI_H = 246;
 
+/* 실행할 때마다 최신 웹 버전을 불러온다 — app/만 고쳐 배포해도 exe를 다시 받지 않아도 된다.
+   인터넷이 없거나 로드에 실패하면 내장된 app/index.html 로 조용히 넘어간다. */
+const REMOTE_URL = 'https://jimingim993-hash.github.io/studymate-widget/';
+const LOCAL_INDEX = path.join(__dirname, '..', 'app', 'index.html');
+
 let win = null;
 let tray = null;
 let quitting = false;
@@ -16,6 +21,8 @@ let collapsed = false;
 let pinned = false;
 let normalBounds = null;
 let trayHintShown = false;
+let usingLocalBuild = false;      // 내장 버전으로 실행 중인지
+let windowShown = false;
 
 const DATA_DIR = app.getPath('userData');
 const DATA_FILE = path.join(DATA_DIR, 'studymate-data.json');
@@ -85,12 +92,30 @@ function createWindow() {
   });
 
   win.setAlwaysOnTop(pinned, 'floating');
-  win.loadFile(path.join(__dirname, '..', 'app', 'index.html'));
+  loadLatest();
+
+  /* 네트워크가 느려 첫 화면이 늦어도 창은 일정 시간 뒤에 무조건 보여 준다 */
+  const showTimer = setTimeout(() => showWindow(), 8000);
 
   win.once('ready-to-show', () => {
-    win.show();
+    clearTimeout(showTimer);
+    showWindow();
     if (st.collapsed) setCollapsed(true);
     if (pinned) win.webContents.send('pin-changed', true);
+  });
+
+  /* 로드 실패(오프라인·서버 오류) → 내장 버전으로 폴백 */
+  win.webContents.on('did-fail-load', (_e, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    if (!isMainFrame) return;
+    if (errorCode === -3) return; // ERR_ABORTED: 새 로드로 대체된 경우
+    if (!validatedURL || validatedURL.startsWith('file://')) return;
+    loadLocalBuild(`${errorCode} ${errorDescription}`);
+  });
+
+  /* 위젯 밖의 페이지로 이동하지는 않게 */
+  win.webContents.on('will-navigate', (e, url) => {
+    if (url.startsWith(REMOTE_URL) || url.startsWith('file://')) return;
+    e.preventDefault();
   });
 
   win.on('close', (e) => {
@@ -135,6 +160,26 @@ function setPinned(next) {
   refreshTrayMenu();
 }
 
+/* ── 화면 로드: 웹(최신) 우선 · 실패하면 내장 ─────────────── */
+function loadLatest() {
+  if (!win || win.isDestroyed()) return;
+  usingLocalBuild = false;
+  const ses = win.webContents.session;
+  // HTTP 캐시를 비워 새로 배포된 화면을 바로 받는다 (서비스 워커도 네트워크 우선)
+  ses.clearCache().catch(() => {}).finally(() => {
+    if (!win || win.isDestroyed()) return;
+    win.loadURL(REMOTE_URL, { extraHeaders: 'pragma: no-cache\ncache-control: no-cache\n' })
+      .catch((err) => loadLocalBuild((err && err.message) || 'loadURL 실패'));
+  });
+}
+
+function loadLocalBuild(reason) {
+  if (!win || win.isDestroyed() || usingLocalBuild) return;
+  usingLocalBuild = true;
+  console.log('[studymate] 오프라인 모드 — 내장 app/으로 실행:', reason);
+  win.loadFile(LOCAL_INDEX).catch((err) => console.error('[studymate] 내장 버전 로드 실패', err));
+}
+
 function showWindow() {
   if (!win) {
     createWindow();
@@ -142,7 +187,8 @@ function showWindow() {
   }
   if (collapsed) setCollapsed(false);
   if (win.isMinimized()) win.restore();
-  win.show();
+  if (!win.isVisible()) win.show();
+  if (!windowShown) windowShown = true;
   win.focus();
 }
 

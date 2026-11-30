@@ -7,15 +7,22 @@
 
 | 방법 | 파일 | 설명 |
 | --- | --- | --- |
-| 데스크톱 위젯 | `StudyMate-Widget-1.0.0-portable.exe` | 설치 없이 실행 (첫 실행 시 Windows SmartScreen에서 "추가 정보 → 실행") |
-| 설치형 | `StudyMate-Setup-1.0.0.exe` | 시작 메뉴·바탕화면 바로가기 생성 |
+| 데스크톱 위젯 | `StudyMate-Widget-1.1.0-portable.exe` | 설치 없이 실행 (첫 실행 시 Windows SmartScreen에서 "추가 정보 → 실행") |
+| 설치형 | `StudyMate-Setup-1.1.0.exe` | 시작 메뉴·바탕화면 바로가기 생성 |
 | 웹(PWA) | <https://jimingim993-hash.github.io/studymate-widget/> | 설치·경고 없이 브라우저로 바로 실행. Edge/Chrome 주소창의 '앱 설치'로 위젯 창처럼 쓸 수 있음 |
 | 오프라인 한 파일 | `공부메이트_위젯.html` | 인터넷 없이 더블클릭으로 열림 |
+
+> 데스크톱 앱은 실행할 때마다 **최신 웹 버전(위 주소)을 먼저 불러옵니다.**
+> 그래서 `app/`만 고쳐 배포하면 exe를 다시 받지 않아도 다음 실행부터 새 화면이 뜨고,
+> 인터넷이 끊겨 있으면 프로그램에 내장된 예전 화면으로 조용히 대체됩니다. 공부 기록은
+> 두 경우 모두 `%APPDATA%/StudyMate/studymate-data.json` 한 곳에 저장돼 이어집니다.
 
 ## 기능
 
 - **공부 타이머** — 목표 없이 자유롭게(기본) 초 단위 누적, 원하면 목표 시간 설정도 가능, 시작/일시정지/오늘 저장
 - **시급 적립** — 1초마다 시급만큼 `오늘 번 돈`이 올라가고 달성률·누적 적립금 표시
+- **오늘의 공부 명언** — 100개의 공부·집중·성장 명언이 하루 경계(기본 오전 7시)마다 자동으로 바뀜. 같은 날 새로고침해도 그대로, ↻로 그날 다른 명언도 볼 수 있음
+- **자동 업데이트** — 데스크톱 앱은 웹 버전을 불러오므로 웹만 고쳐도 exe 재설치 없이 반영 (오프라인이면 내장 버전으로 폴백)
 - **캐릭터** — 트랙 위를 걷는 허스키·토끼·고양이·병아리·곰 (꾸미기에서 변경), 1시간마다 트랙 한 바퀴 🏅
 - **하루 경계 오전 7시** — 새벽 공부는 전날 몫으로 이어지고, 7시에 자동 정산 후 0부터 다시 시작 (설정에서 00~10시로 변경 가능)
 - **접기 / 항상 위 / 트레이** — 오른쪽 끝에 얇게 붙이기, 핀 고정, ×는 트레이로 숨김
@@ -32,7 +39,7 @@ python3 tools/build_single.py   # 인터넷 없이 열리는 단일 HTML 생성
 ```
 
 - `app/` — 화면(HTML·CSS·JS). Electron과 브라우저가 같은 파일을 씁니다.
-- `electron/` — 창·트레이·저장 IPC (`frame:false`, `transparent:true`)
+- `electron/` — 창·트레이·저장 IPC (`frame:false`, `transparent:true`), 실행 시 최신 웹을 먼저 로드하고 실패하면 `app/index.html`로 폴백
 - `.github/workflows/build-windows.yml` — `windows-latest`에서 portable·설치 exe 빌드 (태그 `v*` 푸시 시 릴리스 첨부)
 - `.github/workflows/deploy-pages.yml` — `app/`을 GitHub Pages로 배포
 

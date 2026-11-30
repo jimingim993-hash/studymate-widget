@@ -163,7 +163,7 @@ html[data-theme="dark"] .goalchip{background:rgba(255,255,255,.04)}
   100%{opacity:0;transform:translate(-50%,-15px) scale(1)}
 }
 
-.dayline{margin:10px 0 0;-webkit-app-region:no-drag}
+.dayline{margin:8px 0 0;-webkit-app-region:no-drag}
 .dl-top{display:flex;justify-content:space-between;font-size:9px;color:var(--mute);margin-bottom:5px;font-variant-numeric:tabular-nums}
 .dl-track{position:relative;height:3px;border-radius:99px;background:var(--line)}
 .dl-fill{position:absolute;inset:0 auto 0 0;width:0;border-radius:99px;background:var(--line2)}
@@ -176,7 +176,7 @@ html[data-theme="dark"] .goalchip{background:rgba(255,255,255,.04)}
 
 /* ── money card ──────────────────────────────────────────── */
 .money{
-  flex:0 0 auto;margin:12px 18px 0;padding:11px 14px 10px;
+  flex:0 0 auto;margin:10px 18px 0;padding:9px 14px 9px;
   background:var(--card);border-radius:16px;
   border:1px solid var(--line);
   box-shadow:0 6px 16px rgba(100,78,50,.055);
@@ -203,7 +203,7 @@ html[data-theme="dark"] .goalchip{background:rgba(255,255,255,.04)}
 .money-foot span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* ── controls ────────────────────────────────────────────── */
-.controls{flex:0 0 auto;display:flex;gap:7px;margin:9px 18px 0;-webkit-app-region:no-drag}
+.controls{flex:0 0 auto;display:flex;gap:7px;margin:7px 18px 0;-webkit-app-region:no-drag}
 .btn-play{
   flex:1 1 auto;height:40px;border-radius:13px;
   background:linear-gradient(180deg,#4A423A,#332D27);
@@ -233,14 +233,56 @@ html[data-theme="dark"] .btn-ghost{background:rgba(255,255,255,.04)}
 .btn-ghost.danger{color:#B4705E;border-color:#EBD3C9}
 html[data-theme="dark"] .btn-ghost.danger{color:#E7A78F;border-color:#4C3A31}
 
+/* ── 오늘의 공부 명언 ────────────────────────────────────── */
+.quote{
+  flex:0 0 auto;margin:8px 18px 0;padding:6px 11px 7px;
+  border-radius:14px;position:relative;overflow:hidden;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 10%,var(--card)),var(--card));
+  border:1px solid color-mix(in srgb,var(--accent) 24%,var(--line));
+  box-shadow:0 5px 14px rgba(100,78,50,.045);
+  -webkit-app-region:no-drag;
+}
+html[data-theme="dark"] .quote{
+  background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 13%,var(--card)),var(--card));
+  border-color:color-mix(in srgb,var(--accent) 26%,var(--line));
+  box-shadow:0 5px 14px rgba(0,0,0,.18);
+}
+.q-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.q-label{
+  display:flex;align-items:center;gap:4px;
+  font-size:8.5px;font-weight:700;letter-spacing:.01em;color:var(--accent-deep);
+}
+html[data-theme="dark"] .q-label{color:var(--accent)}
+.q-label::before{content:'';width:4px;height:4px;border-radius:50%;background:var(--accent);opacity:.85}
+.q-side{display:flex;align-items:center;gap:4px}
+.q-when{font-size:7.5px;color:var(--mute);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+#quoteNext{
+  width:16px;height:16px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:600;line-height:1;color:var(--accent-deep);
+  background:color-mix(in srgb,var(--accent) 18%,transparent);
+  border:1px solid color-mix(in srgb,var(--accent) 26%,transparent);
+  transition:color .18s,background .18s,transform .35s;
+}
+html[data-theme="dark"] #quoteNext{color:var(--accent)}
+#quoteNext:hover{background:color-mix(in srgb,var(--accent) 32%,transparent)}
+#quoteNext:active{transform:rotate(140deg)}
+.q-text{
+  margin:3px 0 0;font-size:10px;line-height:1.5;letter-spacing:-.012em;color:var(--ink);
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  overflow:hidden;min-height:28px;user-select:text;
+}
+.q-author{margin:0;font-size:8.5px;line-height:1.2;color:var(--mute);text-align:right;letter-spacing:-.01em;min-height:10px}
+.quote.swap .q-text{animation:qIn .45s cubic-bezier(.25,.8,.3,1)}
+@keyframes qIn{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+
 /* ── tabs ────────────────────────────────────────────────── */
 .tabs{
-  position:relative;flex:0 0 auto;display:flex;margin:10px 16px 0;
+  position:relative;flex:0 0 auto;display:flex;margin:8px 16px 0;
   padding-bottom:1px;border-bottom:1px solid var(--line);
   -webkit-app-region:no-drag;
 }
 .tabs button{
-  flex:1 1 0;padding:5px 0 7px;font-size:10.5px;color:var(--mute);
+  flex:1 1 0;padding:4px 0 6px;font-size:10.5px;color:var(--mute);
   letter-spacing:-.01em;transition:color .18s;position:relative;
 }
 .tabs button.on{color:var(--ink);font-weight:700}
@@ -253,7 +295,7 @@ html[data-theme="dark"] .btn-ghost.danger{color:#E7A78F;border-color:#4C3A31}
 /* ── panels ──────────────────────────────────────────────── */
 .panel{
   display:none;flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
-  padding:9px 16px 10px;
+  padding:7px 16px 9px;
   -webkit-app-region:no-drag;
   scrollbar-width:thin;
 }
@@ -262,7 +304,7 @@ html[data-theme="dark"] .btn-ghost.danger{color:#E7A78F;border-color:#4C3A31}
 .note{font-size:9.5px;color:var(--mute);margin:10px 0 0;line-height:1.55;letter-spacing:-.01em}
 
 /* calendar */
-.cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+.cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:2px}
 .cbtn{width:22px;height:22px;border-radius:8px;color:var(--mute);font-size:14px;line-height:1}
 .cbtn:hover{background:rgba(160,140,110,.12);color:var(--ink)}
 .cal-title{display:flex;flex-direction:column;align-items:center;gap:1px}
@@ -276,7 +318,7 @@ html[data-theme="dark"] .cal-week .sun{color:#D8A08C}
 html[data-theme="dark"] .cal-week .sat{color:#9DB2CE}
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:1px}
 .cell{
-  position:relative;height:32px;display:flex;flex-direction:column;
+  position:relative;height:29px;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:1px;border-radius:9px;
   font-size:9.5px;color:var(--ink2);font-variant-numeric:tabular-nums;
   transition:background .15s;padding:1px 0;
@@ -304,7 +346,7 @@ html[data-theme="dark"] .cell.has.lv3 .time,html[data-theme="dark"] .cell.has.lv
 .cell.sel{background:var(--accent-soft)}
 .cell.sel .num{color:var(--accent-deep);font-weight:700}
 .day-detail{
-  margin-top:6px;padding:7px 9px;border-radius:11px;
+  margin-top:5px;padding:6px 9px;border-radius:11px;
   background:var(--card);border:1px solid var(--line);
 }
 .dd-head{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
