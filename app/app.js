@@ -298,7 +298,8 @@
   function fmtLeft(sec) {
     sec = Math.max(0, sec);
     const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
-    return h > 0 ? `${h}시간 ${m}분` : `${m}분`;
+    if (h > 0) return m ? `${h}시간 ${m}분` : `${h}시간`;
+    return `${m}분`;
   }
 
   function renderHero() {
@@ -576,7 +577,9 @@
     } else {
       const tk2 = S.days[studyKey()];
       const laps = tk2 ? Math.floor(tk2.seconds / 3600) : 0;
-      $('calNote').textContent = `1시간 채우면 ${won(S.settings.wage)} — 오늘 ${laps}바퀴째 공부 중!`;
+      $('calNote').textContent = laps > 0
+        ? `1시간 채우면 ${won(S.settings.wage)} — 오늘 ${laps}바퀴째 공부 중!`
+        : `1시간 채우면 ${won(S.settings.wage)} — 첫 바퀴를 채워봐요!`;
     }
   }
 
