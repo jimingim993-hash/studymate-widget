@@ -5,6 +5,14 @@
    D) 웹 화면에 과목 카드·버전 표시가 없으면 내장으로 폴백 (예전 캐시 방지)
    E) preload 브리지가 없으면 내장으로 폴백
    F) 구버전(%APPDATA%\StudyMate) 공부 기록을 새 폴더로 한 번 가져온다
+   I) 저장된 창 위치가 모니터 밖이면 기본 위치로 복구한다 (v1.4.2 — '안 뜨는 앱')
+   J) 화면 안 위치는 그대로 쓴다
+   K) ×(닫기) → 트레이로 숨기지 않고 앱을 완전히 종료한다 (v1.4.2)
+   L) 두 번째 실행(second-instance) → 숨김·최소화를 풀고 창을 다시 띄운다
+   M) 켜 둔 동안 5분마다 확인 → 웹에 새 버전이 생기면 자동 전환 (v1.4.2)
+   N) 5분 확인에서 같은 버전이면 새로고침하지 않는다
+   O) 이미 웹 화면이면 같은 버전 재확인은 건너뛴다
+   P) F5(강제 새로고침) → 캐시를 비우고 새 버전 화면으로
    실행: node tools/test-main-load.mjs
 */
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
@@ -14,12 +22,13 @@ import path from 'node:path';
 
 const MAIN = path.resolve(import.meta.dirname, '..', 'electron', 'main.js');
 const REMOTE = 'https://jimingim993-hash.github.io/studymate-widget/';
-const APP_VERSION = '1.4.1';
+const APP_VERSION = '1.4.2';
 
 const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 
 function makeFake({ appData, remoteVersion = null, loadURLRejects = false, page = null }) {
-  const calls = { loadURL: [], loadFile: [], shown: 0, focused: 0, wcFocused: 0, moveTop: 0, cleared: [], setPath: [] };
+  let currentRemote = remoteVersion;
+  const calls = { loadURL: [], loadFile: [], shown: 0, focused: 0, wcFocused: 0, moveTop: 0, cleared: [], setPath: [], quit: 0, created: null };
   const wcHandlers = {};
   const winHandlers = {};
 
@@ -47,6 +56,11 @@ function makeFake({ appData, remoteVersion = null, loadURLRejects = false, page 
   class BW {
     constructor(opts) {
       this.opts = opts;
+      this.bounds = { x: opts.x, y: opts.y, width: opts.width, height: opts.height };
+      this.visible = true;
+      this.minimized = false;
+      calls.created = { ...this.bounds };
+      calls.bw = this;
       this.webContents = new WC();
       this.webContents.bridged = page === null
         ? { bridge: true, version: APP_VERSION, subjects: true }
@@ -65,18 +79,21 @@ function makeFake({ appData, remoteVersion = null, loadURLRejects = false, page 
     }
     once(ev, cb) { winHandlers['once:' + ev] = cb; }
     on(ev, cb) { winHandlers[ev] = cb; }
-    show() { calls.shown++; }
+    show() { calls.shown++; this.visible = true; }
     focus() { calls.focused++; }
     moveTop() { calls.moveTop++; }
     isFocusable() { return true; }
-    hide() {}
-    isVisible() { return true; }
-    isMinimized() { return false; }
-    restore() {}
-    getBounds() { return { x: 0, y: 0, width: 400, height: 740 }; }
-    setBounds() {}
+    hide() { this.visible = false; }
+    isVisible() { return this.visible; }
+    isMinimized() { return this.minimized; }
+    restore() { this.minimized = false; }
+    getBounds() { return { ...this.bounds }; }
+    setBounds(b) { this.bounds = { ...this.bounds, ...b }; calls.setBounds = this.bounds; }
     isDestroyed() { return false; }
   }
+
+  const appHandlers = {};
+  const displays = [{ workArea: { x: 0, y: 0, width: 1920, height: 1040 } }];
 
   const electron = {
     app: {
@@ -84,15 +101,18 @@ function makeFake({ appData, remoteVersion = null, loadURLRejects = false, page 
       setPath: (name, p) => { calls.setPath.push([name, p]); },
       requestSingleInstanceLock: () => true,
       whenReady: () => Promise.resolve(),
-      on() {}, quit() {}, setAppUserModelId() {}
+      on(ev, cb) { appHandlers[ev] = cb; },
+      quit() { calls.quit++; },
+      setAppUserModelId() {}
     },
     BrowserWindow: BW,
     ipcMain: { handle() {}, on() {} },
     Tray: class { setToolTip() {} setContextMenu() {} on() {} },
     Menu: { buildFromTemplate: () => ({}) },
     screen: {
-      getPrimaryDisplay: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1040 } }),
-      getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1920, height: 1040 } })
+      getPrimaryDisplay: () => displays[0],
+      getAllDisplays: () => displays,
+      getDisplayMatching: () => displays[0]
     },
     nativeImage: { createFromPath: () => ({ isEmpty: () => true, resize: () => ({}) }), createEmpty: () => ({}) },
     Notification: class { static isSupported() { return false; } show() {} },
@@ -101,12 +121,14 @@ function makeFake({ appData, remoteVersion = null, loadURLRejects = false, page 
 
   const origFetch = globalThis.fetch;
   globalThis.fetch = async () => {
-    if (!remoteVersion) throw new Error('offline');
-    return { ok: true, text: async () => `<html data-app-version="${remoteVersion}">` };
+    if (!currentRemote) throw new Error('offline');
+    return { ok: true, text: async () => `<html data-app-version="${currentRemote}">` };
   };
 
   return {
-    electron, calls, wcHandlers, winHandlers,
+    electron, calls, wcHandlers, winHandlers, appHandlers, displays,
+    get window() { return calls.bw || null; },
+    setRemote: (v) => { currentRemote = v; },
     restoreFetch: () => { globalThis.fetch = origFetch; }
   };
 }
@@ -118,8 +140,27 @@ async function run(name, opts, check) {
     mkdirSync(legacyDir, { recursive: true });
     writeFileSync(path.join(legacyDir, 'studymate-data.json'), opts.legacyData, 'utf8');
   }
+  if (opts.windowState) {
+    const dir = path.join(appData, 'StudyMate-gen2');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, 'window-state.json'), JSON.stringify(opts.windowState), 'utf8');
+  }
 
   const fake = makeFake({ ...opts, appData });
+  const intervals = [];
+  const origSetInterval = globalThis.setInterval;
+  globalThis.setInterval = (fn, ms, ...a) => {
+    intervals.push({ fn, ms });
+    return { unref() {}, ref() {} };          // 테스트가 실제 5분을 기다리지 않게
+  };
+  fake.intervals = intervals;
+  fake.tickAuto = async () => {
+    const it = intervals.find((x) => x.ms >= 5 * 60 * 1000);
+    if (!it) return false;
+    it.fn();
+    await wait(160);
+    return true;
+  };
   const origLoad = Module._load;
   Module._load = function (req, parent, isMain) {
     if (req === 'electron') return fake.electron;
@@ -135,6 +176,8 @@ async function run(name, opts, check) {
   fake.wcHandlers['did-finish-load']?.();  // 웹 화면(전환된 경우) 로드 완료
   await wait(40);
   fake.winHandlers['once:ready-to-show']?.();
+  if (opts.after) await opts.after(fake);
+  globalThis.setInterval = origSetInterval;
   Module._load = origLoad;
   fake.restoreFetch();
 
@@ -158,7 +201,7 @@ ok = await run('A) 기본 → 내장 먼저 · 웹 버전 같으면 내장 유�
     && c.cleared.some((x) => x.includes('serviceworkers'));
 }) && ok;
 
-ok = await run('B) 웹에 더 새 버전 → 웹 화면으로 전환', { remoteVersion: '1.4.2' }, (c) => {
+ok = await run('B) 웹에 더 새 버전 → 웹 화면으로 전환', { remoteVersion: '1.4.3' }, (c) => {
   return c.loadFile.length === 1 && c.loadURL.length === 1 && c.loadURL[0][0] === REMOTE;
 }) && ok;
 
@@ -167,15 +210,15 @@ ok = await run('C) 웹이 낡은 버전(1.0.3) → 내장 유지', { remoteVersi
 }) && ok;
 
 ok = await run('D) 웹 화면에 과목 카드·버전 표시 없음 → 내장으로 폴백', {
-  remoteVersion: '1.4.2',
+  remoteVersion: '1.4.3',
   page: { bridge: true, version: '1.0.3', subjects: false }
 }, (c) => {
   return c.loadURL.length === 1 && c.loadFile.length === 2 && loadedLocalLast(c);
 }) && ok;
 
 ok = await run('E) preload 브리지 없음 → 내장으로 폴백', {
-  remoteVersion: '1.4.2',
-  page: { bridge: false, version: '1.4.2', subjects: true }
+  remoteVersion: '1.4.3',
+  page: { bridge: false, version: '1.4.3', subjects: true }
 }, (c) => {
   return c.loadURL.length === 1 && c.loadFile.length === 2 && loadedLocalLast(c);
 }) && ok;
@@ -194,6 +237,72 @@ ok = await run('G) 웹 확인 실패(offline) → 내장 화면 그대로', { re
 ok = await run('H) 창이 뜰 때 창·웹 콘텐츠 포커스 (v1.3.2 입력 보장)', { remoteVersion: APP_VERSION }, (c) => {
   return c.focused >= 1 && c.wcFocused >= 1 && c.shown >= 1;
 }) && ok;
+
+/* v1.4.2 — 저장된 창 위치가 화면 밖이면 기본 위치로 (지민 님 '아예 안 뜬다' 대응) */
+ok = await run('I) 저장된 창 위치가 모니터 밖 → 기본 위치로 복구', {
+  remoteVersion: APP_VERSION,
+  windowState: { bounds: { x: 9000, y: 4200, width: 400, height: 740 }, pinned: false }
+}, (c) => {
+  return !!c.created && c.created.x >= 0 && c.created.x + c.created.width <= 1920
+    && c.created.y >= 0 && c.created.y + c.created.height <= 1040;
+}) && ok;
+
+ok = await run('J) 화면 안 위치는 그대로 사용', {
+  remoteVersion: APP_VERSION,
+  windowState: { bounds: { x: 120, y: 160, width: 400, height: 740 }, pinned: true }
+}, (c) => !!c.created && c.created.x === 120 && c.created.y === 160) && ok;
+
+/* v1.4.2 — ×(닫기)는 트레이 숨김이 아니라 완전 종료 */
+ok = await run('K) × 닫기 → 완전 종료(app.quit)', {
+  remoteVersion: APP_VERSION,
+  after: (fake) => {
+    const ev = { prevented: 0, preventDefault() { this.prevented++; } };
+    fake.winHandlers['close']?.(ev);
+    fake.calls.closePrevented = ev.prevented;
+  }
+}, (c) => c.quit >= 1 && c.closePrevented === 1) && ok;
+
+/* v1.4.2 — 두 번째 실행 = 숨김·최소화를 풀고 다시 띄운다 */
+ok = await run('L) 두 번째 실행 → 숨긴 창을 다시 띄움', {
+  remoteVersion: APP_VERSION,
+  after: (fake) => {
+    const w = fake.window;
+    w.visible = false;
+    w.minimized = true;
+    fake.appHandlers['second-instance']?.();
+  }
+}, (c) => !!c.bw && c.bw.isVisible() === true && c.bw.isMinimized() === false) && ok;
+
+/* v1.4.2 — 다운로드는 한 번, 그 뒤로는 웹에 올리면 자동 업데이트 */
+ok = await run('M) 5분마다 확인 → 새 버전이 생기면 자동 전환', {
+  remoteVersion: APP_VERSION,
+  after: async (fake) => {
+    fake.setRemote('1.4.3');
+    await fake.tickAuto();
+  }
+}, (c) => c.loadURL.length === 1 && c.loadURL[0][0] === REMOTE
+   && c.cleared.filter((x) => x.includes('serviceworkers')).length >= 2) && ok;
+
+ok = await run('N) 5분 확인에서 같은 버전이면 새로고침 없음', {
+  remoteVersion: APP_VERSION,
+  after: async (fake) => { await fake.tickAuto(); await fake.tickAuto(); }
+}, (c) => c.loadURL.length === 0 && c.loadFile.length === 1) && ok;
+
+ok = await run('O) 이미 웹 화면이면 같은 버전 재확인은 건너뜀', {
+  remoteVersion: '1.4.3',
+  after: async (fake) => { await fake.tickAuto(); await fake.tickAuto(); }
+}, (c) => c.loadURL.length === 1) && ok;
+
+ok = await run('P) F5 → 캐시 비우고 새 버전 화면으로', {
+  remoteVersion: APP_VERSION,
+  after: async (fake) => {
+    fake.setRemote('1.4.3');
+    const ev = { prevented: 0, preventDefault() { this.prevented++; } };
+    fake.wcHandlers['before-input-event'](ev, { type: 'keyDown', key: 'F5' });
+    await wait(240);
+  }
+}, (c) => c.loadURL.length === 1 && c.loadURL[0][0] === REMOTE
+   && c.cleared.filter((x) => x.includes('serviceworkers')).length >= 2) && ok;
 
 console.log(ok ? '\nALL PASS' : '\nSOME FAILED');
 process.exit(ok ? 0 : 1);

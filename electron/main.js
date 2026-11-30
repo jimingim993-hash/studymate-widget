@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, screen, nativeImage, Notificati
 const path = require('node:path');
 const fs = require('node:fs');
 
-const APP_VERSION = '1.4.1';
+const APP_VERSION = '1.4.2';
 
 const WIN_W = 400;
 const WIN_H = 740;
@@ -36,7 +36,8 @@ const LEGACY_DATA_FILES = [
    다음 실행부터 새 화면이 뜬다. 다만 첫 화면은 항상 내장 app/으로 띄운다. */
 const REMOTE_URL = 'https://jimingim993-hash.github.io/studymate-widget/';
 const LOCAL_INDEX = path.join(__dirname, '..', 'app', 'index.html');
-const UPDATE_CHECK_TIMEOUT = 4000;
+const UPDATE_CHECK_TIMEOUT = 8000;              // 웹 버전 확인 기다리는 시간 (느린 회선·GitHub Pages 대비)
+const AUTO_UPDATE_MS = 5 * 60 * 1000;          // 켜 둔 동안 5분마다 새 버전 확인 (v1.4.2)
 
 let win = null;
 let tray = null;
@@ -44,10 +45,13 @@ let quitting = false;
 let collapsed = false;
 let pinned = false;
 let normalBounds = null;
-let trayHintShown = false;
 let usingLocalBuild = false;      // 내장 버전으로 실행 중인지
+let loadedRemoteVersion = '';     // 웹 화면으로 실행 중이면 그 버전 (같은 버전으로 또 새로고침하지 않게)
+let checkingRemote = false;       // 웹 버전 확인이 진행 중인지 (5분 주기·F5가 겹치지 않게)
 let windowShown = false;
 let versionNoticeShown = false;
+let saveTimer = null;             // 공부 기록 저장 디바운스 (종료 시 비운다)
+let pendingData = null;
 
 /* ── 파일 유틸 ─────────────────────────────── */
 function readText(file) {
@@ -106,6 +110,52 @@ function defaultBounds() {
   };
 }
 
+/* 저장된 창 위치가 '지금 연결된 모니터' 안에 보이는가 (v1.4.2)
+   — 모니터를 바꾸거나 해상도·배율이 달라지면 예전 좌표가 화면 밖이 되어,
+     창은 만들어지지만 눈에 안 보이는 '안 뜨는 앱'이 되었다. */
+function isBoundsVisible(b) {
+  if (!b) return false;
+  const x = Number(b.x);
+  const y = Number(b.y);
+  const w = Number(b.width) || WIN_W;
+  const h = Number(b.height) || WIN_H;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  let displays = [];
+  try { displays = screen.getAllDisplays() || []; } catch { displays = []; }
+  if (!displays.length) {
+    try { displays = [screen.getPrimaryDisplay()]; } catch { displays = []; }
+  }
+  if (!displays.length) return true;
+  return displays.some((d) => {
+    const a = d.workArea;
+    const ix = Math.min(x + w, a.x + a.width) - Math.max(x, a.x);
+    const iy = Math.min(y + h, a.y + a.height) - Math.max(y, a.y);
+    return ix >= 60 && iy >= 60;      // 최소 60px는 보여야 사람이 찾을 수 있다
+  });
+}
+
+/* 저장된 위치 → 실제로 쓸 위치 (화면 밖이면 기본 자리, 화면보다 크면 화면 안으로) */
+function resolveBounds(st) {
+  const raw = st && st.bounds;
+  if (!raw || !isBoundsVisible(raw)) {
+    if (raw) console.log('[studymate] 저장된 창 위치가 화면 밖 — 기본 위치로 복구', JSON.stringify(raw));
+    return defaultBounds();
+  }
+  const w = Math.min(Math.max(240, Number(raw.width) || WIN_W), WIN_W);
+  const h = Math.min(Math.max(240, Number(raw.height) || WIN_H), WIN_H);
+  let area = null;
+  try { area = screen.getDisplayMatching({ x: raw.x, y: raw.y, width: w, height: h }).workArea; } catch { area = null; }
+  if (!area) area = screen.getPrimaryDisplay().workArea;
+  const width = Math.min(w, area.width);
+  const height = Math.min(h, area.height);
+  return {
+    width,
+    height,
+    x: Math.min(Math.max(Math.round(raw.x), area.x), area.x + area.width - width),
+    y: Math.min(Math.max(Math.round(raw.y), area.y), area.y + area.height - height)
+  };
+}
+
 function saveState() {
   if (!win) return;
   const b = collapsed ? (normalBounds || defaultBounds()) : win.getBounds();
@@ -115,7 +165,7 @@ function saveState() {
 /* ── 창 ───────────────────────────────────── */
 function createWindow() {
   const st = readJSON(STATE_FILE, {});
-  const b = Object.assign(defaultBounds(), st.bounds || {});
+  const b = resolveBounds(st);
   pinned = !!st.pinned;
   collapsed = false;
 
@@ -150,8 +200,17 @@ function createWindow() {
   win.setAlwaysOnTop(pinned, 'floating');
   loadLatest();
 
-  /* 네트워크가 느려 첫 화면이 늦어도 창은 일정 시간 뒤에 무조건 보여 준다 */
-  const showTimer = setTimeout(() => showWindow(), 8000);
+  /* 화면이 늦어도 창은 무조건 보이게 (v1.4.2)
+     — ready-to-show 가 안 오는 경우(투명 창·느린 첫 로드)에도 1.5초 뒤에 띄우고,
+       4초 뒤에도 안 보이면 한 번 더 띄우고 위치까지 확인한다. */
+  const showTimer = setTimeout(() => showWindow(), 1500);
+  const showCheck = setTimeout(() => {
+    if (!win || win.isDestroyed()) return;
+    if (!win.isVisible()) showWindow();
+    else if (!isBoundsVisible(win.getBounds())) { win.setBounds(defaultBounds()); focusWindow(); }
+  }, 4000);
+  if (showTimer.unref) showTimer.unref();
+  if (showCheck.unref) showCheck.unref();
 
   win.once('ready-to-show', () => {
     clearTimeout(showTimer);
@@ -186,11 +245,11 @@ function createWindow() {
   });
 
   /* 웹 화면을 받아 왔을 때: preload 브리지와 버전 표시를 확인한다.
-     하나라도 어긋나면 내장 v1.4.1 화면으로 되돌린다 (예전 캐시·예전 배포 방지). */
+     하나라도 어긋나면 내장 v1.4.2 화면으로 되돌린다 (예전 캐시·예전 배포 방지). */
   win.webContents.on('did-finish-load', async () => {
     if (!win || win.isDestroyed()) return;
     /* 화면이 뜬 직후 키보드 입력을 바로 받을 수 있게 포커스를 다시 잡는다 */
-    if (win.isVisible()) focusWindow();
+    if (win.isVisible()) focusWindow(); else showWindow();
     if (!win.webContents.getURL().startsWith('http')) return;
     let info = null;
     try {
@@ -222,9 +281,12 @@ function createWindow() {
   });
 
   win.on('close', (e) => {
+    /* ×(닫기)·Alt+F4 → 트레이로 숨기지 않고 완전히 끝난다 (v1.4.2)
+       — 예전엔 숨기만 해서, 트레이 아이콘을 못 찾으면 '아예 안 뜨는 앱'이 되었다.
+         기록은 이미 자동 저장되므로 바로 끝내도 안전하다. */
     if (quitting) return;
     e.preventDefault();
-    hideToTray();
+    quitApp();
   });
 
   /* 창이 포커스를 받을 때마다 웹 콘텐츠에도 포커스를 넣어 준다.
@@ -287,7 +349,7 @@ async function resetSessionStorage() {
   if (failed.length) console.error('[studymate] 캐시 정리 일부 실패', failed.map((f) => String(f.reason)));
 }
 
-/* ── 화면 로드: 내장(1.3.3) 먼저 → 웹에 더 새 버전 있으면 교체 ───────── */
+/* ── 화면 로드: 내장 v1.4.2 먼저 → 웹에 더 새 버전 있으면 교체 ───────── */
 async function loadLatest() {
   if (!win || win.isDestroyed()) return;
   await resetSessionStorage();
@@ -298,22 +360,32 @@ async function loadLatest() {
   checkRemoteUpdate().catch((err) => console.log('[studymate] 웹 버전 확인 건너뜀', err && err.message));
 }
 
+/* F5 · Ctrl+R · 트레이 '화면 새로고침' (v1.4.2)
+   — 캐시·서비스워커를 비우고, 웹에 더 새 버전이 있으면 바로 그 화면으로 간다.
+     새 버전이 없으면 최신 내장 화면으로 다시 그린다. */
 async function hardReload() {
-  if (!win || win.isDestroyed()) return;
+  if (!win || win.isDestroyed() || checkingRemote) return;
+  loadedRemoteVersion = '';
   usingLocalBuild = false;
-  await loadLatest();
+  await resetSessionStorage();
+  if (!win || win.isDestroyed()) return;
+  flushPendingData();
+  saveState();
+  let switched = false;
+  try { switched = await checkRemoteUpdate({ force: true }); } catch (err) { switched = false; }
+  if (!switched && win && !win.isDestroyed()) loadLocalBuild('강제 새로고침 — 내장 화면');
 }
 
 function loadLocalBuild(reason) {
   if (!win || win.isDestroyed() || usingLocalBuild) return;
   usingLocalBuild = true;
+  loadedRemoteVersion = '';
   console.log('[studymate] 내장 화면으로 실행:', reason);
   win.loadFile(LOCAL_INDEX).catch((err) => console.error('[studymate] 내장 버전 로드 실패', err));
 }
 
-/* 웹 배포본의 버전 표시(data-app-version)를 읽어 내장보다 새로울 때만 넘어간다 */
-async function checkRemoteUpdate() {
-  if (!win || win.isDestroyed()) return;
+/* 웹 배포본의 버전 표시(data-app-version)를 읽는다. 실패하면 '' */
+async function fetchRemoteVersion() {
   const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = setTimeout(() => { if (ctrl) ctrl.abort(); }, UPDATE_CHECK_TIMEOUT);
   let version = '';
@@ -332,16 +404,50 @@ async function checkRemoteUpdate() {
   } finally {
     clearTimeout(timer);
   }
-  if (!version) return;
-  if (compareVersion(version, APP_VERSION) <= 0) {
-    console.log(`[studymate] 웹 버전 ${version} ≤ 내장 ${APP_VERSION} — 내장 화면 유지`);
-    return;
+  return version;
+}
+
+/* 웹 배포본이 내장·지금 화면보다 새로울 때만 넘어간다.
+   - 시작할 때: 내장보다 새 버전이면 교체
+   - 5분 주기(auto): 켜 둔 동안에도 최신 웹 화면으로 — 다운로드를 다시 받지 않아도 된다
+   - F5(force): 웹에 같은 버전이어도 웹 화면으로 맞춘다
+   전환 전에 지금 기록을 비우고(flushPendingData) 창 상태도 저장한다. */
+async function checkRemoteUpdate(opts) {
+  if (!win || win.isDestroyed()) return false;
+  if (checkingRemote) return false;
+  checkingRemote = true;
+  const auto = !!(opts && opts.auto);
+  const force = !!(opts && opts.force);
+  try {
+    const version = await fetchRemoteVersion();
+    if (!version) return false;
+    if (usingLocalBuild && compareVersion(version, APP_VERSION) <= 0) {
+      console.log(`[studymate] 웹 버전 ${version} ≤ 내장 ${APP_VERSION} — 내장 화면 유지`);
+      return false;
+    }
+    /* 이미 그 버전 웹 화면이면 새로고침하지 않는다 — 깜빡임·기록 손실 방지 */
+    if (!usingLocalBuild && !force &&
+        compareVersion(version, loadedRemoteVersion || APP_VERSION) <= 0) return false;
+    if (!win || win.isDestroyed()) return false;
+    console.log(`[studymate] 웹에 더 새 버전 ${version} 있음 — 웹 화면으로 전환`);
+    if (auto || force) {
+      flushPendingData();
+      saveState();
+      try { await resetSessionStorage(); } catch (err) { /* 캐시 정리 실패해도 새 화면은 띄운다 */ }
+      if (!win || win.isDestroyed()) return false;
+    }
+    usingLocalBuild = false;
+    loadedRemoteVersion = version;
+    await win.loadURL(REMOTE_URL, { extraHeaders: 'pragma: no-cache\r\ncache-control: no-cache\r\n' })
+      .catch((err) => {
+        loadedRemoteVersion = '';
+        usingLocalBuild = false;
+        loadLocalBuild(`웹 버전 로드 실패: ${(err && err.message) || ''}`);
+      });
+    return true;
+  } finally {
+    checkingRemote = false;
   }
-  if (!win || win.isDestroyed()) return;
-  console.log(`[studymate] 웹에 더 새 버전 ${version} 있음 — 웹 화면으로 전환`);
-  usingLocalBuild = false;
-  win.loadURL(REMOTE_URL, { extraHeaders: 'pragma: no-cache\r\ncache-control: no-cache\r\n' })
-    .catch((err) => loadLocalBuild(`웹 버전 로드 실패: ${(err && err.message) || ''}`));
 }
 
 /* 창을 보여 주고, 창·웹 콘텐츠 양쪽에 키보드 포커스를 확실히 준다 */
@@ -359,10 +465,20 @@ function focusWindow() {
 }
 
 function showWindow() {
-  if (!win) {
+  if (!win || win.isDestroyed()) {
     createWindow();
     return;
   }
+  /* 화면 밖에 있는 창은 아무리 show() 해도 안 보인다 — 자리부터 되살린다 */
+  try {
+    if (!isBoundsVisible(win.getBounds())) {
+      const d = defaultBounds();
+      normalBounds = d;
+      if (collapsed) { collapsed = false; if (win.webContents) win.webContents.send('collapsed', false); }
+      win.setBounds(d);
+      console.log('[studymate] 창이 화면 밖에 있어 기본 위치로 옮김');
+    }
+  } catch (err) { console.error('[studymate] bounds 복구 실패', err); }
   if (collapsed) setCollapsed(false);
   if (win.isMinimized()) win.restore();
   if (!win.isVisible()) win.show();
@@ -370,16 +486,12 @@ function showWindow() {
   focusWindow();
 }
 
-function hideToTray() {
-  if (!win) return;
-  win.hide();
-  if (!trayHintShown && Notification.isSupported()) {
-    trayHintShown = true;
-    new Notification({
-      title: '공부메이트는 트레이에 있어요',
-      body: '오른쪽 아래 트레이 아이콘을 눌러 다시 열 수 있어요. 타이머는 계속 흐릅니다.'
-    }).show();
-  }
+/* 앱을 완전히 끝낸다 (×·트레이 종료·Alt+F4) — 저장 안 된 기록을 먼저 비운다 */
+function quitApp() {
+  quitting = true;
+  flushPendingData();
+  saveState();
+  try { app.quit(); } catch (err) { console.error('[studymate] quit failed', err); }
 }
 
 /* ── 트레이 ───────────────────────────────── */
@@ -405,7 +517,7 @@ function refreshTrayMenu() {
     { label: '항상 위에 고정', type: 'checkbox', checked: pinned, click: (item) => setPinned(item.checked) },
     { label: '화면 새로고침 (F5)', click: () => hardReload() },
     { type: 'separator' },
-    { label: '종료', click: () => { quitting = true; app.quit(); } }
+    { label: '종료', click: () => quitApp() }
   ]));
 }
 
@@ -413,11 +525,9 @@ function createTray() {
   tray = new Tray(trayImage());
   tray.setToolTip(`공부메이트 · StudyMate v${APP_VERSION}`);
   refreshTrayMenu();
-  tray.on('click', () => {
-    if (!win) return createWindow();
-    if (win.isVisible() && !collapsed) win.hide();
-    else showWindow();
-  });
+  /* 트레이 클릭은 '다시 열기'로 통일한다 (v1.4.2) — 클릭할 때마다 숨었다 켜졌다 하면
+     트레이 아이콘을 못 찾는 환경에서 또 '사라진 앱'이 된다. 숨기기는 접기(›)로. */
+  tray.on('click', () => showWindow());
   tray.on('double-click', () => showWindow());
 }
 
@@ -425,18 +535,12 @@ function createTray() {
 function bindIpc() {
   ipcMain.handle('data:load', () => readText(DATA_FILE));
 
-  let saveTimer = null;
-  let pending = null;
   ipcMain.on('data:save', (_e, json) => {
-    pending = json;
+    pendingData = json;
     if (saveTimer) return;
     saveTimer = setTimeout(() => {
       saveTimer = null;
-      if (typeof pending === 'string') {
-        try { writeJSON(DATA_FILE, JSON.parse(pending || '{}')); }
-        catch (err) { console.error('[studymate] bad data', err); }
-      }
-      pending = null;
+      flushPendingData();
     }, 250);
   });
 
@@ -444,10 +548,21 @@ function bindIpc() {
   ipcMain.handle('win:isCollapsed', () => collapsed);
   ipcMain.handle('win:togglePin', () => { setPinned(!pinned); return pinned; });
   ipcMain.handle('win:isPinned', () => pinned);
-  ipcMain.on('win:hide', () => hideToTray());
-  ipcMain.on('app:quit', () => { quitting = true; app.quit(); });
+  /* v1.4.2 — ×는 '트레이로 숨기기'가 아니라 완전 종료 */
+  ipcMain.on('win:hide', () => quitApp());
+  ipcMain.on('app:quit', () => quitApp());
   ipcMain.handle('app:dataPath', () => DATA_DIR);
   ipcMain.handle('app:version', () => APP_VERSION);
+}
+
+/* 디바운스 중인 기록을 지금 바로 디스크에 쓴다 */
+function flushPendingData() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  if (typeof pendingData === 'string') {
+    try { writeJSON(DATA_FILE, JSON.parse(pendingData || '{}')); }
+    catch (err) { console.error('[studymate] bad data', err); }
+  }
+  pendingData = null;
 }
 
 /* ── 앱 ───────────────────────────────────── */
@@ -455,18 +570,31 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => showWindow());
+  /* 두 번째 실행 = 이미 떠 있는 창을 확실히 앞으로 (접김·최소화·숨김·화면 밖 모두 풀기) */
+  app.on('second-instance', () => {
+    if (!win || win.isDestroyed()) createWindow();
+    showWindow();
+  });
 
   app.whenReady().then(() => {
-    if (process.platform === 'win32') app.setAppUserModelId('app.studymate.widget.v141');
+    if (process.platform === 'win32') app.setAppUserModelId('app.studymate.widget.v142');
     importLegacyData();
     bindIpc();
     createWindow();
     createTray();
 
+    /* 켜 둔 동안 5분마다 웹에 새 버전이 있는지 확인 (v1.4.2)
+       — 웹에 새 화면을 올리면 앱을 끂다 켜지 않아도 5분 안에 저절로 바뀐다.
+         다운로드(exe)는 다시 받지 않아도 된다. */
+    const updateTimer = setInterval(() => {
+      checkRemoteUpdate({ auto: true }).catch((err) =>
+        console.log('[studymate] 자동 업데이트 확인 건너뜀', err && err.message));
+    }, AUTO_UPDATE_MS);
+    if (updateTimer.unref) updateTimer.unref();
+
     app.on('activate', () => { if (!win) createWindow(); else showWindow(); });
   });
 
-  app.on('before-quit', () => { quitting = true; saveState(); });
-  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+  app.on('before-quit', () => { quitting = true; flushPendingData(); saveState(); });
+  app.on('window-all-closed', () => { if (process.platform !== 'darwin') { quitting = true; app.quit(); } });
 }

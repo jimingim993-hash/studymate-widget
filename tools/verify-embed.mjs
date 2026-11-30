@@ -56,7 +56,7 @@ need(/function setRunning\(on\)[\s\S]{0,900}?syncPush\(\{ force: true \}\)/.test
   'setRunning 이 시작/정지 직후 바로 올리지 않아요 (다른 기기가 몇 초 안에 따라와야 해요)');
 need(js.includes('remoteActiveSubject'), 'app/app.js 가 타이머를 따라갈 때 선택 과목도 맞추지 않아요');
 need(js.includes('unionStates'), 'app/app.js 에 기기 간 합치기(unionStates)가 없어요');
-need(/const CACHE = 'studymate-v9';/.test(sw), 'app/sw.js 캐시가 studymate-v9 이 아니에요');
+need(/const CACHE = 'studymate-v10';/.test(sw), 'app/sw.js 캐시가 studymate-v10 이 아니에요');
 need(read('app/manifest.webmanifest').includes('"standalone"'), 'manifest 의 display 가 standalone 이 아니에요');
 need(/function syncCalendarDate\(\)\s*\{\s*const k = studyKey\(\);/.test(js),
   'syncCalendarDate 가 todayKey 기준이에요 (새벽에 달력이 하루 먼저 넘어가는 회귀)');
@@ -82,10 +82,48 @@ need(/function sheetsOpen\(\)/.test(js) && js.includes("e.key === 'Escape'"),
   'app/app.js 에 Escape 로 시트 닫기가 없어요');
 need(/closest\('\[data-close\]'\)/.test(js),
   'app/app.js 가 [data-close] 클릭을 위임으로 받지 않아요 (다시 그려진 요소도 닫혀야 해요)');
+/* v1.4.2 — 폰의 시스템 다크 모드/브라우저 자동 다크가 라이트 화면을 덮어쓰지 않게 */
+need(html.includes('name="color-scheme"') && html.includes('content="only light"'),
+  'app/index.html 에 <meta name="color-scheme" content="only light"> 가 없어요 (강제 다크 차단)');
+need(/:root\{color-scheme:only light\}/.test(css) && /html\{color-scheme:only light\}/.test(css),
+  'app/styles.css 의 :root 에 color-scheme:only light 가 없어요 (브라우저가 라이트를 반전해요)');
+need(/html\[data-theme="dark"\]\{[\s\S]{0,80}?color-scheme:dark/.test(css),
+  'app/styles.css 의 다크 테마에 color-scheme:dark 가 없어요');
+need(css.includes('forced-color-adjust:none'), 'app/styles.css 에 forced-color-adjust:none 이 없어요');
+need(/function applyTheme\(\)[\s\S]{0,900}?colorSchemeMeta[\s\S]{0,400}?'only light'/.test(js),
+  'applyTheme 이 <meta name="color-scheme"> 를 현재 테마(only light/dark)로 바꾸지 않아요');
+need(/\$\('saveBtn'\)\.addEventListener\('click'[\s\S]{0,900}?syncPush\(\{ force: true \}\)/.test(js),
+  '"오늘 저장" 버튼이 클릭 즉시 클라우드로 올리지 않아요 (2초 디바운스)');
+/* v1.4.2 — exe 가 '아예 안 뜨는' 문제: 화면 밖 좌표 복구 · ×는 완전 종료 */
+need(/function isBoundsVisible\(/.test(main) && main.includes('screen.getAllDisplays()'),
+  'electron/main.js 가 저장된 창 위치가 모니터 밖인지 확인하지 않아요');
+need(/function resolveBounds\(/.test(main) && /const b = resolveBounds\(st\)/.test(main),
+  'electron/main.js 가 화면 밖 창 위치를 기본 위치로 복구하지 않아요');
+need(/setTimeout\(\(\) => showWindow\(\), 1500\)/.test(main),
+  'electron/main.js 의 창 표시 안전장치가 1.5초가 아니에요');
+need(/ipcMain\.on\('win:hide', \(\) => quitApp\(\)\)/.test(main),
+  'electron/main.js 의 ×(win:hide)가 완전 종료가 아니에요 (트레이로 숨김)');
+need(/win\.on\('close',[\s\S]{0,400}?quitApp\(\)/.test(main),
+  'electron/main.js 의 창 닫기가 완전 종료(app.quit)가 아니에요');
+need(/app\.on\('second-instance',[\s\S]{0,200}?showWindow\(\)/.test(main),
+  'electron/main.js 의 second-instance 가 창을 다시 띄우지 않아요');
+/* v1.4.2 — 다운로드는 한 번, 그 뒤로는 웹에 올리면 자동 업데이트 */
+need(/const UPDATE_CHECK_TIMEOUT = (\d+);/.test(main) &&
+  Number(main.match(/const UPDATE_CHECK_TIMEOUT = (\d+);/)[1]) >= 5000,
+  'electron/main.js 의 웹 버전 확인 시간(UPDATE_CHECK_TIMEOUT)이 5초보다 짧아요');
+need(/const AUTO_UPDATE_MS = 5 \* 60 \* 1000;/.test(main), '자동 업데이트 주기(5분)가 없어요');
+need(/setInterval\(\(\) => \{[\s\S]{0,200}?checkRemoteUpdate\(\{ auto: true \}\)/.test(main),
+  'electron/main.js 가 켜 둔 동안 주기적으로 새 버전을 확인하지 않아요');
+need(/async function hardReload\(\)[\s\S]{0,700}?resetSessionStorage\(\)[\s\S]{0,700}?checkRemoteUpdate\(\{ force: true \}\)/.test(main),
+  'F5(강제 새로고침)가 캐시를 비우고 새 버전을 확인하지 않아요');
+need(/loadedRemoteVersion/.test(main) && /checkingRemote/.test(main),
+  'electron/main.js 가 지금 화면의 웹 버전을 추적하지 않아요 (같은 버전 새로고침 방지)');
+need(js.includes('controllerchange') && /location\.reload\(\)/.test(js),
+  'app/app.js 가 새 서비스워커(controllerchange)에서 새로고침하지 않아요');
 
 if (errors.length) {
   console.error('빌드 중단 — 내장 app/ 이 최신 버전이 아니에요:');
   errors.forEach((e) => console.error('  · ' + e));
   process.exit(1);
 }
-console.log(`OK — v${version} (과목 탭·하위 할 일·학기·공부 명언 366선·시트 뒤로가기) 화면이 exe 안에 그대로 들어갑니다.`);
+console.log(`OK — v${version} (과목 탭·하위 할 일·학기·공부 명언 366선·시트 뒤로가기·강제 다크 차단) 화면이 exe 안에 그대로 들어갑니다.`);

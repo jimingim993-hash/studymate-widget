@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.1';
+  const APP_VERSION = '1.4.2';
   window.STUDYMATE_VERSION = APP_VERSION;
   const WAGE_DEFAULT = 10320;
   const KEY = 'studymate.v1';
@@ -799,7 +799,18 @@
 
   /* ─────────────── 테마 · 꾸미기 ─────────────── */
   function applyTheme() {
-    document.documentElement.dataset.theme = S.settings.theme;
+    const theme = S.settings.theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = theme;
+    /* 폰이 시스템 다크 모드여도 '내가 고른 테마' 색을 지킨다 (v1.4.2)
+       — <meta name="color-scheme"> 를 지금 테마에 맞춰 바꾼다. 라이트는
+       'only light'(강제 반전 금지), 다크는 'dark'. */
+    const csMeta = document.getElementById('colorSchemeMeta') ||
+      document.querySelector('meta[name="color-scheme"]');
+    if (csMeta) csMeta.setAttribute('content', theme === 'dark' ? 'dark' : 'only light');
+    /* 폰 주소창·상태바 색도 테마에 맞춘다 */
+    const tcMeta = document.getElementById('themeColorMeta') ||
+      document.querySelector('meta[name="theme-color"]');
+    if (tcMeta) tcMeta.setAttribute('content', theme === 'dark' ? '#181613' : '#FBF6EE');
     $('themeBtn').textContent = S.settings.theme === 'dark' ? '라이트' : '다크';
     const seg = $('themeSeg');
     if (seg) [...seg.children].forEach(b => b.classList.toggle('on', b.dataset.themeSet === S.settings.theme));
@@ -1717,6 +1728,13 @@
     $('saveBtn').addEventListener('click', () => {
       setRunning(false);
       save(true);
+      /* '오늘 저장'은 2초 디바운스를 기다리지 않고 바로 클라우드로 올린다 (v1.4.2)
+         — 예전엔 저장을 누르고 바로 앱을 닫으면 폰 기록이 안 올라갔다.
+         방금 setRunning 이 이미 올리는 중이면(syncBusy) 그 push 에 맡긴다 — 두 번 올리지 않음. */
+      if (syncOn() && !syncBusy) {
+        clearTimeout(syncPushTimer); syncPushTimer = 0;
+        syncPush({ force: true });
+      }
       toast('오늘 기록을 저장했어요 · ' + won(today().earned));
     });
 
@@ -1870,10 +1888,13 @@
     $('pinBtn').addEventListener('click', pin);
     $('pinBtnHome').addEventListener('click', pin);
 
-    // 닫기
+    // 닫기 — ×는 트레이로 숨기지 않고 앱을 완전히 끈다 (v1.4.2)
     $('closeBtn').addEventListener('click', () => {
-      if (window.studymate && window.studymate.hideToTray) window.studymate.hideToTray();
-      else toast('PC 앱에서는 트레이로 숨겨져요');
+      save(true);
+      const api = window.studymate || {};
+      if (api.quit) api.quit();
+      else if (api.hideToTray) api.hideToTray();   // v1.4.1 exe 화면일 때
+      else toast('PC 앱에서는 ×로 앱을 끝낼 수 있어요');
     });
 
     // 상단 메뉴
@@ -2802,9 +2823,24 @@
     startSyncPullLoop();
     setInterval(() => { if (syncOn() && !syncBusy && !syncPulling) renderSync(); }, 5000);
 
-    // PWA
+    // PWA — 새로 배포한 화면이 저절로 반영되게 (v1.4.2)
+    //   폰·패드에서 앱을 지웠다 깔지 않아도, 새 서비스워커로 바뀌면 한 번 새로고침된다.
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
+      let hadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController) { hadController = true; return; }   // 첫 설치(처음 방문)는 그대로
+        if (window.__smReloaded) return;
+        window.__smReloaded = true;
+        try { save(true); } catch (e) {}
+        location.reload();      // 새 버전 화면으로 한 번만
+      });
+      navigator.serviceWorker.register('sw.js').then((reg) => {
+        const ping = () => { try { reg.update(); } catch (e) {} };
+        if (!hadController) return;
+        ping();
+        setInterval(ping, 30 * 60 * 1000);                       // 30분마다 새 배포 확인
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });
+      }).catch(() => {});
     }
   }
 
