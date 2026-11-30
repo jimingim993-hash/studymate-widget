@@ -11,7 +11,7 @@ import vm from 'node:vm';
 
 const MAIN = path.resolve(import.meta.dirname, '..', 'electron', 'main.js');
 
-function makeFake({ loadURLRejects, failEvent }) {
+function makeFake({ loadURLRejects, failEvent, bridged = true }) {
   const calls = { loadURL: [], loadFile: [], events: {}, shown: 0, focused: 0 };
   const wcHandlers = {};
   const winHandlers = {};
@@ -24,12 +24,14 @@ function makeFake({ loadURLRejects, failEvent }) {
     on(ev, cb) { wcHandlers[ev] = cb; }
     send(ch, ...a) { this.sent.push([ch, ...a]); }
     setWindowOpenHandler() {}
+    executeJavaScript() { return Promise.resolve(this.bridged); }
   }
 
   class BW {
     constructor(opts) {
       this.opts = opts;
       this.webContents = new WC();
+      this.webContents.bridged = bridged;
       this.visible = true;
       calls.loadURL.length = 0;
       calls.loadFile.length = 0;
@@ -95,6 +97,9 @@ async function run(name, opts, check) {
       'https://jimingim993-hash.github.io/studymate-widget/', true);
     await new Promise((r) => setTimeout(r, 20));
   }
+  // 웹 페이지 로드 완료 → preload 브리지 확인
+  fake.wcHandlers['did-finish-load']?.();
+  await new Promise((r) => setTimeout(r, 30));
   // ready-to-show
   fake.winHandlers['once:ready-to-show']?.();
   Module._load = origLoad;
@@ -120,6 +125,14 @@ ok = await run('B) 웹 로드 실패 → 내장 폴백', { loadURLRejects: true 
 
 ok = await run('C) did-fail-load → 폴백 1회', { loadURLRejects: false, failEvent: true }, (c) => {
   return c.loadFile.length === 1 && c.loadFile[0].endsWith(path.join('app', 'index.html'));
+}) && ok;
+
+ok = await run('D) 웹에 브리지가 없으면 내장으로 폴백', { loadURLRejects: false, bridged: false }, (c) => {
+  return c.loadURL.length === 1 && c.loadFile.length === 1 && c.loadFile[0].endsWith(path.join('app', 'index.html'));
+}) && ok;
+
+ok = await run('E) 브리지 정상 → 웹 유지', { loadURLRejects: false, bridged: true }, (c) => {
+  return c.loadURL.length === 1 && c.loadFile.length === 0;
 }) && ok;
 
 console.log(ok ? '\nALL PASS' : '\nSOME FAILED');

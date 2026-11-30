@@ -118,6 +118,20 @@ function createWindow() {
     e.preventDefault();
   });
 
+  /* 웹 페이지에 preload 브리지(window.studymate)가 붙었는지 확인.
+     붙지 않았다면 기록이 엉키지 않도록 내장 버전으로 넘어간다. */
+  win.webContents.on('did-finish-load', async () => {
+    if (usingLocalBuild || !win || win.isDestroyed()) return;
+    try {
+      const bridged = await win.webContents.executeJavaScript(
+        '!!(window.studymate && window.studymate.load && window.studymate.save)'
+      );
+      if (!bridged) loadLocalBuild('preload 브리지가 연결되지 않음');
+    } catch (err) {
+      loadLocalBuild('preload 확인 실패');
+    }
+  });
+
   win.on('close', (e) => {
     if (quitting) return;
     e.preventDefault();
