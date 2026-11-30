@@ -1,0 +1,2113 @@
+/* 공부메이트 StudyMate — widget logic */
+(() => {
+  'use strict';
+
+  /* ─────────────── 상수 · 기본값 ─────────────── */
+  const APP_VERSION = '1.3.2';
+  window.STUDYMATE_VERSION = APP_VERSION;
+  const WAGE_DEFAULT = 10320;
+  const KEY = 'studymate.v1';
+  const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+  const TERM_DEFAULT = '2026-2학기';
+  const SUBJECT_SEED = ['청소년문제론', '평생교육방법론', '수어'];
+  const SUBJECT_ALL = 'all';   // '전체/자유공부' — 과목을 고르지 않았을 때
+
+  const ACCENTS = {
+    sage:     { name: '세이지', main: '#8FB79B', deep: '#5F8E71' },
+    peach:    { name: '복숭아', main: '#E8A98F', deep: '#B0684C' },
+    lavender: { name: '라벤더', main: '#A79BD1', deep: '#6E5FA0' },
+    sky:      { name: '하늘',   main: '#86AFCB', deep: '#4E7F9F' },
+    gold:     { name: '골드',   main: '#D9A441', deep: '#98701F' }
+  };
+  const BADGE_PRESETS = ['오늘도 화이팅', '기말 D-8', '오늘도 화이팅', '집중 모드', '한 걸음씩', '스스로에게 선물', '조용히 쌓이는 중'];
+
+  /* ─────────────── 오늘의 공부 명언 ───────────────
+     공부·집중·노력·실행·도전에 관한 명언 366개를 1년 366일 매일 다르게 보여 준다.
+     날짜 키 → 경과일 × 스텝(366과 서로소) → 인덱스라서 366일 동안 하루도 겹치지 않는다.
+     같은 날은 새로고침해도 그대로, 경계 시각(기본 오전 7시)이 지나 날짜 키가 바뀌면
+     곧바로 다음 문구로 넘어간다. */
+  const QUOTES = [
+    ['집중은 재능이 아니라 훈련이다.', '칼 뉴포트, 『딥 워크』'],
+    ['깊은 집중에는 혼자 있는 시간이 필요하다.', '칼 뉴포트'],
+    ['한 시간의 깊은 집중은 여섯 시간의 산만함을 이긴다.', '공부 격언'],
+    ['집중이 흐트러지면 다시 돌아오면 된다. 몇 번이든.', '공부 격언'],
+    ['집중하는 시간에는 길이가 아니라 밀도가 있다.', '공부 격언'],
+    ['핸드폰을 다른 방에 두고 앉은 10분이 진짜 공부다.', '공부 격언'],
+    ['집중력은 하루에 몇 번이고 다시 데려올 수 있다.', '공부 격언'],
+    ['책상 위를 비우면 머릿속도 비워진다.', '공부 격언'],
+    ['20분 집중하고 5분 쉬는 리듬이 하루를 지킨다.', '공부 격언'],
+    ['쉬는 시간을 정해 두면 공부가 더 길게 간다.', '공부 격언'],
+    ['알림을 끄는 순간 공부의 절반이 시작된다.', '공부 격언'],
+    ['딴짓을 줄이는 가장 빠른 방법은 할 일을 하나로 정하는 것이다.', '공부 격언'],
+    ['한 번에 한 과목만 펼쳐 놓는다.', '공부 격언'],
+    ['집중은 의지가 아니라 환경을 정리하는 일이다.', '공부 격언'],
+    ['소리가 없는 방이 최고의 학원이다.', '공부 격언'],
+    ['집중한 30분은 흐트러진 세 시간보다 앞선다.', '공부 격언'],
+    ['눈이 아니라 손이 움직여야 공부가 된다.', '공부 격언'],
+    ['읽는 동안에도 질문을 만들면 집중이 유지된다.', '공부 격언'],
+    ['지금 하는 한 문제에만 이름을 붙여 준다.', '공부 격언'],
+    ['집중이 끊긴 시간을 세지 말고 돌아온 횟수를 세라.', '공부 격언'],
+    ['마음이 다른 곳에 있으면 책장만 넘어간다.', '공부 격언'],
+    ['공부 시작 전 3분 정리가 두 시간을 바꾼다.', '공부 격언'],
+    ['조용한 아침이 하루 집중의 기준을 만든다.', '공부 격언'],
+    ['집중은 결심이 아니라 자리 습관에서 나온다.', '공부 격언'],
+    ['한 과목을 끝까지 붙잡는 힘이 실력이다.', '공부 격언'],
+    ['화면을 끄고 종이를 펼치면 생각이 깊어진다.', '공부 격언'],
+    ['몰입은 시간이 아니라 시작에서 온다.', '공부 격언'],
+    ['집중의 반대는 산만함이 아니라 포기다.', '공부 격언'],
+    ['같은 자리에 다시 앉는 것이 집중 훈련이다.', '공부 격언'],
+    ['집중해서 읽은 한 쪽이 흘겨본 열 쪽을 이긴다.', '공부 격언'],
+    ['천 리 길도 한 걸음부터.', '한국 속담'],
+    ['낙숫물이 댓돌을 뚫는다.', '한국 속담'],
+    ['열 번 찍어 안 넘어가는 나무 없다.', '한국 속담'],
+    ['공든 탑이 무너지랴.', '한국 속담'],
+    ['티끌 모아 태산.', '한국 속담'],
+    ['시작이 반이다.', '한국 속담'],
+    ['우물을 파도 한 우물을 파라.', '한국 속담'],
+    ['구슬이 서 말이라도 꿰어야 보배.', '한국 속담'],
+    ['꾸준함은 재능을 이기는 유일한 기술이다.', '공부 격언'],
+    ['성공은 매일 반복한 작은 노력의 합이다.', '로버트 콜리어'],
+    ['천재는 1퍼센트의 영감과 99퍼센트의 노력이다.', '토머스 에디슨'],
+    ['우리는 반복하는 행동이 우리 자신이다. 탁월함은 습관에서 나온다.', '윌 덜런트'],
+    ['반복은 학습의 어머니다.', '라틴 격언'],
+    ['연습은 완벽을 만들지 않는다. 완벽한 연습이 완벽을 만든다.', '빈스 롬바디'],
+    ['하루 한 장이면 일 년에 365장이다.', '공부 격언'],
+    ['매일 같은 시간에 앉는 습관이 실력을 만든다.', '공부 격언'],
+    ['어제보다 한 문장 더 읽은 사람이 오늘의 나다.', '공부 격언'],
+    ['오늘의 한 페이지가 내일의 실력이 된다.', '공부 격언'],
+    ['아무것도 하지 않은 날보다 한 줄이라도 쓴 날이 남는다.', '공부 격언'],
+    ['힘든 날에도 5분은 한다. 그 5분이 습관을 지킨다.', '공부 격언'],
+    ['멈추지 않는 사람이 결국 도착한다.', '공부 격언'],
+    ['오늘의 노력은 조용히 쌓이고 있다.', '공부 격언'],
+    ['꾸준한 사람은 실력의 위치를 매일 조금씩 옮긴다.', '공부 격언'],
+    ['재능은 시작을 빠르게 하지만 습관은 끝까지 간다.', '공부 격언'],
+    ['작은 진도를 매일 기록하면 큰 진도가 된다.', '공부 격언'],
+    ['쉬운 날에도 루틴을 지키면 어려운 날이 견딘다.', '공부 격언'],
+    ['매일 조금씩은 어느 날 갑자기로 보인다.', '공부 격언'],
+    ['습관은 오늘 한 번으로 만들어지고 내일 한 번으로 무너진다.', '공부 격언'],
+    ['한 달을 버티면 방법이 보이고, 일 년을 버티면 실력이 보인다.', '공부 격언'],
+    ['꾸준함은 지루함을 견디는 힘이다.', '공부 격언'],
+    ['오늘 할 수 있는 일을 내일로 미루지 마라.', '벤저민 프랭클린'],
+    ['계획은 시간을 벌고, 미루기는 시간을 빌린다.', '공부 격언'],
+    ['마감은 가장 강력한 스승이다.', '공부 격언'],
+    ['책상에 앉은 10분이 완벽한 계획보다 낫다.', '공부 격언'],
+    ['완벽한 계획표보다 오늘 지킨 한 칸이 낫다.', '공부 격언'],
+    ['해야 할 일을 작게 쪼개면 시작할 수 있다.', '공부 격언'],
+    ['5분만 해 보자고 앉으면 한 시간이 간다.', '공부 격언'],
+    ['지식은 쌓을수록 무거워지는 것이 아니라 가벼워진다.', '공부 격언'],
+    ['미루는 걱정은 시작하면 줄어든다.', '공부 격언'],
+    ['시작을 미루는 시간만큼 시험은 가까워진다.', '공부 격언'],
+    ['아침 한 시간은 저녁 세 시간을 이긴다.', '공부 격언'],
+    ['아침에 가장 어려운 과목을 둔다.', '공부 격언'],
+    ['잠들기 전 10분 복습이 아침의 30분을 만든다.', '공부 격언'],
+    ['배운 직후 10분 복습이 하루 뒤 한 시간을 아낀다.', '공부 격언'],
+    ['시험 범위를 쪼개면 두려움이 줄고 진도가 는다.', '공부 격언'],
+    ['오늘의 복습이 기말의 여유다.', '공부 격언'],
+    ['오늘의 30분이 시험 전날의 세 시간을 산다.', '공부 격언'],
+    ['계획 없는 공부는 책장만 넘긴다.', '공부 격언'],
+    ['하루의 목표는 세 개를 넘기지 않는다.', '공부 격언'],
+    ['끝낼 시간을 정하면 일이 빨라진다.', '공부 격언'],
+    ['쉬는 시간도 계획에 넣어야 지켜진다.', '공부 격언'],
+    ['마감을 스스로 앞당기면 여유가 생긴다.', '공부 격언'],
+    ['오늘 몫을 끝내면 내일이 가벼워진다.', '공부 격언'],
+    ['끝낸 오늘은 내일의 나에게 주는 선물이다.', '공부 격언'],
+    ['한 번에 다 하지 않아도 된다. 오늘 몫만 하면 된다.', '공부 격언'],
+    ['시간이 없다는 말은 우선순위가 없다는 말이다.', '공부 격언'],
+    ['일주일을 계획하면 하루가 달라진다.', '공부 격언'],
+    ['달력에 공부 시간을 적으면 시간이 더 생긴다.', '공부 격언'],
+    ['시험 날짜에서 거꾸로 세어 오늘을 정한다.', '공부 격언'],
+    ['남는 시간을 기다리지 말고 만든다.', '공부 격언'],
+    ['30분을 비우면 30분이 생긴다.', '공부 격언'],
+    ['책가방을 싸 두면 아침이 빨라진다.', '공부 격언'],
+    ['오늘 배운 것을 오늘 한 번 써먹어 본다.', '공부 격언'],
+    ['배운 것은 그날 안에 정리해야 내 것이 된다.', '공부 격언'],
+    ['계획은 적을 때 절반이 이루어진다.', '공부 격언'],
+    ['일은 끝낼 시간을 정할 때 가장 빨리 끝난다.', '공부 격언'],
+    ['배우고 때때로 익히면 또한 기쁘지 않은가.', '공자, 『논어』'],
+    ['아는 것을 안다 하고 모르는 것을 모른다 함이 앎이다.', '공자'],
+    ['옛것을 익히고 새것을 알면 스승이 될 수 있다.', '공자'],
+    ['배우기만 하고 생각하지 않으면 어둡고, 생각만 하고 배우지 않으면 위태롭다.', '공자, 『논어』'],
+    ['아는 사람은 좋아하는 사람만 못하고, 좋아하는 사람은 즐기는 사람만 못하다.', '공자'],
+    ['아는 것이 힘이다.', '프랜시스 베이컨'],
+    ['읽기는 완전한 사람을 만든다.', '프랜시스 베이컨'],
+    ['백지에 써 보면 아는 것과 모르는 것이 갈린다.', '공부 격언'],
+    ['인출해 보는 것이 다시 읽는 것보다 오래 남는다.', '공부 격언'],
+    ['간격을 두고 다시 보면 기억이 오래간다.', '공부 격언'],
+    ['한 권의 책을 세 번 읽는 것이 세 권을 한 번 읽는 것보다 낫다.', '공부 격언'],
+    ['오답 노트는 가장 정직한 선생님이다.', '공부 격언'],
+    ['틀린 문제는 나를 가르쳐 주는 선생님이다.', '공부 격언'],
+    ['기출은 시험의 언어를 가르쳐 준다.', '공부 격언'],
+    ['답을 외우지 말고 이유를 외운다.', '공부 격언'],
+    ['개념 하나를 확실히 하면 문제 열 개가 풀린다.', '공부 격언'],
+    ['모르는 문제를 붙잡고 있는 시간이 실력이 된다.', '공부 격언'],
+    ['모르는 것을 표시해 두면 복습이 짧아진다.', '공부 격언'],
+    ['요약은 이해의 증거다.', '공부 격언'],
+    ['설명할 수 없으면 아직 이해하지 못한 것이다.', '공부 격언'],
+    ['오늘 배운 것을 누군가에게 설명해 보라. 그게 시험이다.', '공부 격언'],
+    ['가르치면서 우리는 배운다.', '세네카'],
+    ['질문이 있는 공부는 오래 남는다.', '공부 격언'],
+    ['모르는 걸 아는 것이 공부의 시작이다.', '공부 격언'],
+    ['이해하려고 애쓴 시간은 사라지지 않는다.', '공부 격언'],
+    ['이해가 되는 순간이 공부의 가장 큰 보상이다.', '공부 격언'],
+    ['기억은 이해의 그림자다.', '공부 격언'],
+    ['가장 좋은 공부법은 어제보다 조금 더 이해하는 것이다.', '공부 격언'],
+    ['공부의 속도는 이해의 속도에 맞춘다.', '공부 격언'],
+    ['중요한 것은 얼마나 오래 앉았나가 아니라 무엇을 이해했나다.', '공부 격언'],
+    ['배움에는 왕도가 없다. 다만 순서가 있을 뿐이다.', '공부 격언'],
+    ['시험은 이해를 확인하는 점검표다.', '공부 격언'],
+    ['시험 전날의 벼락치기는 시험 다음 날 잊힌다.', '공부 격언'],
+    ['이해한 것은 잊혀도, 설명해 본 것은 남는다.', '공부 격언'],
+    ['글을 쓰는 동안 생각이 정리된다.', '공부 격언'],
+    ['필기는 기억의 두 번째 창고다.', '공부 격언'],
+    ['노트 한 권이 강의 한 학기를 지킨다.', '공부 격언'],
+    ['같은 시간을 공부해도 정리한 사람이 남긴다.', '공부 격언'],
+    ['강의는 들을 때보다 다시 정리할 때 내 것이 된다.', '공부 격언'],
+    ['책을 읽고 덮기 전에 세 줄로 요약한다.', '공부 격언'],
+    ['목차를 먼저 읽으면 이해의 지도가 생긴다.', '공부 격언'],
+    ['모르는 단어를 넘기지 않으면 독해가 빨라진다.', '공부 격언'],
+    ['계산은 손으로, 개념은 말로 확인한다.', '공부 격언'],
+    ['암기할 것은 소리 내어 읽으면 오래 남는다.', '공부 격언'],
+    ['잠은 공부의 일부다. 잠을 줄이면 기억도 줄어든다.', '공부 격언'],
+    ['좋은 책을 읽는 것은 지난 세기의 현명한 사람들과 대화하는 것이다.', '데카르트'],
+    ['책 없는 방은 영혼 없는 몸과 같다.', '키케로'],
+    ['배움에 늦은 때는 없다.', '한국 속담'],
+    ['읽는 동안 생각이 자란다.', '공부 격언'],
+    ['책 한 권은 한 사람의 평생을 빌려 읽는 일이다.', '공부 격언'],
+    ['모르는 분야의 책 한 권이 세상을 한 겹 넓힌다.', '공부 격언'],
+    ['호기심은 가장 오래 가는 공부 동력이다.', '공부 격언'],
+    ['왜 그런지 묻는 습관이 이해를 만든다.', '공부 격언'],
+    ['답보다 질문이 오래 남는다.', '공부 격언'],
+    ['배움은 우연이 아니라 찾고 붙잡는 데서 온다.', '공부 격언'],
+    ['모르는 것을 부끄러워하면 모른 채로 남는다.', '공부 격언'],
+    ['물어보는 용기가 실력을 만든다.', '공부 격언'],
+    ['선생님의 한마디가 열 시간을 아낀다.', '공부 격언'],
+    ['배운 것을 나누면 두 배가 된다.', '공부 격언'],
+    ['읽고, 쓰고, 말해 보는 세 번의 공부가 남는다.', '공부 격언'],
+    ['같은 책을 다시 읽으면 다른 책이 된다.', '공부 격언'],
+    ['어려운 책을 끝까지 읽는 경험이 실력을 키운다.', '공부 격언'],
+    ['쉬운 책만 읽으면 쉬운 곳에 머문다.', '공부 격언'],
+    ['책을 고르는 안목도 공부다.', '공부 격언'],
+    ['도서관에 앉아 있는 시간은 혼자 있는 최고의 시간이다.', '공부 격언'],
+    ['서점에서 서 있는 30분도 공부다.', '공부 격언'],
+    ['배움은 학교를 졸업해도 끝나지 않는다.', '공부 격언'],
+    ['모르는 것을 스스로 찾아 답하는 힘이 실력이다.', '공부 격언'],
+    ['설명을 읽고 이해하는 것과 스스로 만들어 보는 것은 다르다.', '공부 격언'],
+    ['스스로 만든 예시 하나가 정의 열 줄을 이긴다.', '공부 격언'],
+    ['남의 요약보다 내 요약이 오래 남는다.', '공부 격언'],
+    ['강의 필기를 다시 읽지 않으면 필기가 아깝다.', '공부 격언'],
+    ['배움은 되돌아올 때마다 깊어진다.', '공부 격언'],
+    ['궁금한 것을 그날 찾아보는 습관이 지식을 넓힌다.', '공부 격언'],
+    ['세상 모든 일이 공부의 재료가 된다.', '공부 격언'],
+    ['실패한 게 아니다. 되지 않는 방법을 발견했을 뿐이다.', '토머스 에디슨'],
+    ['어려운 단원일수록 먼저 손을 댄다.', '공부 격언'],
+    ['가장 어려운 것은 시작하는 일이다.', '공부 격언'],
+    ['한 번에 한 걸음씩 오르면 산도 오른다.', '공부 격언'],
+    ['조금 느려도 방향이 맞으면 도착한다.', '공부 격언'],
+    ['끝까지 앉아 있는 사람이 결국 이긴다.', '공부 격언'],
+    ['시험 날의 실력은 평소 책상에서 정해진다.', '공부 격언'],
+    ['준비한 만큼만 긴장해도 된다.', '공부 격언'],
+    ['긴장은 준비가 부족하다는 신호일 때가 많다.', '공부 격언'],
+    ['모르는 문제는 넘기고 쉬운 문제부터 푼다.', '공부 격언'],
+    ['한 문제에 매달리다 시험 전체를 잃지 마라.', '공부 격언'],
+    ['답안지는 내가 아는 것을 보여 주는 자리다.', '공부 격언'],
+    ['시험은 나를 평가하지 않는다. 이해를 확인할 뿐이다.', '공부 격언'],
+    ['떨어진 시험도 다음 시험의 교재가 된다.', '공부 격언'],
+    ['틀린 이유를 알면 다음엔 맞힌다.', '공부 격언'],
+    ['오답을 정리하는 시간이 점수를 바꾼다.', '공부 격언'],
+    ['완벽한 답보다 끝까지 쓴 답이 낫다.', '공부 격언'],
+    ['잘 본 시험도 복기해야 실력이 된다.', '공부 격언'],
+    ['목표를 높이면 공부의 밀도가 올라간다.', '공부 격언'],
+    ['도전은 실력의 크기를 재는 자다.', '공부 격언'],
+    ['지금의 벽이 다음의 문이다.', '공부 격언'],
+    ['안 되는 문제를 붙잡는 시간이 등급을 바꾼다.', '공부 격언'],
+    ['어제의 나보다 한 문제 더 푸는 것이 성장이다.', '공부 격언'],
+    ['남과 비교하지 말고 지난달의 나와 비교한다.', '공부 격언'],
+    ['성취는 하루아침이 아니라 하루하루다.', '공부 격언'],
+    ['잘한 일을 기록해 두면 다음에 힘이 된다.', '공부 격언'],
+    ['스스로에게 약속한 시간을 지키는 것이 자신감이다.', '공부 격언'],
+    ['자격증은 공부한 시간의 영수증이다.', '공부 격언'],
+    ['합격은 운이 아니라 반복의 결과다.', '공부 격언'],
+    ['불합격은 끝이 아니라 다음 응시의 시작이다.', '공부 격언'],
+    ['시험장에 들어가는 순간까지 공부는 계속된다.', '공부 격언'],
+    ['마지막 한 시간을 아끼는 사람이 마지막 한 점을 얻는다.', '공부 격언'],
+    ['끝났다고 방심하면 다시 시작해야 한다.', '공부 격언'],
+    ['도전하지 않으면 실력은 제자리에 머문다.', '공부 격언'],
+    ['어려운 시험을 고르면 어려운 만큼 남는다.', '공부 격언'],
+    ['실력은 편한 문제가 아니라 불편한 문제에서 자란다.', '공부 격언'],
+    ['모르는 것을 만났을 때의 태도가 실력을 결정한다.', '공부 격언'],
+    ['포기하고 싶은 순간이 한 단계 오르는 순간이다.', '공부 격언'],
+    ['한 번 더 버티면 다음 장이 열린다.', '공부 격언'],
+    ['목표가 멀수록 오늘 걸음이 중요해진다.', '공부 격언'],
+    ['큰 목표는 오늘의 작은 체크 하나로 가까워진다.', '공부 격언'],
+    ['성공한 사람도 매일 같은 책상에 앉았다.', '공부 격언'],
+    ['재능을 의심하는 시간에 한 문제를 더 푼다.', '공부 격언'],
+    ['결과는 뒤따라오고 오늘은 앞으로 간다.', '공부 격언'],
+    ['잘하고 싶다는 마음보다 오늘 한 줄 쓰는 손이 빠르다.', '공부 격언'],
+    ['세 사람이 길을 가면 그중 반드시 내 스승이 있다.', '공자'],
+    ['군자는 배움에 민첩하고 말에 신중하다.', '공자, 『논어』'],
+    ['배우는 즐거움에 빠지면 늙는 줄도 모른다.', '공자, 『논어』'],
+    ['한 걸음 한 걸음 쌓지 않으면 천 리에 이르지 못한다.', '순자, 『권학편』'],
+    ['쌓지 않으면 높지 않고, 모으지 않으면 깊지 않다.', '순자, 『권학편』'],
+    ['옥은 다듬지 않으면 그릇이 되지 않고, 사람은 배우지 않으면 될 수 없다.', '『예기』, 『학기』'],
+    ['배운 뒤에야 부족함을 알고, 가르친 뒤에야 어려움을 안다.', '『예기』, 『학기』'],
+    ['학문은 물러서면 곧 떨어진다.', '공부 격언'],
+    ['배움은 물을 긷는 것과 같아 매일 길어야 마르지 않는다.', '동양 격언'],
+    ['학문의 길은 멀고 뜻은 가까이에 있다.', '공부 격언'],
+    ['작은 물줄기가 모여 강이 되고, 작은 배움이 모여 앎이 된다.', '공부 격언'],
+    ['학문은 봄날 해가 떠오르듯 조금씩 따뜻해진다.', '공부 격언'],
+    ['책 읽는 것은 밭 가는 것과 같아 게을리하면 거둘 것이 없다.', '공부 격언'],
+    ['배움에는 끝이 없다.', '공부 격언'],
+    ['배움은 스스로 묻고 스스로 답하는 데서 깊어진다.', '공부 격언'],
+    ['마음을 비우고 배우면 많이 담긴다.', '공부 격언'],
+    ['하루를 아끼는 사람이 일 년을 아낀다.', '공부 격언'],
+    ['학문은 오래 두고 익혀야 맛이 난다.', '공부 격언'],
+    ['어려운 책을 읽는 것은 어려운 길을 걷는 것과 같다.', '공부 격언'],
+    ['책은 읽는 사람의 수만큼 다르게 읽힌다.', '공부 격언'],
+    ['배움은 넓게 하고, 생각은 깊게 한다.', '공부 격언'],
+    ['질문을 많이 하는 제자가 오래 남는다.', '공부 격언'],
+    ['스승은 문 앞까지 데려다주고, 나머지는 내가 걷는다.', '공부 격언'],
+    ['공부는 남에게 보이려는 것이 아니라 나를 세우는 일이다.', '공부 격언'],
+    ['글을 읽지 않으면 눈이 어둡고, 글을 쓰지 않으면 손이 굳는다.', '공부 격언'],
+    ['하루라도 책을 읽지 않으면 마음에 먼지가 앉는다.', '공부 격언'],
+    ['반복해서 읽으면 처음에 안 보이던 것이 보인다.', '공부 격언'],
+    ['옛사람의 지혜를 빌리면 내 시간이 절반으로 줄어든다.', '공부 격언'],
+    ['학문은 밝음으로 나아가는 등불이다.', '공부 격언'],
+    ['배움은 나를 낮추고 세상을 높인다.', '공부 격언'],
+    ['천천히 익힌 것은 오래 남는다.', '공부 격언'],
+    ['깊이 파고든 하나가 넓게 아는 열을 이긴다.', '공부 격언'],
+    ['배움의 즐거움을 아는 사람은 시험도 즐긴다.', '공부 격언'],
+    ['배운 것을 오래 지니려면 자주 꺼내 보아야 한다.', '공부 격언'],
+    ['아는 것에 만족하면 더 배울 것이 보이지 않는다.', '공부 격언'],
+    ['행운은 준비가 기회를 만날 때 온다.', '세네카'],
+    ['서두르지 않되 멈추지도 마라.', '라틴 격언'],
+    ['하루를 잃으면 하루만 잃는 것이 아니다.', '공부 격언'],
+    ['시간은 남는 것이 아니라 만드는 것이다.', '공부 격언'],
+    ['미루는 것은 시간을 빌리는 것이 아니라 빚지는 것이다.', '공부 격언'],
+    ['지금이 아니면 언제 하겠는가.', '공부 격언'],
+    ['오늘의 일을 오늘 하는 사람이 내일을 얻는다.', '공부 격언'],
+    ['작은 일에 성실한 사람이 큰일을 맡는다.', '공부 격언'],
+    ['성실은 재능을 이긴다.', '공부 격언'],
+    ['노력은 배신하지 않는다.', '공부 격언'],
+    ['노력한 만큼만 남는다.', '공부 격언'],
+    ['배운 것은 내 것이고, 외운 것은 남의 것이 되기 쉽다.', '공부 격언'],
+    ['아는 것과 설명하는 것은 다르다.', '공부 격언'],
+    ['이해는 암기보다 늦게 오지만 더 오래 간다.', '공부 격언'],
+    ['암기는 문을 여는 열쇠, 이해는 방에 머무는 힘이다.', '공부 격언'],
+    ['생각은 쓰는 동안 깊어진다.', '공부 격언'],
+    ['말로 설명해 보면 구멍이 보인다.', '공부 격언'],
+    ['스스로 시험을 만들어 보면 시험이 보인다.', '공부 격언'],
+    ['예상 문제를 만드는 사람이 시험을 이긴다.', '공부 격언'],
+    ['시간을 재면 집중이 생긴다.', '공부 격언'],
+    ['타이머는 가장 싼 학원이다.', '공부 격언'],
+    ['계획표에 공부 시간을 먼저 채운다.', '공부 격언'],
+    ['해야 할 일 목록에서 가장 어려운 것부터 지운다.', '공부 격언'],
+    ['두 시간을 정하고 시작하면 한 시간이 줄어든다.', '공부 격언'],
+    ['마감이 없으면 끝도 없다.', '공부 격언'],
+    ['침대에서 하는 공부는 침대에서 끝난다.', '공부 격언'],
+    ['책상은 공부하는 곳으로만 쓴다.', '공부 격언'],
+    ['공부 자리를 바꾸면 집중이 새로 시작된다.', '공부 격언'],
+    ['조명을 밝히면 졸음이 줄고 집중이 는다.', '공부 격언'],
+    ['물을 마시고 일어나면 다시 집중할 수 있다.', '공부 격언'],
+    ['30분마다 일어나면 두 시간을 더 버틴다.', '공부 격언'],
+    ['잠이 부족하면 이해도 부족하다.', '공부 격언'],
+    ['운동은 공부의 보충제다.', '공부 격언'],
+    ['밥을 굶고 하는 공부는 오래가지 않는다.', '공부 격언'],
+    ['몸이 지치면 머리도 지친다.', '공부 격언'],
+    ['서 있는 채로 읽으면 졸음이 덜 온다.', '공부 격언'],
+    ['같은 자세로 오래 앉으면 생각도 굳는다.', '공부 격언'],
+    ['아침 햇빛을 10분 쬐면 하루가 또렷해진다.', '공부 격언'],
+    ['휴대폰은 공부 책상에서 멀리 둔다.', '공부 격언'],
+    ['알림을 모두 끄고 시작한다.', '공부 격언'],
+    ['한 탭만 열어 두고 공부한다.', '공부 격언'],
+    ['검색은 공부를 돕지만 넘치면 도망이 된다.', '공부 격언'],
+    ['이해 안 되는 부분은 표시하고 넘어가 나중에 돌아온다.', '공부 격언'],
+    ['모르는 것을 그냥 넘기면 시험에서 다시 만난다.', '공부 격언'],
+    ['한 문제를 세 번 풀면 유형이 보인다.', '공부 격언'],
+    ['다른 과목을 번갈아 공부하면 머리가 덜 굳는다.', '공부 격언'],
+    ['쉬운 문제로 몸을 풀고 어려운 문제로 실력을 올린다.', '공부 격언'],
+    ['시간을 재고 푼 문제는 시험에서 덜 틀린다.', '공부 격언'],
+    ['시험처럼 풀어 본 사람이 시험에서 덜 긴장한다.', '공부 격언'],
+    ['스스로 채점해 보면 내가 어디에 서 있는지 보인다.', '공부 격언'],
+    ['설명할 수 있는 사람이 진짜 아는 사람이다.', '공부 격언'],
+    ['가르쳐 보면 내가 모르는 것이 드러난다.', '공부 격언'],
+    ['친구에게 설명한 내용은 시험에서 기억난다.', '공부 격언'],
+    ['스터디는 혼자보다 오래 간다.', '공부 격언'],
+    ['함께 공부하면 서로의 집중을 지킨다.', '공부 격언'],
+    ['조용한 도서관의 옆자리가 나를 붙잡아 준다.', '공부 격언'],
+    ['남의 진도를 보고 흔들리면 내 진도도 흔들린다.', '공부 격언'],
+    ['내 속도를 지키는 것이 오래 가는 공부다.', '공부 격언'],
+    ['비교는 동력이 될 수도 족쇄가 될 수도 있다.', '공부 격언'],
+    ['잘하는 사람에게 방법을 묻는 것이 가장 빠른 길이다.', '공부 격언'],
+    ['못하는 과목을 피하면 그 과목이 시험을 결정한다.', '공부 격언'],
+    ['싫은 과목일수록 시간을 먼저 준다.', '공부 격언'],
+    ['좋아하는 과목만 파면 시험에서 발목이 잡힌다.', '공부 격언'],
+    ['균형은 모든 과목을 조금씩 매일 보는 데서 온다.', '공부 격언'],
+    ['한 과목에 몰입하는 날도 필요하다.', '공부 격언'],
+    ['공부의 리듬을 만들면 의지가 덜 필요하다.', '공부 격언'],
+    ['의지가 약한 날은 환경이 대신해 준다.', '공부 격언'],
+    ['오늘 하기 싫은 공부가 내일의 여유가 된다.', '공부 격언'],
+    ['하기 싫은 마음을 인정하고 5분만 앉는다.', '공부 격언'],
+    ['시작하면 하기 싫음은 줄어든다.', '공부 격언'],
+    ['공부를 미루는 이유를 적어 보면 절반은 사라진다.', '공부 격언'],
+    ['완벽하게 하려다 시작도 못하는 것이 가장 큰 손해다.', '공부 격언'],
+    ['80퍼센트로 끝내고 다음으로 넘어간다.', '공부 격언'],
+    ['초안은 지저분해도 된다. 고치는 것이 공부다.', '공부 격언'],
+    ['잘못된 필기는 다시 쓰면 된다.', '공부 격언'],
+    ['모르는 채로 넘어간 한 줄이 시험에서 발목을 잡는다.', '공부 격언'],
+    ['끝까지 읽지 않고 요약부터 찾으면 이해가 얕아진다.', '공부 격언'],
+    ['해설을 읽기 전에 먼저 내 답을 적는다.', '공부 격언'],
+    ['답을 본 뒤에는 반드시 덮고 다시 푼다.', '공부 격언'],
+    ['이해한 문제도 손으로 다시 풀어 본다.', '공부 격언'],
+    ['눈으로 푼 문제는 손으로 풀 때 틀린다.', '공부 격언'],
+    ['머리로만 이해한 것은 시험장에서 사라진다.', '공부 격언'],
+    ['손이 기억한 것은 긴장해도 남는다.', '공부 격언'],
+    ['시험은 아는 것을 꺼내는 연습이다.', '공부 격언'],
+    ['꺼내는 연습을 많이 한 사람이 이긴다.', '공부 격언'],
+    ['교육은 세상을 바꾸는 가장 강력한 무기다.', '넬슨 만델라'],
+    ['배움은 나를 자유롭게 한다.', '공부 격언'],
+    ['공부한 만큼은 아무도 가져가지 않는다.', '공부 격언'],
+    ['공부는 앉는 순간 시작된다. 의욕은 그다음에 온다.', '공부 격언'],
+    ['많이 알수록 모르는 것이 보인다.', '공부 격언'],
+    ['겸손한 사람이 오래 배운다.', '공부 격언'],
+    ['아는 것을 자랑하면 배움이 멈춘다.', '공부 격언'],
+    ['모르는 사람의 질문이 가장 날카롭다.', '공부 격언'],
+    ['배움은 나이를 먹어도 젊게 만든다.', '공부 격언'],
+    ['공부는 혼자 하는 일이지만 혼자만의 일은 아니다.', '공부 격언'],
+    ['내가 배운 것이 누군가를 돕는다.', '공부 격언'],
+    ['배움을 나누면 내 것이 더 단단해진다.', '공부 격언'],
+    ['오늘 배운 것으로 내일 누군가를 돕는다.', '공부 격언'],
+    ['공부의 끝은 시험이 아니라 사람이다.', '공부 격언'],
+    ['시험을 넘으면 더 넓은 세상이 기다린다.', '공부 격언'],
+    ['지금의 공부가 미래의 선택지를 만든다.', '공부 격언'],
+    ['선택지를 넓히는 공부가 가장 값진 공부다.', '공부 격언'],
+    ['하고 싶은 일을 하려면 먼저 해야 할 일을 한다.', '공부 격언'],
+    ['오늘의 참음이 내일의 자유가 된다.', '공부 격언'],
+    ['즐길 수 있는 공부법을 찾으면 오래 간다.', '공부 격언'],
+    ['재미를 붙이는 순간 공부는 습관이 된다.', '공부 격언'],
+    ['작은 성취를 기록하면 다음 목표가 보인다.', '공부 격언'],
+    ['잘한 날의 기분을 기억해 두면 다음 날이 빨라진다.', '공부 격언'],
+    ['끝까지 해 본 경험이 자신감을 만든다.', '공부 격언'],
+    ['해낸 일이 하나 늘면 두려움은 하나 줄어든다.', '공부 격언'],
+    ['오늘의 공부는 내일의 나에게 보내는 편지다.', '공부 격언'],
+    ['매일 조금씩, 그러나 멈추지 않는다.', '공부 격언'],
+    ['오늘 앉은 그 자리에서 미래가 조금씩 기울어진다.', '공부 격언'],
+    ['배움을 멈추지 않는 한 늦은 시작은 없다.', '공부 격언'],
+    ['마지막까지 앉아 있는 사람이 마지막에 웃는다.', '공부 격언'],
+  ];
+  const QUOTE_STEP = 137; // QUOTES.length(366)와 서로소 → 366일 내내 하루도 겹치지 않는다
+
+  /* ─────────────── 캐릭터 SVG ─────────────── */
+  const LEG = (x) => `<rect class="leg" x="${x}" y="53.5" width="5.4" height="8.4" rx="2.7" fill="currentColor"/>`;
+
+  const CHARACTERS = {
+    husky: {
+      name: '허스키',
+      face: '#F7F9FC',
+      svg: `
+      <g class="body">
+        <path d="M47 46.5c5-1.1 7.4-5 6.7-9.4" fill="none" stroke="#C3CBD6" stroke-width="5.2" stroke-linecap="round"/>
+        <rect class="legL" x="25" y="52.5" width="5.2" height="8.6" rx="2.6" fill="#E7EDF4"/>
+        <rect class="legR" x="33.6" y="52.5" width="5.2" height="8.6" rx="2.6" fill="#E7EDF4"/>
+        <ellipse cx="32" cy="49" rx="12.8" ry="8.6" fill="#F8FAFD" stroke="#E1E6ED" stroke-width="1.2"/>
+        <g class="earL">
+          <path d="M17.6 22 19.8 6.2c.2-1.3 1.8-1.7 2.7-.8l8.2 7.8z" fill="#A9B6C6"/>
+          <path d="M20.3 19.6 21.7 10l5.2 4.9z" fill="#F0C9C9"/>
+        </g>
+        <g class="earR">
+          <path d="M46.4 22 44.2 6.2c-.2-1.3-1.8-1.7-2.7-.8l-8.2 7.8z" fill="#A9B6C6"/>
+          <path d="M43.7 19.6 42.3 10l-5.2 4.9z" fill="#F0C9C9"/>
+        </g>
+        <circle cx="32" cy="30.5" r="16.8" fill="#FCFDFF" stroke="#E1E6ED" stroke-width="1.2"/>
+        <path d="M15.4 27.8c1.7-9.4 8.5-13.6 16.6-13.6s14.9 4.2 16.6 13.6c-4.8-4.5-10.2-6.3-16.6-6.3s-11.8 1.8-16.6 6.3z" fill="#AEBBCB"/>
+        <ellipse cx="25.2" cy="31.4" rx="2.2" ry="2.7" fill="#3A3A3F"/>
+        <ellipse cx="38.8" cy="31.4" rx="2.2" ry="2.7" fill="#3A3A3F"/>
+        <circle cx="24.5" cy="30.4" r=".8" fill="#fff"/>
+        <circle cx="38.1" cy="30.4" r=".8" fill="#fff"/>
+        <ellipse cx="32" cy="38.6" rx="9.2" ry="7" fill="#FFFFFF"/>
+        <path d="M29.6 36.7h4.8c.7 0 1.1.6.9 1.2-.5 1.6-2 2.6-3.3 2.6s-2.8-1-3.3-2.6c-.2-.6.2-1.2.9-1.2z" fill="#4C4A4E"/>
+        <path d="M32 40.7v1.6M32 42.3c-.9 1.4-2.4 1.6-3.3.5M32 42.3c.9 1.4 2.4 1.6 3.3.5" fill="none" stroke="#8B857E" stroke-width=".9" stroke-linecap="round"/>
+        <ellipse cx="19.9" cy="37.7" rx="3.3" ry="2.1" fill="#F6C6C0" opacity=".72"/>
+        <ellipse cx="44.1" cy="37.7" rx="3.3" ry="2.1" fill="#F6C6C0" opacity=".72"/>
+      </g>`
+    },
+    rabbit: {
+      name: '토끼',
+      face: '#FFFDFA',
+      svg: `
+      <g class="body">
+        <g class="earL">
+          <ellipse cx="24.4" cy="12.4" rx="4.5" ry="11.6" fill="#FFFDFB" stroke="#EFE6DE" stroke-width="1.2" transform="rotate(-8 24.4 12.4)"/>
+          <ellipse cx="24.4" cy="13" rx="2" ry="7.8" fill="#F6CDD2" transform="rotate(-8 24.4 13)"/>
+        </g>
+        <g class="earR">
+          <ellipse cx="39.6" cy="12.4" rx="4.5" ry="11.6" fill="#FFFDFB" stroke="#EFE6DE" stroke-width="1.2" transform="rotate(8 39.6 12.4)"/>
+          <ellipse cx="39.6" cy="13" rx="2" ry="7.8" fill="#F6CDD2" transform="rotate(8 39.6 13)"/>
+        </g>
+        <rect class="legL" x="25" y="52.5" width="5.2" height="8.6" rx="2.6" fill="#F6EEE6"/>
+        <rect class="legR" x="33.6" y="52.5" width="5.2" height="8.6" rx="2.6" fill="#F6EEE6"/>
+        <ellipse cx="32" cy="49" rx="12.4" ry="8.4" fill="#FFFDFB" stroke="#EFE6DE" stroke-width="1.2"/>
+        <circle cx="32" cy="31" r="16.8" fill="#FFFDFB" stroke="#EFE6DE" stroke-width="1.2"/>
+        <ellipse cx="25.2" cy="31.8" rx="2.2" ry="2.7" fill="#4A423C"/>
+        <ellipse cx="38.8" cy="31.8" rx="2.2" ry="2.7" fill="#4A423C"/>
+        <circle cx="24.5" cy="30.8" r=".8" fill="#fff"/>
+        <circle cx="38.1" cy="30.8" r=".8" fill="#fff"/>
+        <path d="M30.9 37.4h2.2c.5 0 .8.5.6.9-.4.9-1.1 1.4-1.7 1.4s-1.3-.5-1.7-1.4c-.2-.4.1-.9.6-.9z" fill="#E79B9B"/>
+        <path d="M32 39.7v1.2M32 40.9c-.9 1.3-2.3 1.4-3.1.4M32 40.9c.9 1.3 2.3 1.4 3.1.4" fill="none" stroke="#A08A7C" stroke-width=".9" stroke-linecap="round"/>
+        <ellipse cx="19.6" cy="37.4" rx="3.4" ry="2.2" fill="#F8C7C6" opacity=".8"/>
+        <ellipse cx="44.4" cy="37.4" rx="3.4" ry="2.2" fill="#F8C7C6" opacity=".8"/>
+      </g>`
+    },
+    cat: {
+      name: '고양이',
+      face: '#F6DFC9',
+      svg: `
+      <g class="body">
+        <path d="M46.6 45.4c4.6-1 7-4.6 6.6-8.6" fill="none" stroke="#E3C3A5" stroke-width="4.6" stroke-linecap="round"/>
+        <rect class="legL" x="25" y="52.5" width="5.2" height="8.6" rx="2.6" fill="#EDD3B9"/>
+        <rect class="legR" x="33.6" y="52.5" width="5.2" height="8.6" rx="2.6" fill="#EDD3B9"/>
+        <ellipse cx="32" cy="49" rx="12.6" ry="8.5" fill="#F8E3CE" stroke="#EBD2B8" stroke-width="1.2"/>
+        <g class="earL">
+          <path d="M16.6 25.4 17.4 8.6c.1-1.4 1.7-2 2.8-1l9 8.4z" fill="#F3D6B9"/>
+          <path d="M19.4 22.6l.6-9.4 5.4 5z" fill="#F0BDBD"/>
+        </g>
+        <g class="earR">
+          <path d="M47.4 25.4 46.6 8.6c-.1-1.4-1.7-2-2.8-1l-9 8.4z" fill="#F3D6B9"/>
+          <path d="M44.6 22.6l-.6-9.4-5.4 5z" fill="#F0BDBD"/>
+        </g>
+        <circle cx="32" cy="31.4" r="16.6" fill="#FAE8D6" stroke="#EBD2B8" stroke-width="1.2"/>
+        <path d="M27.4 17.6c1 2.2 1.4 4.4 1.2 6.6M32 16.8c.4 2.4.4 4.8 0 7M36.6 17.6c-1 2.2-1.4 4.4-1.2 6.6" fill="none" stroke="#E3C09C" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M22.6 31.4c1.2-1.6 3.2-1.6 4.4 0M37 31.4c1.2-1.6 3.2-1.6 4.4 0" fill="none" stroke="#4A423C" stroke-width="1.9" stroke-linecap="round"/>
+        <path d="M30.7 37.6h2.6c.5 0 .8.5.6 1-.4 1-1.2 1.5-1.9 1.5s-1.5-.5-1.9-1.5c-.2-.5.1-1 .6-1z" fill="#E08E8E"/>
+        <path d="M32 40.1v1M32 41.1c-.8 1.1-2 1.2-2.8.3M32 41.1c.8 1.1 2 1.2 2.8.3" fill="none" stroke="#A0846C" stroke-width=".85" stroke-linecap="round"/>
+        <path d="M15.6 35.4 9.6 34.2M15.8 38.2 9.6 38.8M48.4 35.4l6-1.2M48.2 38.2l6.2.6" stroke="#DCC0A0" stroke-width="1" stroke-linecap="round"/>
+        <ellipse cx="19.4" cy="37.6" rx="3.2" ry="2" fill="#F3B9AE" opacity=".6"/>
+        <ellipse cx="44.6" cy="37.6" rx="3.2" ry="2" fill="#F3B9AE" opacity=".6"/>
+      </g>`
+    },
+    chick: {
+      name: '병아리',
+      face: '#FBE08A',
+      svg: `
+      <g class="body">
+        <path d="M31 6.4c1.4-2.2 4.4-2 5.4-.2" fill="none" stroke="#EFC96A" stroke-width="2.2" stroke-linecap="round"/>
+        <rect class="legL" x="26.4" y="53" width="3.4" height="7.6" rx="1.7" fill="#E9A85C"/>
+        <rect class="legR" x="34.2" y="53" width="3.4" height="7.6" rx="1.7" fill="#E9A85C"/>
+        <ellipse cx="32" cy="48.6" rx="13" ry="9" fill="#FCE48F" stroke="#F0CE72" stroke-width="1.2"/>
+        <circle cx="32" cy="31.6" r="17" fill="#FDE998" stroke="#F0CE72" stroke-width="1.2"/>
+        <ellipse cx="25" cy="31.6" rx="2.2" ry="2.8" fill="#4A423C"/>
+        <ellipse cx="39" cy="31.6" rx="2.2" ry="2.8" fill="#4A423C"/>
+        <circle cx="24.3" cy="30.6" r=".85" fill="#fff"/>
+        <circle cx="38.3" cy="30.6" r=".85" fill="#fff"/>
+        <path d="M28.6 37.4h6.8c.9 0 1.4.9.9 1.6L32 43.4l-4.3-4.4c-.5-.7 0-1.6.9-1.6z" fill="#F0A64E"/>
+        <ellipse cx="19.4" cy="37.8" rx="3.4" ry="2.2" fill="#F5B49A" opacity=".65"/>
+        <ellipse cx="44.6" cy="37.8" rx="3.4" ry="2.2" fill="#F5B49A" opacity=".65"/>
+        <path d="M17.4 47.4c-2.6-.4-4.2-2.2-4-4.4M46.6 47.4c2.6-.4 4.2-2.2 4-4.4" fill="none" stroke="#EFCB6F" stroke-width="2.4" stroke-linecap="round"/>
+      </g>`
+    },
+    bear: {
+      name: '곰',
+      face: '#D9B18A',
+      svg: `
+      <g class="body">
+        <rect class="legL" x="24.6" y="52.5" width="5.6" height="8.6" rx="2.8" fill="#C79C74"/>
+        <rect class="legR" x="33.8" y="52.5" width="5.6" height="8.6" rx="2.8" fill="#C79C74"/>
+        <ellipse cx="32" cy="49" rx="13" ry="8.6" fill="#D7AC83" stroke="#C79C74" stroke-width="1.2"/>
+        <g class="earL"><circle cx="19.4" cy="18.6" r="7" fill="#D7AC83" stroke="#C79C74" stroke-width="1.2"/><circle cx="19.4" cy="18.6" r="3.4" fill="#EBCBB0"/></g>
+        <g class="earR"><circle cx="44.6" cy="18.6" r="7" fill="#D7AC83" stroke="#C79C74" stroke-width="1.2"/><circle cx="44.6" cy="18.6" r="3.4" fill="#EBCBB0"/></g>
+        <circle cx="32" cy="31.6" r="17" fill="#DEB68F" stroke="#C79C74" stroke-width="1.2"/>
+        <ellipse cx="25.2" cy="30.6" rx="2.1" ry="2.6" fill="#3F3934"/>
+        <ellipse cx="38.8" cy="30.6" rx="2.1" ry="2.6" fill="#3F3934"/>
+        <circle cx="24.5" cy="29.7" r=".8" fill="#fff"/>
+        <circle cx="38.1" cy="29.7" r=".8" fill="#fff"/>
+        <ellipse cx="32" cy="38.8" rx="8.6" ry="6.4" fill="#F1DCC6"/>
+        <path d="M29.8 36.8h4.4c.5 0 .8.5.7 1-.3 1.2-1.5 2-2.9 2s-2.6-.8-2.9-2c-.1-.5.2-1 .7-1z" fill="#4C4238"/>
+        <path d="M32 40.2v1.4M32 41.6c-.8 1.2-2.2 1.3-3 .3M32 41.6c.8 1.2 2.2 1.3 3 .3" fill="none" stroke="#9B8570" stroke-width=".85" stroke-linecap="round"/>
+        <ellipse cx="19.4" cy="37" rx="3.2" ry="2" fill="#EFA79B" opacity=".55"/>
+        <ellipse cx="44.6" cy="37" rx="3.2" ry="2" fill="#EFA79B" opacity=".55"/>
+      </g>`
+    }
+  };
+
+  function charMarkup(key) {
+    const c = CHARACTERS[key] || CHARACTERS.husky;
+    return `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">${c.svg}</svg>`;
+  }
+
+  /* ─────────────── 상태 ─────────────── */
+  /* 한 학기(예: 2026-2학기) — 과목 목록과 공부 기록을 자기 안에 따로 담는다 */
+  function makeTerm(name, subjectNames) {
+    return {
+      id: 't' + uid(),
+      name: name,
+      /* 과목마다 todos(그 과목에 속한 할 일)를 담는다 */
+      subjects: (subjectNames || []).map(n => ({ id: uid(), name: n, created: Date.now(), todos: [] })),
+      freeTodos: [],   // 자유공부(기본)의 할 일
+      days: {},
+      total: { seconds: 0, earned: 0 },
+      activeSubject: SUBJECT_ALL,
+      created: Date.now()
+    };
+  }
+
+  const DEFAULT = () => {
+    const seed = makeTerm(TERM_DEFAULT, SUBJECT_SEED);
+    return {
+      version: 2,
+      settings: {
+        wage: WAGE_DEFAULT,
+        goalHours: 0,   // 0 = 자유 스톳워치
+        ddayName: '기말',
+        ddayDate: '2026-12-08',
+        theme: 'light',
+        character: 'husky',
+        badge: '오늘도 화이팅',
+        accent: 'sage',
+        quotePick: null   // { day: 'YYYY-MM-DD', n: 0 } — 그날만 적용되는 ↻ 선택
+      },
+      terms: { [seed.id]: seed },
+      activeTerm: seed.id,
+      memos: [],
+      todos: [],
+      goals: [],
+      timer: { running: false, lastAt: null }
+    };
+  };
+
+  let S = DEFAULT();
+  let viewY, viewM, selectedKey;
+  let currentStudyKey = null;
+  let currentCalKey = null;
+  let lastSavedAt = 0;
+  let lastCalRender = 0;
+  let activeTab = 'cal';
+  let lastRenderSig = '';
+
+  const $ = (id) => document.getElementById(id);
+  const pad = (n) => String(n).padStart(2, '0');
+  const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const todayKey = () => keyOf(new Date());
+  const dayStartHour = () => {
+    const h = Number(S.settings.dayStart);
+    return Number.isFinite(h) ? Math.min(10, Math.max(0, h)) : 7;
+  };
+  /* 공부일: 아침 경계 시각 이전이면 전날 몫으로 이어진다 (기본 07:00) */
+  function studyKey(at) {
+    const d = at ? new Date(at) : new Date();
+    if (d.getHours() < dayStartHour()) d.setDate(d.getDate() - 1);
+    return keyOf(d);
+  }
+  /* 가장 최근의 공부일 경계 시각 */
+  function lastBoundary(nowMs) {
+    const d = new Date(nowMs);
+    d.setHours(dayStartHour(), 0, 0, 0);
+    if (d.getTime() > nowMs) d.setDate(d.getDate() - 1);
+    return d.getTime();
+  }
+  function uid() { return Math.random().toString(36).slice(2, 9); }
+  const won = (n) => '₩' + Math.round(n || 0).toLocaleString('ko-KR');
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  /* ── 학기 ── */
+  function term() {
+    S.terms = S.terms || {};
+    let t = S.terms[S.activeTerm];
+    if (!t) {
+      const first = Object.keys(S.terms)[0];
+      if (first) { S.activeTerm = first; t = S.terms[first]; }
+      else {
+        const seed = makeTerm(TERM_DEFAULT, SUBJECT_SEED);
+        S.terms[seed.id] = seed;
+        S.activeTerm = seed.id;
+        t = seed;
+      }
+    }
+    if (!Array.isArray(t.subjects)) t.subjects = [];
+    t.subjects.forEach(s => { if (!Array.isArray(s.todos)) s.todos = []; });
+    if (!Array.isArray(t.freeTodos)) t.freeTodos = [];
+    if (!t.days || typeof t.days !== 'object') t.days = {};
+    if (!t.total) t.total = { seconds: 0, earned: 0 };
+    return t;
+  }
+  const termList = () => Object.keys(S.terms || {}).map(k => S.terms[k]);
+  const subjects = () => term().subjects;
+  const subjectById = (id) => subjects().find(s => s.id === id) || null;
+  function activeSubjectId() {
+    const id = term().activeSubject;
+    return (id && id !== SUBJECT_ALL && subjectById(id)) ? id : SUBJECT_ALL;
+  }
+  /* 모든 학기를 합친 누적 */
+  function grandTotal() {
+    let seconds = 0, earned = 0;
+    termList().forEach(t => {
+      seconds += Number(t.total && t.total.seconds) || 0;
+      earned += Number(t.total && t.total.earned) || 0;
+    });
+    return { seconds, earned };
+  }
+  /* 그날의 과목별 기록 (지운 과목도 이름이 남도록 기록 시점 이름을 함께 저장) */
+  function daySubjectRows(rec) {
+    const map = (rec && rec.subjects) || {};
+    const rows = Object.keys(map)
+      .filter(id => map[id] && map[id].seconds >= 1)
+      .map(id => ({ id, name: map[id].name || '과목', seconds: map[id].seconds, earned: map[id].earned || 0 }))
+      .sort((a, b) => b.seconds - a.seconds);
+    const used = rows.reduce((n, r) => n + r.seconds, 0);
+    const free = Math.max(0, (rec ? rec.seconds : 0) - used);
+    if (free >= 1) rows.push({ id: 'free', name: '자유공부', seconds: free, earned: 0 });
+    return rows;
+  }
+
+  function dayOf(key) {
+    const days = term().days;
+    if (!days[key]) days[key] = { seconds: 0, earned: 0, memo: '', events: [], firstStart: '' };
+    const d = days[key];
+    d.events = d.events || [];
+    d.memo = d.memo || '';
+    return d;
+  }
+  const today = () => dayOf(studyKey());
+
+  /* 과목·자유공부에 딸린 할 일 목록 정리 (예전 데이터에는 없으므로 빈 배열로 채운다) */
+  function normTodos(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter(x => x && typeof x.text === 'string' && x.text.trim()).map(x => ({
+      id: (x.id && String(x.id)) || uid(),
+      text: String(x.text).trim().slice(0, 80),
+      done: !!x.done,
+      created: x.created || Date.now()
+    }));
+  }
+
+  function normTerm(src, fallbackName) {
+    const t = {
+      id: (src && typeof src.id === 'string' && src.id) ? src.id : 't' + uid(),
+      name: (src && typeof src.name === 'string' && src.name.trim()) ? src.name.trim().slice(0, 24) : (fallbackName || TERM_DEFAULT),
+      subjects: [],
+      freeTodos: normTodos(src && src.freeTodos),
+      days: (src && src.days && typeof src.days === 'object') ? src.days : {},
+      total: { seconds: 0, earned: 0 },
+      activeSubject: SUBJECT_ALL,
+      created: (src && src.created) || Date.now()
+    };
+    if (src && Array.isArray(src.subjects)) {
+      t.subjects = src.subjects.filter(s => s && s.name).map(s => ({
+        id: (s.id && String(s.id)) || uid(),
+        name: String(s.name).slice(0, 24),
+        created: s.created || Date.now(),
+        todos: normTodos(s.todos)
+      }));
+    }
+    if (src && src.total) {
+      t.total = { seconds: Number(src.total.seconds) || 0, earned: Number(src.total.earned) || 0 };
+    }
+    if (src && src.activeSubject && (src.activeSubject === SUBJECT_ALL || t.subjects.some(s => s.id === src.activeSubject))) {
+      t.activeSubject = src.activeSubject;
+    }
+    return t;
+  }
+
+  function merge(raw) {
+    const base = DEFAULT();
+    if (!raw || typeof raw !== 'object') return base;
+    base.settings = Object.assign(base.settings, raw.settings || {});
+    base.memos = Array.isArray(raw.memos) ? raw.memos : [];
+    base.todos = Array.isArray(raw.todos) ? raw.todos : [];
+    base.goals = Array.isArray(raw.goals) ? raw.goals : [];
+    base.timer = Object.assign(base.timer, raw.timer || {});
+
+    if (raw.terms && typeof raw.terms === 'object' && Object.keys(raw.terms).length) {
+      base.terms = {};
+      Object.keys(raw.terms).forEach(k => {
+        const t = normTerm(raw.terms[k], k);
+        base.terms[t.id] = t;
+      });
+      const pick = raw.activeTerm && base.terms[raw.activeTerm] ? raw.activeTerm
+        : (termNameMatch(base, raw.activeTermName) || Object.keys(base.terms)[0]);
+      base.activeTerm = pick;
+
+      /* v1.2.0의 '할 일' 탭 목록은 사라졌으니, 남아 있던 할 일은
+         지금 학기의 자유공부 할 일로 한 번만 옮겨 준다 (기록을 버리지 않도록). */
+      const legacyTodos = base.todos.filter(x => x && typeof x.text === 'string' && x.text.trim());
+      if (legacyTodos.length) {
+        const target = base.terms[pick];
+        if (target) {
+          target.freeTodos = normTodos(legacyTodos.map(x => ({
+            id: x.id, text: x.text, done: x.done, created: x.ts || x.created || Date.now()
+          }))).concat(target.freeTodos);
+        }
+        base.todos = [];
+      }
+    } else {
+      /* 예전(v1) 기록 — 기본 학기(2026-2학기)로 자연스럽게 이어받는다 */
+      const seed = Object.values(base.terms)[0];
+      seed.days = (raw.days && typeof raw.days === 'object') ? raw.days : {};
+      seed.total = {
+        seconds: Number((raw.total || {}).seconds) || 0,
+        earned: Number((raw.total || {}).earned) || 0
+      };
+      base.activeTerm = seed.id;
+      const legacyTodos = base.todos.filter(x => x && typeof x.text === 'string' && x.text.trim());
+      if (legacyTodos.length) {
+        seed.freeTodos = normTodos(legacyTodos.map(x => ({
+          id: x.id, text: x.text, done: x.done, created: x.ts || x.created || Date.now()
+        })));
+        base.todos = [];
+      }
+    }
+    return base;
+  }
+  function termNameMatch(base, name) {
+    if (!name) return null;
+    const hit = Object.values(base.terms).find(t => t.name === name);
+    return hit ? hit.id : null;
+  }
+
+  /* ─────────────── 저장 ─────────────── */
+  function save(force) {
+    const now = Date.now();
+    if (!force && now - lastSavedAt < 400) return;
+    lastSavedAt = now;
+    const json = JSON.stringify(S);
+    try { localStorage.setItem(KEY, json); } catch (e) {}
+    if (window.studymate && window.studymate.save) {
+      try { window.studymate.save(json); } catch (e) {}
+    }
+  }
+
+  /* ─────────────── 테마 · 꾸미기 ─────────────── */
+  function applyTheme() {
+    document.documentElement.dataset.theme = S.settings.theme;
+    $('themeBtn').textContent = S.settings.theme === 'dark' ? '라이트' : '다크';
+    const seg = $('themeSeg');
+    if (seg) [...seg.children].forEach(b => b.classList.toggle('on', b.dataset.themeSet === S.settings.theme));
+    applyAccent();
+  }
+
+  function applyAccent() {
+    const a = ACCENTS[S.settings.accent] || ACCENTS.sage;
+    const root = document.documentElement.style;
+    root.setProperty('--accent', a.main);
+    root.setProperty('--accent-deep', S.settings.theme === 'dark' ? a.main : a.deep);
+    root.setProperty('--accent-soft', S.settings.theme === 'dark'
+      ? `color-mix(in srgb, ${a.main} 22%, transparent)`
+      : `color-mix(in srgb, ${a.main} 22%, #FFFFFF)`);
+  }
+
+  function applyCharacter() {
+    const key = S.settings.character;
+    $('walker').innerHTML = charMarkup(key);
+    $('miniChar').innerHTML = charMarkup(key);
+    if ($('decoPreview')) {
+      $('decoPreview').innerHTML = `<div style="width:44px;height:44px">${charMarkup(key)}</div>
+        <div class="pv"><b>${escapeHTML(S.settings.badge || '오늘도 화이팅')}</b>
+        <span>시급 ${won(S.settings.wage)} · 하루 ${fmtHours(S.settings.goalHours)}</span></div>`;
+      const sv = $('decoPreview').querySelector('svg');
+      if (sv) { sv.style.width = '44px'; sv.style.height = '44px'; }
+    }
+  }
+
+  function renderDeco() {
+    const list = $('charList');
+    list.innerHTML = Object.keys(CHARACTERS).map(k =>
+      `<button data-char="${k}" class="${k === S.settings.character ? 'on' : ''}">
+        ${charMarkup(k)}<span>${CHARACTERS[k].name}</span></button>`).join('');
+    const chips = $('badgeList');
+    const all = [...new Set([...BADGE_PRESETS, S.settings.badge].filter(Boolean))];
+    chips.innerHTML = all.map(b =>
+      `<button data-badge="${escapeAttr(b)}" class="${b === S.settings.badge ? 'on' : ''}">${escapeHTML(b)}</button>`).join('');
+    $('badgeCustom').value = BADGE_PRESETS.includes(S.settings.badge) ? '' : S.settings.badge;
+    $('colorList').innerHTML = Object.keys(ACCENTS).map(k =>
+      `<button data-accent="${k}" class="${k === S.settings.accent ? 'on' : ''}"
+        style="background:${ACCENTS[k].main}" title="${ACCENTS[k].name}"></button>`).join('');
+    applyCharacter();
+  }
+
+  /* ─────────────── 렌더: 히어로 · 머니 ─────────────── */
+  function fmtHours(h) {
+    return Number.isInteger(h) ? `${h}시간` : `${Math.floor(h)}시간 ${Math.round((h % 1) * 60)}분`;
+  }
+  function fmtLeft(sec) {
+    sec = Math.max(0, sec);
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+    if (h > 0) return m ? `${h}시간 ${m}분` : `${h}시간`;
+    return `${m}분`;
+  }
+
+  function renderHero() {
+    const d = today();
+    const freeMode = !(S.settings.goalHours > 0);
+    const goalSec = freeMode ? 3600 : S.settings.goalHours * 3600;
+
+    let h, m, sec, pct, leftText, pctText, lapBadge = '';
+
+    if (freeMode) {
+      const total = d.seconds;
+      h = Math.floor(total / 3600);
+      m = Math.floor((total % 3600) / 60);
+      sec = Math.floor(total % 60);
+      const inLap = total % 3600;
+      pct = ((inLap === 0 && total > 0) ? 100 : (inLap / 3600) * 100);
+      const remain = 3600 - inLap;
+      pctText = '1시간까지';
+      leftText = fmtLeft(remain) + ' 남음';
+      const laps = Math.floor(total / 3600);
+      lapBadge = laps > 0 ? `🏅 ×${laps}` : '';
+    } else {
+      const left = Math.max(0, goalSec - d.seconds);
+      h = Math.floor(left / 3600);
+      m = Math.floor((left % 3600) / 60);
+      sec = Math.floor(left % 60);
+      pct = clamp((d.seconds / goalSec) * 100, 0, 100);
+      pctText = Math.round(pct) + '%';
+      leftText = left <= 0 ? '목표 달성' : fmtLeft(left) + ' 남음';
+    }
+
+    const selSubject = subjectById(activeSubjectId());
+    $('subjNowName').textContent = selSubject ? selSubject.name : '자유공부';
+    $('subjNow').classList.toggle('free', !selSubject);
+    $('termName').textContent = term().name;
+    $('clock').innerHTML = `<b>${h}</b><i>시간</i><b>${pad(m)}</b><i>분</i><em>${pad(sec)}초</em>`;
+    $('goalChip').textContent = S.settings.badge || '오늘도 화이팅';
+    $('pctText').textContent = pctText;
+    $('leftText').textContent = leftText;
+    $('lapBadge').textContent = lapBadge;
+    $('lapBadge').style.display = lapBadge ? '' : 'none';
+    $('fill').style.width = clamp(pct, 0, 100) + '%';
+    $('walker').style.left = (8 + clamp(pct, 0, 100) * 0.84) + '%';
+
+    // 오늘 하루 타임라인
+    const now = new Date();
+    const mins = now.getHours() * 60 + now.getMinutes();
+    $('nowText').textContent = `지금 ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    $('dlDot').style.left = (mins / 1440) * 100 + '%';
+    $('dlFill').style.width = (mins / 1440) * 100 + '%';
+    $('firstStart').textContent = d.firstStart ? `시작 ${d.firstStart}` : '아직 시작 전';
+
+    // 머니
+    const earned = d.earned || 0;
+    $('earned').innerHTML = `<span class="cur">₩</span>${Math.floor(earned).toLocaleString('ko-KR')}`;
+    const earnedPct = freeMode
+      ? clamp(((d.seconds % 3600) / 3600) * 100, 0, 100)
+      : clamp((earned / (goalSec * S.settings.wage / 3600)) * 100, 0, 999);
+    $('earnedPct').textContent = (freeMode && Math.floor(d.seconds / 3600) > 0 && d.seconds % 3600 === 0)
+      ? '한 바퀴' : Math.round(earnedPct) + '%';
+    const dd = ddayText();
+    $('wageLine').textContent = `시급 ${won(S.settings.wage)}` +
+      (dd ? ` · ${dd}` : (freeMode ? ' · 자유 공부' : ` · 하루 ${fmtHours(S.settings.goalHours)}`));
+    $('totalLine').textContent = `누적 ${won(grandTotal().earned)}`;
+    const g = S.goals[0];
+    const gtEarned = grandTotal().earned;
+    $('goalLine').textContent = g
+      ? `${g.title}까지 ${Math.round(clamp((gtEarned / Math.max(1, g.amount)) * 100, 0, 100))}%`
+      : (freeMode ? `1시간 채우면 ${won(S.settings.wage)}` : `하루 다 채우면 ${won(goalSec * S.settings.wage / 3600)}`);
+
+    // 접힌 미니
+    $('miniTime').textContent = `${h}:${pad(m)}`;
+    $('miniWon').textContent = won(earned);
+
+    const running = S.timer.running;
+    $('playBtn').classList.toggle('running', running);
+    $('playIco').textContent = running ? '❚❚' : '▶';
+    $('playLabel').textContent = running ? '일시정지' : '시작';
+    $('walker').classList.toggle('walking', running);
+    $('miniChar').classList.toggle('walking', running);
+    $('mini').classList.toggle('running', running);
+
+    const title = `${freeMode ? '공부 ' + h + ':' + pad(m) : pad(h) + ':' + pad(m) + ' 남음'} · ${won(earned)} · 공부메이트`;
+    document.title = title;
+
+    renderQuote();
+    renderSubjectTab();
+  }
+
+  /* ─────────────── 과목 탭 · 과목별 할 일 · 학기 관리 ─────────────── */
+  let scardSig = '';
+  let composing = false;             // 한글 IME 조합 중인가
+  const collapsedCards = new Set();   // 접어 둔 과목 카드 (이번 실행 동안만 기억)
+
+  /* 1시간 20분 / 45분 / 0분 */
+  function fmtShort(sec) {
+    const s = Math.max(0, sec || 0);
+    const mins = Math.floor(s / 60);
+    if (mins < 1) return s >= 1 ? '1분 미만' : '0분';
+    const h = Math.floor(mins / 60), m = mins % 60;
+    if (!h) return `${m}분`;
+    return m ? `${h}시간 ${m}분` : `${h}시간`;
+  }
+
+  function subjectTodos(s) {
+    if (!Array.isArray(s.todos)) s.todos = [];
+    return s.todos;
+  }
+  function freeTodos() {
+    const t = term();
+    if (!Array.isArray(t.freeTodos)) t.freeTodos = [];
+    return t.freeTodos;
+  }
+  /* 과목 id(또는 SUBJECT_ALL=자유공부)의 할 일 목록 */
+  function todosOf(sid) {
+    if (sid === SUBJECT_ALL) return freeTodos();
+    const s = subjectById(sid);
+    return s ? subjectTodos(s) : null;
+  }
+
+  /* 오늘 그 과목으로 공부한 시간 (자유공부는 과목 몫을 뺀 나머지) */
+  function todaySubjectSeconds(sid) {
+    const d = today();
+    const map = d.subjects || {};
+    if (sid === SUBJECT_ALL) {
+      const used = Object.keys(map).reduce((n, k) => n + (((map[k] || {}).seconds) || 0), 0);
+      return Math.max(0, (d.seconds || 0) - used);
+    }
+    return (map[sid] || {}).seconds || 0;
+  }
+
+  function todoRows(sid, todos, free) {
+    if (!todos.length) {
+      return `<li class="st-empty">${free ? '자유공부 할 일을 적어 보세요' : '이 과목의 할 일을 적어 보세요'}</li>`;
+    }
+    return todos.map(t => `
+      <li class="st${t.done ? ' done' : ''}">
+        <button class="box" data-toggle-stodo="${sid}|${t.id}" aria-label="할 일 체크">✓</button>
+        <span class="txt">${escapeHTML(t.text)}</span>
+        <button class="del" data-del-stodo="${sid}|${t.id}" title="할 일 삭제">×</button>
+      </li>`).join('');
+  }
+
+  /* 과목 카드 하나 — 제목·오늘 시간·선택 토글·삭제·하위 할 일 체크리스트 */
+  function subjectCard(sid, name, free) {
+    const on = activeSubjectId() === sid;
+    const todos = todosOf(sid) || [];
+    const done = todos.filter(t => t.done).length;
+    const pct = todos.length ? Math.round((done / todos.length) * 100) : 0;
+    const closed = collapsedCards.has(sid);
+    return `<li class="scard${on ? ' on' : ''}${free ? ' free' : ''}${closed ? ' closed' : ''}">
+      <div class="sc-head">
+        <div class="sc-title">
+          <b>${escapeHTML(name)}</b>
+          <span class="sc-time" data-time="${sid}">오늘 ${fmtShort(todaySubjectSeconds(sid))}</span>
+        </div>
+        <button class="sc-pick${on ? ' on' : ''}" data-pick-subject="${sid}" title="이 과목으로 공부 시간 재기">${on ? '선택중' : '이 과목으로 공부하기'}</button>
+        ${free ? '' : `<button class="sc-del" data-del-subject="${sid}" title="과목 삭제">×</button>`}
+      </div>
+      <div class="sc-meta">
+        <span class="sc-count">${todos.length ? `할 일 ${done}/${todos.length}` : '할 일 0개'}</span>
+        <div class="sc-bar"><i style="width:${pct}%"></i></div>
+        <button class="sc-fold" data-fold="${sid}" aria-label="${closed ? '펼치기' : '접기'}">${closed ? '▸' : '▾'}</button>
+      </div>
+      <div class="sc-body">
+        <ul class="stodos">${todoRows(sid, todos, free)}</ul>
+        <form class="st-add" data-add-stodo="${sid}" autocomplete="off">
+          <input type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="${free ? '자유공부 할 일 추가 (예: 기출 1회독)' : '할 일 추가 (예: 5장 요약 읽기)'}">
+          <button type="submit" aria-label="할 일 추가">＋</button>
+        </form>
+      </div>
+    </li>`;
+  }
+
+  function renderSubjectTab(force) {
+    const list = $('scardList');
+    if (!list) return;
+    const t = term();
+    const sig = JSON.stringify([
+      t.id,
+      activeSubjectId(),
+      t.subjects.map(s => [s.id, s.name, subjectTodos(s).map(x => [x.id, x.text, x.done])]),
+      freeTodos().map(x => [x.id, x.text, x.done]),
+      [...collapsedCards]
+    ]);
+    if (!force && sig === scardSig) { paintSubjectTimes(); return; }
+    /* 입력 중인 글을 날리지 않는다 — 타이머가 도는 동안 renderHero()가 1초에 몇 번씩
+       renderSubjectTab()을 불러도, 과목 카드의 할 일 입력칸에 커서가 있거나 적어 둔
+       글이 남아 있으면 카드 DOM을 갈아 끼우지 않고 시간 글자만 갱신한다.
+       (1분마다 갱신된 때 입력 중이던 할 일이 사라지던 문제) */
+    if (!force && subjectInputBusy(list)) { paintSubjectTimes(); return; }
+    scardSig = sig;
+
+    $('subjTermName').textContent = t.name;
+    $('subjSum').textContent = `과목 ${t.subjects.length}개 · 오늘 ${fmtShort(today().seconds || 0)}`;
+
+    const cards = t.subjects.map(s => subjectCard(s.id, s.name, false)).join('');
+    const empty = t.subjects.length ? '' : '<li class="sc-empty">아직 과목이 없어요 — 위에서 첫 과목을 추가해 보세요</li>';
+    const draft = captureDrafts(list);
+    list.innerHTML = cards + empty + subjectCard(SUBJECT_ALL, '자유공부 (기본)', true);
+    paintSubjectTimes();
+    applyDrafts(list, draft);
+  }
+
+  /* 과목 카드 안 입력칸이 사용 중인가 (커서가 있거나 적어 둔 글) */
+  function subjectInputBusy(list) {
+    if (!list) return false;
+    const active = document.activeElement;
+    if (active && active.tagName === 'INPUT' && list.contains(active)) return true;
+    return [...list.querySelectorAll('input')].some(inp => inp.value.trim() !== '');
+  }
+
+  /* 다시 그리기 전에 적어 둔 글과 커서 위치를 챙긴다 (강제 갱신에도 글이 날아가지 않게) */
+  function captureDrafts(list) {
+    const out = { focus: null, values: {} };
+    if (!list) return out;
+    list.querySelectorAll('[data-add-stodo]').forEach(form => {
+      const inp = form.querySelector('input');
+      if (inp && inp.value.trim() !== '') out.values[form.dataset.addStodo] = inp.value;
+    });
+    const active = document.activeElement;
+    if (active && active.tagName === 'INPUT' && list.contains(active)) {
+      const form = active.closest('[data-add-stodo]');
+      if (form) out.focus = { sid: form.dataset.addStodo, pos: active.selectionStart };
+    }
+    return out;
+  }
+
+  function applyDrafts(list, draft) {
+    if (!list || !draft) return;
+    Object.keys(draft.values).forEach(sid => {
+      const inp = list.querySelector(`[data-add-stodo="${sid}"] input`);
+      if (inp && !inp.value) inp.value = draft.values[sid];
+    });
+    if (draft.focus) {
+      const inp = list.querySelector(`[data-add-stodo="${draft.focus.sid}"] input`);
+      if (inp) {
+        inp.focus({ preventScroll: true });
+        const p = draft.focus.pos;
+        if (typeof p === 'number') { try { inp.setSelectionRange(p, p); } catch (e) {} }
+      }
+    }
+  }
+
+  /* 타이머가 도는 동안 오늘 시간 글자만 바로 갱신 */
+  function paintSubjectTimes() {
+    const list = $('scardList');
+    if (!list) return;
+    list.querySelectorAll('[data-time]').forEach(node => {
+      const txt = '오늘 ' + fmtShort(todaySubjectSeconds(node.dataset.time));
+      if (node.textContent !== txt) node.textContent = txt;
+    });
+  }
+
+  function addTodo(sid, text) {
+    const v = String(text || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+    if (!v) return false;
+    const arr = todosOf(sid);
+    if (!arr) return false;
+    if (arr.some(t => !t.done && t.text === v)) { toast('이미 있는 할 일이에요'); return false; }
+    arr.push({ id: uid(), text: v, done: false, created: Date.now() });
+    save(true);
+    renderSubjectTab(true);
+    toast('할 일을 추가했어요');
+    return true;
+  }
+
+  function toggleTodo(sid, tid) {
+    const arr = todosOf(sid);
+    const t = arr && arr.find(x => x.id === tid);
+    if (!t) return;
+    t.done = !t.done;
+    t.doneAt = t.done ? Date.now() : null;
+    save(true);
+    renderSubjectTab(true);
+    if (t.done) toast('할 일 완료 ✓');
+  }
+
+  function deleteTodo(sid, tid) {
+    const arr = todosOf(sid);
+    if (!arr) return;
+    const t = arr.find(x => x.id === tid);
+    if (!t) return;
+    const i = arr.indexOf(t);
+    arr.splice(i, 1);
+    save(true);
+    renderSubjectTab(true);
+    toast('할 일을 지웠어요');
+  }
+
+  function renderTerm() {
+    const t = term();
+    $('termName').textContent = t.name;
+    const anySec = Object.keys(t.days || {}).reduce((n, k) => n + ((t.days[k] && t.days[k].seconds) || 0), 0);
+    const dayCount = Object.keys(t.days || {}).filter(k => ((t.days[k] && t.days[k].seconds) || 0) >= 60).length;
+
+    $('termRename').value = t.name;
+    $('termHint').textContent = `${t.name} · 과목 ${t.subjects.length}개 · 공부 ${fmtShort(anySec)} (${dayCount}일) · ${won(t.total.earned)}`;
+
+    const list = termList().slice().sort((a, b) => (a.created || 0) - (b.created || 0));
+    $('termList').innerHTML = list.map(x => {
+      const xSec = Object.keys(x.days || {}).reduce((n, k) => n + ((x.days[k] && x.days[k].seconds) || 0), 0);
+      const xDays = Object.keys(x.days || {}).filter(k => ((x.days[k] && x.days[k].seconds) || 0) >= 60).length;
+      return `<li class="term-row${x.id === t.id ? ' on' : ''}">
+        <button class="term-pick" data-pick-term="${x.id}">
+          <b>${escapeHTML(x.name)}</b>
+          <span>과목 ${x.subjects.length} · ${fmtShort(xSec)} · ${xDays}일</span>
+        </button>
+        ${list.length > 1 ? `<button class="term-del" data-del-term="${x.id}" title="학기 삭제">×</button>` : ''}
+      </li>`;
+    }).join('');
+
+    const yEl = $('newTermYear');
+    if (!yEl.value) yEl.value = String(new Date().getFullYear());
+  }
+
+  function selectSubject(id) {
+    const t = term();
+    if (id !== SUBJECT_ALL && !subjectById(id)) return;
+    if (t.activeSubject === id) { renderSubjectTab(true); return; }
+    t.activeSubject = id;
+    save(true);
+    renderHero();
+    renderTerm();
+    renderSubjectTab(true);
+    const s = subjectById(id);
+    const label = s ? s.name : '자유공부';
+    toast(S.timer.running
+      ? `${label}(으)로 바꿨어요 · 지금부터 여기에 쌓여요`
+      : `${label} 선택`);
+  }
+
+  function addSubject(name) {
+    const v = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 20);
+    if (!v) return false;
+    const t = term();
+    if (t.subjects.some(s => s.name === v)) { toast('이미 있는 과목이에요'); return false; }
+    const s = { id: uid(), name: v, created: Date.now(), todos: [] };
+    t.subjects.push(s);
+    t.activeSubject = s.id;
+    save(true);
+    renderHero(); renderTerm(); renderSubjectTab(true);
+    toast(`‘${v}’ 과목을 추가했어요 · 할 일도 적어 보세요`);
+    return true;
+  }
+
+  function deleteSubject(id) {
+    const t = term();
+    const s = subjectById(id);
+    if (!s) return;
+    const used = Object.keys(t.days || {}).reduce((n, k) => n + ((((t.days[k] || {}).subjects || {})[id] || {}).seconds || 0), 0);
+    const todoCount = subjectTodos(s).length;
+    const msg = `‘${s.name}’ 과목을 목록에서 지울까요?\n\n`
+      + `이 과목으로 공부한 ${fmtShort(used)} 기록은 달력과 날짜별 내역에 그대로 남아요.`
+      + (todoCount ? `\n이 과목의 할 일 ${todoCount}개는 함께 지워져요.` : '');
+    if (!confirm(msg)) return;
+    t.subjects = t.subjects.filter(x => x.id !== id);
+    if (t.activeSubject === id) t.activeSubject = SUBJECT_ALL;
+    collapsedCards.delete(id);
+    save(true);
+    renderHero(); renderTerm(); renderCalendar(); renderSubjectTab(true);
+    toast(`‘${s.name}’을(를) 지웠어요 · 공부 기록은 그대로예요`);
+  }
+
+  function switchTerm(id) {
+    const t = S.terms[id];
+    if (!t || id === S.activeTerm) return;
+    if (S.timer.running) setRunning(false);
+    S.activeTerm = id;
+    scardSig = '';
+    collapsedCards.clear();
+    currentStudyKey = studyKey();
+    save(true);
+    renderHero(); renderTerm(); renderCalendar(); renderGoals();
+    toast(`${t.name}로 전환 · 이 학기의 과목과 기록만 보여요`);
+  }
+
+  function addTerm(year, half) {
+    const y = Math.round(Number(year));
+    if (!Number.isFinite(y) || y < 2000 || y > 2100) { toast('연도를 2000~2100 사이로 적어주세요'); return; }
+    const name = `${y}-${half}`;
+    if (termList().some(t => t.name === name)) { toast('이미 있는 학기예요'); return; }
+    const t = makeTerm(name, []);
+    S.terms[t.id] = t;
+    if (S.timer.running) setRunning(false);
+    S.activeTerm = t.id;
+    scardSig = '';
+    collapsedCards.clear();
+    currentStudyKey = studyKey();
+    save(true);
+    renderHero(); renderTerm(); renderCalendar();
+    toast(`${name} 학기를 열었어요 · 과목을 추가해 보세요`);
+  }
+
+  function renameTerm(name) {
+    const v = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 20);
+    if (!v) { toast('학기 이름을 적어주세요'); return; }
+    const t = term();
+    if (v === t.name) { toast('지금과 같은 이름이에요'); return; }
+    if (termList().some(x => x.id !== t.id && x.name === v)) { toast('같은 이름의 학기가 있어요'); return; }
+    const prev = t.name;
+    t.name = v;
+    save(true);
+    renderHero(); renderTerm();
+    toast(`${prev} → ${v} 로 바꿨어요`);
+  }
+
+  function deleteTerm(id) {
+    const t = S.terms[id];
+    if (!t || termList().length <= 1) return;
+    const dayCount = Object.keys(t.days || {}).filter(k => ((t.days[k] && t.days[k].seconds) || 0) >= 1).length;
+    const msg = `‘${t.name}’ 학기를 지울까요?\n\n이 학기의 과목 ${t.subjects.length}개와 공부 기록 ${dayCount}일(${fmtShort(t.total.seconds)})이 함께 사라지고, 되돌릴 수 없어요.`;
+    if (!confirm(msg)) return;
+    const gone = t.name;
+    delete S.terms[id];
+    if (S.activeTerm === id) S.activeTerm = Object.keys(S.terms)[0];
+    scardSig = '';
+    collapsedCards.clear();
+    currentStudyKey = studyKey();
+    save(true);
+    renderHero(); renderTerm(); renderCalendar(); renderGoals();
+    toast(`${gone} 학기를 지웠어요`);
+  }
+
+  /* ─────────────── 오늘의 공부 명언 ─────────────── */
+  function quoteBaseIndex(key) {
+    const p = key.split('-').map(Number);
+    const days = Math.floor(Date.UTC(p[0], p[1] - 1, p[2]) / 86400000);
+    return ((days * QUOTE_STEP) % QUOTES.length + QUOTES.length) % QUOTES.length;
+  }
+
+  function quoteIndex(key) {
+    const pick = S.settings.quotePick;
+    const extra = (pick && pick.day === key && Number.isFinite(pick.n)) ? pick.n : 0;
+    return ((quoteBaseIndex(key) + extra) % QUOTES.length + QUOTES.length) % QUOTES.length;
+  }
+
+  let lastQuoteSig = '';
+
+  function renderQuote(force) {
+    const key = studyKey();
+    const idx = quoteIndex(key);
+    const q = QUOTES[idx];
+    const sig = key + '|' + idx;
+    if (!force && sig === lastQuoteSig) return;
+    const dayChanged = !!lastQuoteSig && lastQuoteSig.split('|')[0] !== key;
+    lastQuoteSig = sig;
+    $('quoteText').textContent = q[0];
+    $('quoteAuthor').textContent = q[1] ? `— ${q[1]}` : '';
+    $('quoteSwitch').textContent = `매일 ${pad(dayStartHour())}:00 · 366일 순환`;
+    if (force || dayChanged) {
+      const card = $('quoteCard');
+      card.classList.remove('swap');
+      void card.offsetWidth; // 애니메이션 다시 재생
+      card.classList.add('swap');
+    }
+  }
+
+  /* ↻ — 그날 하루 안에서만 다른 명언 보기 */
+  function nextQuote() {
+    const key = studyKey();
+    const prev = S.settings.quotePick;
+    const n = (prev && prev.day === key ? (Number(prev.n) || 0) : 0) + 1;
+    S.settings.quotePick = { day: key, n };
+    save(true);
+    renderQuote(true);
+  }
+
+  function ddayText() {
+    const { ddayName, ddayDate } = S.settings;
+    if (!ddayDate) return '';
+    const t = new Date(ddayDate + 'T00:00:00');
+    if (isNaN(t)) return '';
+    const n = new Date(); n.setHours(0, 0, 0, 0);
+    const diff = Math.round((t - n) / 86400000);
+    if (diff === 0) return `${ddayName || 'D-데이'} D-DAY`;
+    return `${ddayName || 'D-데이'} ${diff > 0 ? 'D-' + diff : 'D+' + -diff}`;
+  }
+
+  /* ─────────────── 타이머 ─────────────── */
+  function accrue(dt, key, subjId) {
+    const t = term();
+    const d = dayOf(key || todayKey());
+    if (!d.firstStart) {
+      const n = new Date();
+      d.firstStart = `${pad(n.getHours())}:${pad(n.getMinutes())}`;
+    }
+    const rate = S.settings.wage / 3600;
+    d.seconds += dt;
+    d.earned = (d.earned || 0) + dt * rate;
+    t.total.seconds += dt;
+    t.total.earned = (t.total.earned || 0) + dt * rate;
+
+    // 지금 고른 과목에도 함께 쌓는다 (과목을 안 골랐으면 하루 합계에만)
+    const sid = subjId || activeSubjectId();
+    if (sid !== SUBJECT_ALL) {
+      const s = subjectById(sid);
+      if (s) {
+        d.subjects = d.subjects || {};
+        const r = d.subjects[sid] || (d.subjects[sid] = { name: s.name, seconds: 0, earned: 0 });
+        r.name = s.name;
+        r.seconds += dt;
+        r.earned = (r.earned || 0) + dt * rate;
+      }
+    }
+  }
+
+  function setRunning(on) {
+    if (on && !S.timer.running) {
+      S.timer.running = true;
+      S.timer.lastAt = Date.now();
+      toast('공부 시작 · 1분에 ' + won(S.settings.wage / 60) + '씩 쌓여요');
+    } else if (!on && S.timer.running) {
+      S.timer.running = false;
+      S.timer.lastAt = null;
+      toast('잠깐 쉬는 중 · 여기까지 ' + won(today().earned));
+    }
+    save(true); renderHero();
+  }
+
+  function loop() {
+    const nowMs = Date.now();
+    const boundary = lastBoundary(nowMs);
+
+    if (S.timer.running) {
+      let from = S.timer.lastAt || nowMs;
+      let span = (nowMs - from) / 1000;
+      if (span > 30) { span = 1; from = nowMs - 1000; } // 창이 잠들었다 깼을 때 과적립 방지
+
+      // 공부일 경계를 걸친 구간: 직전 공부일에 먼저 정산하고 새 공부일로 넘어간다
+      if (from < boundary && nowMs >= boundary) {
+        const before = Math.max(0, (boundary - from) / 1000);
+        accrue(before, studyKey(from));
+        S.timer.lastAt = boundary;
+        from = boundary;
+        rollover();
+      }
+      const dt = Math.max(0, (nowMs - from) / 1000);
+      if (dt > 0) accrue(dt, studyKey());
+      S.timer.lastAt = nowMs;
+      renderHero();
+      if (activeTab === 'cal' && nowMs - lastCalRender > 5000) {
+        lastCalRender = nowMs;
+        renderCalendar();
+      }
+      if (nowMs - lastSavedAt > 5000) save(true);
+      if (Math.random() < 0.06) spawnCoin();
+    } else {
+      if (studyKey() !== currentStudyKey) rollover();
+      else syncCalendarDate();
+    }
+    if (todayKey() !== currentCalKey) syncCalendarDate();
+  }
+
+  /* 실제 달력 날짜가 바뀌면: D-day·달력 오늘 표시·선택 날짜만 새 날짜로 (공부 시간은 그대로) */
+  function syncCalendarDate() {
+    const k = todayKey();
+    if (k === currentCalKey) return false;
+    currentCalKey = k;
+    const now = new Date();
+    viewY = now.getFullYear();
+    viewM = now.getMonth();
+    selectedKey = k;
+    renderHero();
+    renderCalendar();
+    return true;
+  }
+
+  /* 공부일이 바뀌었을 때(기본 아침 7시): 어제 몫은 그 날짜 칸에 이미 누적돼 있으므로
+     확정 표시만 하고, 오늘 화면은 0부터 다시 시작한다. 타이머는 멈추지 않는다. */
+  function rollover() {
+    const prev = currentStudyKey;
+    const key = studyKey();
+    if (prev === key) return false;
+
+    const prevDay = prev ? term().days[prev] : null;
+    if (prevDay && (prevDay.seconds > 0 || prevDay.earned > 0)) {
+      prevDay.closedAt = Date.now();
+      prevDay.closed = true;
+    }
+
+    currentStudyKey = key;
+    if (S.timer.running) S.timer.lastAt = Date.now();
+
+    const now = new Date();
+    viewY = now.getFullYear();
+    viewM = now.getMonth();
+    selectedKey = todayKey();
+    currentCalKey = todayKey();
+
+    renderHero();
+    renderCalendar();
+    save(true);
+
+    if (prev) {
+      const hh = pad(dayStartHour());
+      toast(`공부일이 바뀌었어요 · 어제 기록 정산 완료 (${hh}:00부터 새로 시작)`);
+    }
+    return true;
+  }
+
+  function spawnCoin() {
+    const free = !(S.settings.goalHours > 0);
+    const base = free ? 3600 : S.settings.goalHours * 3600;
+    const pct = clamp(((today().seconds % base) / base) * 100, 4, 96);
+    const el = document.createElement('span');
+    el.className = 'coin';
+    el.style.left = pct + '%';
+    el.textContent = '+' + won(S.settings.wage / 3600 * 6);
+    $('track').appendChild(el);
+    setTimeout(() => el.remove(), 1600);
+  }
+
+  /* ─────────────── 탭 ─────────────── */
+  function switchTab(tab) {
+    activeTab = tab;
+    lastCalRender = Date.now();
+    [...$('tabs').querySelectorAll('button')].forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+    ['cal', 'memo', 'subject', 'goal'].forEach(t => $('panel-' + t).classList.toggle('on', t === tab));
+    const idx = ['cal', 'memo', 'subject', 'goal'].indexOf(tab);
+    $('tabInk').style.left = idx * 25 + '%';
+    if (tab === 'cal') renderCalendar();
+    if (tab === 'memo') renderMemos();
+    if (tab === 'subject') renderSubjectTab(true);
+    if (tab === 'goal') renderGoals();
+  }
+
+  /* ─────────────── 캘린더 ─────────────── */
+  function renderCalendar() {
+    const y = viewY, m = viewM;
+    $('calTitle').textContent = `${y}. ${pad(m + 1)}`;
+    let sum = 0;
+    const days = term().days;
+    Object.keys(days).forEach(k => {
+      const [yy, mm] = k.split('-').map(Number);
+      if (yy === y && mm === m + 1) sum += days[k].earned || 0;
+    });
+    $('calSum').textContent = `이번 달 ${won(sum)}`;
+
+    const first = new Date(y, m, 1);
+    const startOffset = first.getDay();
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+    const prevDays = new Date(y, m, 0).getDate();
+    const cells = [];
+    const tk = todayKey();
+
+    for (let i = 0; i < startOffset; i++) {
+      const day = prevDays - startOffset + 1 + i;
+      const d = new Date(y, m - 1, day);
+      cells.push({ day, dim: true, key: keyOf(d) });
+    }
+    for (let day = 1; day <= daysInMonth; day++) {
+      const d = new Date(y, m, day);
+      cells.push({ day, dim: false, key: keyOf(d) });
+    }
+    while (cells.length % 7 !== 0 || cells.length < 35) cells.push({ day: cells.length, dim: true, blank: true });
+    const shown = cells.slice(0, 42);
+
+    $('calGrid').innerHTML = shown.map(c => {
+      if (c.blank) return '<span class="cell dim"></span>';
+      const rec = term().days[c.key];
+      const mins = rec ? Math.floor(rec.seconds / 60) : 0;
+      const label = studyLabel(mins);
+      const lv = mins >= 240 ? 4 : mins >= 150 ? 3 : mins >= 60 ? 2 : mins >= 1 ? 1 : 0;
+      const live = c.key === currentStudyKey && S.timer.running;
+      return `<button class="cell ${c.dim ? 'dim' : ''} ${c.key === tk ? 'today' : ''} ${c.key === selectedKey ? 'sel' : ''} ${lv ? 'has lv' + lv : ''}" data-date="${c.key}">
+        <span class="num">${c.day}</span>
+        <span class="time">${label || (live ? '공부중' : '')}</span>
+      </button>`;
+    }).join('');
+
+    renderDayDetail();
+    const g = S.settings.goalHours;
+    if (g > 0) {
+      $('calNote').textContent = `하루 ${fmtHours(g)}을 채우면 ${won(g * S.settings.wage)} — 조금만 더!`;
+    } else {
+      const tk2 = term().days[studyKey()];
+      const laps = tk2 ? Math.floor(tk2.seconds / 3600) : 0;
+      $('calNote').textContent = laps > 0
+        ? `1시간 채우면 ${won(S.settings.wage)} — 오늘 ${laps}바퀴째 공부 중!`
+        : `1시간 채우면 ${won(S.settings.wage)} — 첫 바퀴를 채워봐요!`;
+    }
+  }
+
+  /* 달력 칸에 들어갈 공부 시간 (1시간20분 / 45분) */
+  function studyLabel(mins) {
+    if (!mins || mins < 1) return '';
+    const h = Math.floor(mins / 60), m = mins % 60;
+    if (h === 0) return `${m}분`;
+    return m ? `${h}시간${m}분` : `${h}시간`;
+  }
+
+  function renderDayDetail() {
+    const key = selectedKey;
+    const d = new Date(key + 'T00:00:00');
+    $('ddTitle').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEKDAYS[d.getDay()]})`;
+    const rec = term().days[key] || { seconds: 0, earned: 0, memo: '', events: [] };
+    const h = Math.floor(rec.seconds / 3600), mi = Math.floor((rec.seconds % 3600) / 60);
+    $('ddStat').textContent = `${h > 0 ? h + '시간 ' : ''}${mi}분 · ${won(rec.earned)}`;
+
+    // 그날의 과목별 공부 시간
+    const rows = daySubjectRows(rec);
+    const ddSubj = $('ddSubj');
+    if (ddSubj) {
+      ddSubj.innerHTML = rows.map(r =>
+        `<span class="ds${r.id === 'free' ? ' free' : ''}"><b>${escapeHTML(r.name)}</b>${fmtShort(r.seconds)}</span>`).join('');
+      ddSubj.style.display = rows.length ? '' : 'none';
+    }
+    $('ddEvents').innerHTML = (rec.events || []).map(e =>
+      `<span class="ev">${escapeHTML(e.text)}<button data-del-ev="${e.id}">×</button></span>`).join('') ||
+      '<span class="ev" style="opacity:.55;border-style:dashed">일정 없음</span>';
+    const memo = $('ddMemo');
+    if (document.activeElement !== memo) memo.value = rec.memo || '';
+  }
+
+  /* ─────────────── 메모 ─────────────── */
+  function renderMemos() {
+    if (!S.memos.length) {
+      $('memoList').innerHTML = '<li class="empty">첫 메모를 남겨보세요 🌱</li>';
+      return;
+    }
+    $('memoList').innerHTML = S.memos.map(m => `
+      <li data-memo="${m.id}">
+        <span class="txt" contenteditable="true" spellcheck="false">${escapeHTML(m.text)}</span>
+        <span class="time">${stamp(m.ts)}</span>
+        <button class="del" data-del-memo="${m.id}">×</button>
+      </li>`).join('');
+  }
+
+  function stamp(ts) {
+    const d = new Date(ts);
+    return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+
+  /* ─────────────── 목표 ─────────────── */
+  function renderGoals() {
+    const gtEarned = grandTotal().earned;
+    $('goalTotal').textContent = won(gtEarned);
+    if (!S.goals.length) {
+      $('goalList').innerHTML = '<li class="goal" style="text-align:center;color:var(--mute);font-size:9.5px">사고 싶은 것과 목표 금액을 적으면<br>공부한 만큼 채워져요</li>';
+      return;
+    }
+    $('goalList').innerHTML = S.goals.map(g => {
+      const pct = clamp((gtEarned / Math.max(1, g.amount)) * 100, 0, 100);
+      const rest = Math.max(0, g.amount - gtEarned);
+      const hoursToGo = rest / S.settings.wage;
+      return `<li class="goal">
+        <div class="g-top"><span class="g-title">${escapeHTML(g.title)}</span><span class="g-pct">${Math.floor(pct)}%</span></div>
+        <div class="g-bar"><i style="width:${pct}%"></i></div>
+        <div class="g-foot"><span>${won(Math.min(gtEarned, g.amount))} / ${won(g.amount)}</span>
+        <span>${rest > 0 ? '약 ' + Math.ceil(hoursToGo) + '시간 남음' : '달성 🎉'}</span></div>
+        <button class="g-del" data-del-goal="${g.id}">×</button>
+      </li>`;
+    }).join('');
+  }
+
+  /* ─────────────── 설정 ─────────────── */
+  function renderSettings() {
+    const free = !(S.settings.goalHours > 0);
+    $('setGoal').value = free ? 3 : S.settings.goalHours;
+    $('goalRow').style.display = free ? 'none' : 'flex';
+    $('goalModeHint').textContent = free
+      ? '목표 없이 자유롭게 — 1시간마다 트랙 한 바퀴를 채워요.'
+      : `하루 ${fmtHours(S.settings.goalHours)}이 목표예요. 다 채우면 ${won(S.settings.goalHours * S.settings.wage)}.`;
+    [...$('goalSeg').children].forEach(b => b.classList.toggle('on', b.dataset.goalMode === (free ? 'free' : 'goal')));
+
+    const sel = $('setDayStart');
+    if (!sel.options.length) {
+      for (let hr = 0; hr <= 10; hr++) {
+        const o = document.createElement('option');
+        o.value = String(hr);
+        o.textContent = hr === 0 ? '자정 (00:00)' : `오전 ${hr}시 (${pad(hr)}:00)`;
+        sel.appendChild(o);
+      }
+    }
+    sel.value = String(dayStartHour());
+    $('setWage').value = S.settings.wage;
+    $('setDdayName').value = S.settings.ddayName || '';
+    $('setDdayDate').value = S.settings.ddayDate || '';
+    $('wageHint').textContent = (S.settings.wage === WAGE_DEFAULT ? '2026년 최저시급은 10,320원이에요. ' : '')
+      + `1시간 공부하면 ${won(S.settings.wage)}이 쌓여요.`;
+    $('savePath').textContent = window.studymate
+      ? `PC 앱 저장소(userData)에 자동 저장돼요 · v${APP_VERSION}`
+      : `이 브라우저에 자동 저장돼요 · v${APP_VERSION}`;
+  }
+
+  /* ─────────────── 시트 ─────────────── */
+  function openSheet(name) {
+    ['deco', 'settings', 'guide', 'term'].forEach(n => $('sheet-' + n).classList.toggle('open', n === name));
+    [...$('menu').querySelectorAll('[data-nav]')].forEach(b => b.classList.toggle('on', b.dataset.nav === name));
+    if (name === 'deco') renderDeco();
+    if (name === 'settings') renderSettings();
+    if (name === 'term') renderTerm();
+  }
+  function closeSheets() {
+    ['deco', 'settings', 'guide', 'term'].forEach(n => $('sheet-' + n).classList.remove('open'));
+    [...$('menu').querySelectorAll('[data-nav]')].forEach(b => b.classList.toggle('on', b.dataset.nav === 'home'));
+  }
+
+  /* ─────────────── 유틸 ─────────────── */
+  function escapeHTML(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  const escapeAttr = escapeHTML;
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 1900);
+  }
+
+  function download(name, text) {
+    const blob = new Blob([text], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  /* ─────────────── 이벤트 ─────────────── */
+  function bind() {
+    $('playBtn').addEventListener('click', () => setRunning(!S.timer.running));
+    $('quoteNext').addEventListener('click', nextQuote);
+    $('saveBtn').addEventListener('click', () => {
+      setRunning(false);
+      save(true);
+      toast('오늘 기록을 저장했어요 · ' + won(today().earned));
+    });
+
+    // 과목 · 학기
+    $('termBtn').addEventListener('click', () => openSheet('term'));
+    $('subjNow').addEventListener('click', () => switchTab('subject'));
+    $('termToSubjects').addEventListener('click', () => { closeSheets(); switchTab('subject'); });
+    $('subjForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = $('subjInput');
+      /* 한글 IME 조합 중 엔터(조합 확정)로 폼이 제출되면 글자 일부만 담긴다 — 건너뛴다 */
+      if (input.dataset.ime === '1' || composing) { input.focus(); return; }
+      if (addSubject(input.value)) input.value = '';
+      input.focus({ preventScroll: true });
+    });
+    /* 클릭·키보드로 들어올 때 커서를 확실히 잡아 준다 (drag 영역에 먹혀 포커스가 안 잡히는 경우 대비) */
+    const holdFocus = (el) => {
+      if (!el) return;
+      ['mouseup', 'click', 'focusin'].forEach(ev => el.addEventListener(ev, () => {
+        if (document.activeElement !== el) el.focus({ preventScroll: true });
+      }));
+    };
+    holdFocus($('subjInput'));
+    $('subjInput').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      if (e.isComposing || e.keyCode === 229 || composing) return;  // 조합 중: 확정만
+      e.preventDefault();
+      const input = $('subjInput');
+      if (addSubject(input.value)) input.value = '';
+      input.focus({ preventScroll: true });
+    });
+
+    /* 과목 카드: 과목 선택 · 삭제 · 접기 · 하위 할 일 체크·삭제·추가 */
+    const cardList = $('scardList');
+    cardList.addEventListener('click', (e) => {
+      const fold = e.target.closest('[data-fold]');
+      if (fold) {
+        const sid = fold.dataset.fold;
+        if (collapsedCards.has(sid)) collapsedCards.delete(sid); else collapsedCards.add(sid);
+        renderSubjectTab(true);
+        return;
+      }
+      const delSubj = e.target.closest('[data-del-subject]');
+      if (delSubj) { deleteSubject(delSubj.dataset.delSubject); return; }
+      const pick = e.target.closest('[data-pick-subject]');
+      if (pick) { selectSubject(pick.dataset.pickSubject); return; }
+      const tog = e.target.closest('[data-toggle-stodo]');
+      if (tog) {
+        const [sid, tid] = tog.dataset.toggleStodo.split('|');
+        toggleTodo(sid, tid);
+        return;
+      }
+      const del = e.target.closest('[data-del-stodo]');
+      if (del) {
+        const [sid, tid] = del.dataset.delStodo.split('|');
+        deleteTodo(sid, tid);
+      }
+    });
+    /* 할 일 추가 폼은 카드마다 새로 그려지므로 목록에 위임해서 받는다 */
+    cardList.addEventListener('submit', (e) => {
+      const form = e.target.closest('[data-add-stodo]');
+      if (!form) return;
+      e.preventDefault();
+      const sid = form.dataset.addStodo;
+      const input = form.querySelector('input');
+      /* 한글 조합 중 엔터로 일부 글자만 담기는 것 방지 */
+      if (composing || (input && input.dataset.ime === '1')) { if (input) input.focus(); return; }
+      /* 추가된 글자가 다시 그린 입력칸에 남아 있지 않도록 먼저 비운다 (안 들어가면 되돌림) */
+      const typed = input ? input.value : '';
+      if (input) input.value = '';
+      if (!addTodo(sid, typed) && input) input.value = typed;
+      const again = cardList.querySelector(`[data-add-stodo="${sid}"] input`);
+      if (again) again.focus({ preventScroll: true });
+      else if (input) input.focus({ preventScroll: true });
+    });
+    /* 할 일 입력칸: 클릭·엔터 모두 포커스를 유지하면서 추가 */
+    cardList.addEventListener('keydown', (e) => {
+      const input = e.target.closest && e.target.closest('[data-add-stodo] input');
+      if (!input || e.key !== 'Enter') return;
+      if (e.isComposing || e.keyCode === 229 || composing) return;  // 조합 중에는 확정만
+      e.preventDefault();
+      const form = input.closest('[data-add-stodo]');
+      if (!form) return;
+      const sid = form.dataset.addStodo;
+      const typed = input.value;
+      input.value = '';
+      if (!addTodo(sid, typed)) input.value = typed;
+      const again = cardList.querySelector(`[data-add-stodo="${sid}"] input`);
+      if (again) again.focus({ preventScroll: true });
+      else input.focus({ preventScroll: true });
+    });
+    cardList.addEventListener('click', (e) => {
+      const input = e.target.closest && e.target.closest('[data-add-stodo] input');
+      if (input && document.activeElement !== input) input.focus({ preventScroll: true });
+    });
+    /* 한글 IME 조합 여부를 기억해 두고, 조합 중 엔터를 무시한다 */
+    document.addEventListener('compositionstart', (e) => {
+      composing = true;
+      if (e.target && e.target.dataset) e.target.dataset.ime = '1';
+    }, true);
+    document.addEventListener('compositionend', (e) => {
+      composing = false;
+      if (e.target && e.target.dataset) e.target.dataset.ime = '0';
+    }, true);
+    /* 입력칸에서 커서가 빠지면, 미뤄 둔 카드 갱신을 한 번 적용한다 */
+    const refreshSubjectsIfIdle = () => { if (!subjectInputBusy($('scardList'))) renderSubjectTab(); };
+    $('subjInput').addEventListener('blur', () => setTimeout(refreshSubjectsIfIdle, 0));
+    cardList.addEventListener('focusout', () => setTimeout(refreshSubjectsIfIdle, 0));
+    $('termList').addEventListener('click', (e) => {
+      const del = e.target.closest('[data-del-term]');
+      if (del) { deleteTerm(del.dataset.delTerm); return; }
+      const pick = e.target.closest('[data-pick-term]');
+      if (pick) switchTerm(pick.dataset.pickTerm);
+    });
+    $('termRenameBtn').addEventListener('click', () => renameTerm($('termRename').value));
+    $('termRename').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); renameTerm(e.target.value); }
+    });
+    $('termAddBtn').addEventListener('click', () => addTerm($('newTermYear').value, $('newTermHalf').value));
+
+    // 테마
+    $('themeBtn').addEventListener('click', () => {
+      S.settings.theme = S.settings.theme === 'dark' ? 'light' : 'dark';
+      applyTheme(); save(true); renderDeco();
+    });
+    $('themeSeg').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-theme-set]');
+      if (!b) return;
+      S.settings.theme = b.dataset.themeSet;
+      applyTheme(); save(true); renderDeco();
+    });
+
+    // 접기
+    $('foldBtn').addEventListener('click', toggleCollapse);
+    $('miniOpen').addEventListener('click', toggleCollapse);
+
+    // 고정
+    const pin = async () => {
+      if (window.studymate && window.studymate.togglePin) {
+        const v = await window.studymate.togglePin();
+        S.settings.pin = !!v;
+        $('pinBtn').classList.toggle('pinned', !!v);
+        $('pinBtn').textContent = v ? '고정됨' : '고정';
+        $('pinBtnHome').classList.toggle('on', !!v);
+        save(true);
+        toast(v ? '항상 위에 고정했어요' : '고정을 풀었어요');
+      } else {
+        toast('PC 앱에서 ‘항상 위’를 쓸 수 있어요');
+      }
+    };
+    $('pinBtn').addEventListener('click', pin);
+    $('pinBtnHome').addEventListener('click', pin);
+
+    // 닫기
+    $('closeBtn').addEventListener('click', () => {
+      if (window.studymate && window.studymate.hideToTray) window.studymate.hideToTray();
+      else toast('PC 앱에서는 트레이로 숨겨져요');
+    });
+
+    // 상단 메뉴
+    $('menu').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-nav]');
+      if (!b) return;
+      if (b.dataset.nav === 'home') closeSheets();
+      else openSheet(b.dataset.nav);
+    });
+    document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeSheets));
+
+    // 탭
+    $('tabs').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-tab]');
+      if (b) switchTab(b.dataset.tab);
+    });
+
+    // 캘린더
+    $('calPrev').addEventListener('click', () => {
+      viewM--; if (viewM < 0) { viewM = 11; viewY--; }
+      renderCalendar();
+    });
+    $('calNext').addEventListener('click', () => {
+      viewM++; if (viewM > 11) { viewM = 0; viewY++; }
+      renderCalendar();
+    });
+    $('calGrid').addEventListener('click', (e) => {
+      const c = e.target.closest('[data-date]');
+      if (!c) return;
+      selectedKey = c.dataset.date;
+      const [y, m] = selectedKey.split('-').map(Number);
+      viewY = y; viewM = m - 1;
+      renderCalendar();
+    });
+    $('ddAddForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = $('ddEventInput').value.trim();
+      if (!v) return;
+      dayOf(selectedKey).events.push({ id: uid(), text: v });
+      $('ddEventInput').value = '';
+      save(true); renderCalendar();
+    });
+    $('ddEvents').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-del-ev]');
+      if (!b) return;
+      const d = dayOf(selectedKey);
+      d.events = d.events.filter(x => x.id !== b.dataset.delEv);
+      save(true); renderCalendar();
+    });
+    $('ddMemo').addEventListener('input', (e) => {
+      dayOf(selectedKey).memo = e.target.value;
+      save();
+    });
+
+    // 메모
+    $('memoForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = $('memoInput').value.trim();
+      if (!v) return;
+      S.memos.unshift({ id: uid(), text: v, ts: Date.now() });
+      $('memoInput').value = '';
+      save(true); renderMemos();
+    });
+    $('memoList').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-del-memo]');
+      if (!b) return;
+      S.memos = S.memos.filter(m => m.id !== b.dataset.delMemo);
+      save(true); renderMemos();
+    });
+    $('memoList').addEventListener('blur', (e) => {
+      const li = e.target.closest('[data-memo]');
+      if (!li || !e.target.classList.contains('txt')) return;
+      const m = S.memos.find(x => x.id === li.dataset.memo);
+      if (!m) return;
+      const v = e.target.textContent.trim();
+      if (!v) { S.memos = S.memos.filter(x => x.id !== m.id); renderMemos(); }
+      else m.text = v;
+      save(true);
+    }, true);
+
+    // 목표
+    $('goalForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const title = $('goalTitle').value.trim();
+      const amount = Number($('goalAmount').value);
+      if (!title || !amount || amount < 100) { toast('이름과 목표 금액을 적어주세요'); return; }
+      S.goals.push({ id: uid(), title, amount, created: Date.now() });
+      $('goalTitle').value = ''; $('goalAmount').value = '';
+      save(true); renderGoals(); renderHero();
+    });
+    $('goalList').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-del-goal]');
+      if (!b) return;
+      S.goals = S.goals.filter(g => g.id !== b.dataset.delGoal);
+      save(true); renderGoals(); renderHero();
+    });
+
+    // 꾸미기
+    $('charList').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-char]');
+      if (!b) return;
+      S.settings.character = b.dataset.char;
+      applyCharacter(); save(true); renderDeco();
+    });
+    $('badgeList').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-badge]');
+      if (!b) return;
+      S.settings.badge = b.dataset.badge;
+      save(true); renderDeco(); renderHero();
+    });
+    $('badgeCustom').addEventListener('input', (e) => {
+      const v = e.target.value.trim();
+      S.settings.badge = v || '오늘도 화이팅';
+      save(); applyCharacter(); renderHero();
+      [...$('badgeList').children].forEach(c => c.classList.toggle('on', c.dataset.badge === S.settings.badge));
+    });
+    $('colorList').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-accent]');
+      if (!b) return;
+      S.settings.accent = b.dataset.accent;
+      applyAccent(); save(true); renderDeco();
+    });
+
+    // 설정 값
+    const bindNum = (id, fn) => $(id).addEventListener('change', (e) => {
+      fn(Number(e.target.value)); save(true); renderHero(); renderSettings(); renderCalendar();
+    });
+    bindNum('setGoal', v => { S.settings.goalHours = clamp(v || 3, 0.5, 16); });
+    $('goalSeg').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-goal-mode]');
+      if (!b) return;
+      if (b.dataset.goalMode === 'free') S.settings.goalHours = 0;
+      else S.settings.goalHours = clamp(Number($('setGoal').value) || 3, 0.5, 16);
+      save(true); renderHero(); renderSettings(); renderCalendar();
+      toast(S.settings.goalHours > 0 ? '목표 시간을 켰어요' : '자유 스톱워치로 바꿨어요');
+    });
+    bindNum('setWage', v => { S.settings.wage = clamp(Math.round(v || WAGE_DEFAULT), 1000, 1000000); });
+    $('setDayStart').addEventListener('change', (e) => {
+      S.settings.dayStart = Number(e.target.value);
+      currentStudyKey = studyKey();
+      currentCalKey = todayKey();
+      save(true);
+      renderHero(); renderCalendar(); renderSettings();
+      toast(`하루 초기화 시각을 ${pad(S.settings.dayStart)}:00로 바꿨어요`);
+    });
+    $('setDdayName').addEventListener('input', (e) => {
+      S.settings.ddayName = e.target.value.trim(); save(); renderHero();
+    });
+    $('setDdayDate').addEventListener('change', (e) => {
+      S.settings.ddayDate = e.target.value; save(true); renderHero();
+    });
+
+    // 백업 · 복원
+    $('backupBtn').addEventListener('click', () => {
+      const d = new Date();
+      download(`studymate-${keyOf(d)}.json`, JSON.stringify(S, null, 2));
+      toast('백업 파일을 저장했어요');
+    });
+    $('restoreBtn').addEventListener('click', () => $('restoreFile').click());
+    $('restoreFile').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (!f) return;
+      try {
+        const text = await f.text();
+        const incoming = JSON.parse(text);
+        if (!incoming.settings || (!incoming.terms && !incoming.days)) throw new Error('bad');
+        if (!confirm('백업 파일로 지금 기록을 덮어쓸까요?')) return;
+        S = merge(incoming);
+        scardSig = '';
+        collapsedCards.clear();
+        applyTheme(); applyCharacter(); save(true);
+        renderHero(); renderCalendar(); renderMemos(); renderSubjectTab(true); renderGoals();
+        toast('기록을 복원했어요');
+      } catch (err) {
+        toast('복원할 수 없는 파일이에요');
+      }
+      e.target.value = '';
+    });
+    $('clearTodayBtn').addEventListener('click', () => {
+      if (!confirm('오늘 공부 기록을 지울까요? (되돌릴 수 없어요)')) return;
+      const d = today();
+      const t = term();
+      t.total.seconds = Math.max(0, t.total.seconds - d.seconds);
+      t.total.earned = Math.max(0, t.total.earned - (d.earned || 0));
+      d.seconds = 0; d.earned = 0; d.firstStart = ''; d.subjects = {};
+      setRunning(false); save(true); renderHero(); renderCalendar();
+      toast('오늘 기록을 비웠어요');
+    });
+    $('resetAllBtn').addEventListener('click', () => {
+      if (!confirm('모든 기록과 설정을 처음 상태로 되돌릴까요? (되돌릴 수 없어요)')) return;
+      const theme = S.settings.theme;
+      S = DEFAULT();
+      S.settings.theme = theme;
+      scardSig = '';
+      collapsedCards.clear();
+      applyTheme(); applyCharacter(); save(true);
+      renderHero(); renderCalendar(); renderMemos(); renderSubjectTab(true); renderGoals(); renderSettings();
+      toast('처음 상태로 돌아갔어요');
+    });
+
+    // 단축키
+    document.addEventListener('keydown', (e) => {
+      const tag = (e.target.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || e.target.isContentEditable) return;
+      if (e.code === 'Space') { e.preventDefault(); setRunning(!S.timer.running); }
+      else if (e.key === 'd' || e.key === 'D') { $('themeBtn').click(); }
+      else if (e.key === 'f' || e.key === 'F') { toggleCollapse(); }
+    });
+
+    // 저장 시점
+    window.addEventListener('beforeunload', () => { save(true); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
+  }
+
+  function toggleCollapse() {
+    if (window.studymate && window.studymate.setCollapsed) {
+      const next = !document.body.classList.contains('collapsed');
+      window.studymate.setCollapsed(next);
+    } else {
+      document.body.classList.toggle('collapsed');
+      toast(document.body.classList.contains('collapsed') ? '접었어요 · 다시 누르면 펼쳐져요' : '펼쳤어요');
+    }
+  }
+
+  /* ─────────────── 부팅 ─────────────── */
+  async function boot() {
+    let raw = null;
+    if (window.studymate && window.studymate.load) {
+      try { raw = await window.studymate.load(); } catch (e) {}
+    }
+    if (!raw) {
+      try { raw = localStorage.getItem(KEY); } catch (e) {}
+    }
+    if (raw) {
+      try { S = merge(JSON.parse(raw)); } catch (e) { S = DEFAULT(); }
+    }
+
+    // 닫혀 있던 동안의 시간은 적립하지 않아요
+    if (S.timer.running && (!S.timer.lastAt || Date.now() - S.timer.lastAt > 120000)) {
+      S.timer.running = false;
+      S.timer.lastAt = null;
+    }
+    if (S.timer.running) S.timer.lastAt = Date.now();
+
+    const now = new Date();
+    viewY = now.getFullYear();
+    viewM = now.getMonth();
+    selectedKey = todayKey();
+    currentStudyKey = studyKey();
+    currentCalKey = todayKey();
+
+    if (S.settings.pin) {
+      $('pinBtn').classList.add('pinned');
+      $('pinBtn').textContent = '고정됨';
+      $('pinBtnHome').classList.add('on');
+    }
+
+    applyTheme();
+    applyCharacter();
+    bind();
+    renderDeco();
+    renderHero();
+    renderCalendar();
+    renderMemos();
+    renderSubjectTab(true);
+    renderGoals();
+    switchTab('cal');
+    save(true);   // 첫 실행·이전 버전 마이그레이션 결과를 바로 남긴다
+
+    if (window.studymate && window.studymate.onCollapsed) {
+      window.studymate.onCollapsed((v) => {
+        document.body.classList.toggle('collapsed', !!v);
+        renderHero();
+      });
+      try {
+        const c = await window.studymate.isCollapsed();
+        document.body.classList.toggle('collapsed', !!c);
+      } catch (e) {}
+    }
+
+    setInterval(loop, 250);
+    setInterval(() => { if (!S.timer.running) renderHero(); }, 30000);
+
+    // PWA
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', boot);
+})();

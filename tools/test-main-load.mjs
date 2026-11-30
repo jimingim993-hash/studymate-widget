@@ -1,4 +1,4 @@
-/* Electron 없이 electron/main.js 의 화면 로드 흐름을 검증한다 (1.3.2).
+/* Electron 없이 electron/main.js 의 화면 로드 흐름을 검증한다 (1.3.3).
    A) 기본: 웹 버전 확인 전에 내장 app/ 화면을 먼저 띄운다 (과목·할 일·명언 무조건 표시)
    B) 웹에 더 새 버전이 있으면 웹 화면으로 전환
    C) 웹이 같은/낡은 버전이면 내장 화면 유지
@@ -14,7 +14,7 @@ import path from 'node:path';
 
 const MAIN = path.resolve(import.meta.dirname, '..', 'electron', 'main.js');
 const REMOTE = 'https://jimingim993-hash.github.io/studymate-widget/';
-const APP_VERSION = '1.3.2';
+const APP_VERSION = '1.3.3';
 
 const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 

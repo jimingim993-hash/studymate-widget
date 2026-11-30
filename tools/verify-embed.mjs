@@ -36,6 +36,11 @@ const quoteCount = (quoteBlock.match(/\n    \['/g) || []).length;
 need(quoteCount === 366, `app/app.js 의 공부 명언이 ${quoteCount}개예요 (366개여야 해요)`);
 need(/const QUOTE_STEP = 137;/.test(js), 'QUOTE_STEP 이 137(366과 서로소)이 아니에요');
 need(js.includes('APP_VERSION'), 'app/app.js 에 버전 표시가 없어요');
+need(js.includes('dayStart: 7,'), 'app/app.js DEFAULT().settings 에 dayStart: 7 이 없어요');
+need(/function syncCalendarDate\(\) \{\n    const k = studyKey\(\);/.test(js),
+  'syncCalendarDate 가 todayKey 기준이에요 (새벽에 달력이 하루 먼저 넘어가는 회귀)');
+need(/function rollover\(\)[\s\S]{0,700}?selectedKey = key;/.test(js),
+  'rollover 가 달력 선택 날짜를 새 공부일(studyKey)로 맞추지 않아요');
 need(main.includes("'serviceworkers', 'cachestorage'"), 'electron/main.js 가 서비스 워커·캐시를 비우지 않아요');
 need(main.includes('StudyMate-gen2'), 'electron/main.js 가 새 데이터 폴더를 쓰지 않아요');
 

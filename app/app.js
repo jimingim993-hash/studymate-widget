@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.3.2';
+  const APP_VERSION = '1.3.3';
   window.STUDYMATE_VERSION = APP_VERSION;
   const WAGE_DEFAULT = 10320;
   const KEY = 'studymate.v1';
@@ -562,6 +562,7 @@
         character: 'husky',
         badge: '오늘도 화이팅',
         accent: 'sage',
+        dayStart: 7,      // 하루 경계 시각 — 이 시각 전까지는 전날 '공부일'로 이어진다
         quotePick: null   // { day: 'YYYY-MM-DD', n: 0 } — 그날만 적용되는 ↻ 선택
       },
       terms: { [seed.id]: seed },
@@ -576,7 +577,8 @@
   let S = DEFAULT();
   let viewY, viewM, selectedKey;
   let currentStudyKey = null;
-  let currentCalKey = null;
+  let currentCalKey = null;      // 달력이 보여 주는 '공부일' (자정~경계 시각에는 전날)
+  let currentTodayKey = null;    // 오늘 테두리용 실제 날짜
   let lastSavedAt = 0;
   let lastCalRender = 0;
   let activeTab = 'cal';
@@ -1382,21 +1384,28 @@
       if (studyKey() !== currentStudyKey) rollover();
       else syncCalendarDate();
     }
-    if (todayKey() !== currentCalKey) syncCalendarDate();
+    if (studyKey() !== currentCalKey || todayKey() !== currentTodayKey) syncCalendarDate();
   }
 
-  /* 실제 달력 날짜가 바뀌면: D-day·달력 오늘 표시·선택 날짜만 새 날짜로 (공부 시간은 그대로) */
+  /* 달력이 따라가는 날짜는 '공부일'(studyKey)이다 — 자정이 지나도 경계 시각(기본 오전 7시) 전에는
+     월·선택 날짜가 전날 그대로 남는다. 실제 날짜(todayKey)는 '오늘' 테두리에만 쓴다. */
   function syncCalendarDate() {
-    const k = todayKey();
-    if (k === currentCalKey) return false;
+    const k = studyKey();
+    const tk = todayKey();
+    const studyChanged = k !== currentCalKey;
+    const todayChanged = tk !== currentTodayKey;
+    if (!studyChanged && !todayChanged) return false;
     currentCalKey = k;
-    const now = new Date();
-    viewY = now.getFullYear();
-    viewM = now.getMonth();
-    selectedKey = k;
+    currentTodayKey = tk;
+    if (studyChanged) {
+      const [y, m] = k.split('-').map(Number);
+      viewY = y;
+      viewM = m - 1;
+      selectedKey = k;
+    }
     renderHero();
     renderCalendar();
-    return true;
+    return studyChanged;
   }
 
   /* 공부일이 바뀌었을 때(기본 아침 7시): 어제 몫은 그 날짜 칸에 이미 누적돼 있으므로
@@ -1415,11 +1424,13 @@
     currentStudyKey = key;
     if (S.timer.running) S.timer.lastAt = Date.now();
 
-    const now = new Date();
-    viewY = now.getFullYear();
-    viewM = now.getMonth();
-    selectedKey = todayKey();
-    currentCalKey = todayKey();
+    /* 새 공부일이 곧 달력의 기준 날짜 */
+    const [ry, rm] = key.split('-').map(Number);
+    viewY = ry;
+    viewM = rm - 1;
+    selectedKey = key;
+    currentCalKey = key;
+    currentTodayKey = todayKey();
 
     renderHero();
     renderCalendar();
@@ -1960,7 +1971,8 @@
     $('setDayStart').addEventListener('change', (e) => {
       S.settings.dayStart = Number(e.target.value);
       currentStudyKey = studyKey();
-      currentCalKey = todayKey();
+      currentCalKey = null;   // 바뀐 경계 기준으로 달력·선택 날짜를 다시 맞춘다
+      syncCalendarDate();
       save(true);
       renderHero(); renderCalendar(); renderSettings();
       toast(`하루 초기화 시각을 ${pad(S.settings.dayStart)}:00로 바꿨어요`);
@@ -2064,12 +2076,14 @@
     }
     if (S.timer.running) S.timer.lastAt = Date.now();
 
-    const now = new Date();
-    viewY = now.getFullYear();
-    viewM = now.getMonth();
-    selectedKey = todayKey();
-    currentStudyKey = studyKey();
-    currentCalKey = todayKey();
+    const sk = studyKey();
+    const [sy, sm] = sk.split('-').map(Number);
+    viewY = sy;
+    viewM = sm - 1;
+    selectedKey = sk;
+    currentStudyKey = sk;
+    currentCalKey = sk;
+    currentTodayKey = todayKey();
 
     if (S.settings.pin) {
       $('pinBtn').classList.add('pinned');
