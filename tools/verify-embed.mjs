@@ -48,7 +48,7 @@ need(js.includes('studymate_push') && js.includes('studymate_pull'),
   'app/app.js 에 동기화 RPC(studymate_push/studymate_pull)가 없어요');
 need(js.includes('SYNC_PULL_EVERY'), 'app/app.js 에 자동 내려받기 주기(SYNC_PULL_EVERY)가 없어요');
 need(js.includes('unionStates'), 'app/app.js 에 기기 간 합치기(unionStates)가 없어요');
-need(/const CACHE = 'studymate-v8';/.test(sw), 'app/sw.js 캐시가 studymate-v8 이 아니에요');
+need(/const CACHE = 'studymate-v9';/.test(sw), 'app/sw.js 캐시가 studymate-v9 이 아니에요');
 need(read('app/manifest.webmanifest').includes('"standalone"'), 'manifest 의 display 가 standalone 이 아니에요');
 need(/function syncCalendarDate\(\)\s*\{\s*const k = studyKey\(\);/.test(js),
   'syncCalendarDate 가 todayKey 기준이에요 (새벽에 달력이 하루 먼저 넘어가는 회귀)');
@@ -56,10 +56,28 @@ need(/function rollover\(\)[\s\S]{0,700}?selectedKey = key;/.test(js),
   'rollover 가 달력 선택 날짜를 새 공부일(studyKey)로 맞추지 않아요');
 need(main.includes("'serviceworkers', 'cachestorage'"), 'electron/main.js 가 서비스 워커·캐시를 비우지 않아요');
 need(main.includes('StudyMate-gen2'), 'electron/main.js 가 새 데이터 폴더를 쓰지 않아요');
+/* v1.4.1 — 시트 머리줄(‹·제목·✕)을 눌러 홈으로 돌아오는 길이 exe 안에도 들어가는지 */
+const css = read('app/styles.css');
+need(/\.sheet-head \.back\{[\s\S]{0,220}?min-width:38px/.test(css),
+  'app/styles.css 의 돌아가기(‹) 클릭 영역이 넓어지지 않았어요 (v1.4.1 회귀)');
+need(/\.sheet-head \.back\{[\s\S]{0,260}?-webkit-app-region:no-drag !important/.test(css),
+  '.sheet-head .back 에 -webkit-app-region:no-drag !important 가 없어요');
+need(/\.sheet-head b\{[\s\S]{0,200}?-webkit-app-region:no-drag !important/.test(css),
+  '.sheet-head b(제목)이 드래그 영역에서 빠지지 않았어요');
+need(/\.sheet-head \.spacer\{[^}]*?-webkit-app-region:drag/.test(css),
+  '.sheet-head .spacer 가 창 이동(drag) 영역이 아니에요');
+need((html.match(/<b data-close="1">/g) || []).length === 4,
+  'app/index.html 의 4개 시트 제목(<b>)에 data-close="1" 이 붙지 않았어요');
+need((html.match(/class="x" data-close="1"/g) || []).length === 4,
+  'app/index.html 의 4개 시트에 닫기(✕) 버튼이 없어요');
+need(/function sheetsOpen\(\)/.test(js) && js.includes("e.key === 'Escape'"),
+  'app/app.js 에 Escape 로 시트 닫기가 없어요');
+need(/closest\('\[data-close\]'\)/.test(js),
+  'app/app.js 가 [data-close] 클릭을 위임으로 받지 않아요 (다시 그려진 요소도 닫혀야 해요)');
 
 if (errors.length) {
   console.error('빌드 중단 — 내장 app/ 이 최신 버전이 아니에요:');
   errors.forEach((e) => console.error('  · ' + e));
   process.exit(1);
 }
-console.log(`OK — v${version} (과목 탭·하위 할 일·학기·공부 명언 366선) 화면이 exe 안에 그대로 들어갑니다.`);
+console.log(`OK — v${version} (과목 탭·하위 할 일·학기·공부 명언 366선·시트 뒤로가기) 화면이 exe 안에 그대로 들어갑니다.`);

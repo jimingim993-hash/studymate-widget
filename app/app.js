@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.0';
+  const APP_VERSION = '1.4.1';
   window.STUDYMATE_VERSION = APP_VERSION;
   const WAGE_DEFAULT = 10320;
   const KEY = 'studymate.v1';
@@ -1663,6 +1663,13 @@
     ['deco', 'settings', 'guide', 'term'].forEach(n => $('sheet-' + n).classList.remove('open'));
     [...$('menu').querySelectorAll('[data-nav]')].forEach(b => b.classList.toggle('on', b.dataset.nav === 'home'));
   }
+  /* 지금 열려 있는 시트가 있는가 (Escape·머리줄 클릭 처리에 쓴다) */
+  function sheetsOpen() {
+    return ['deco', 'settings', 'guide', 'term'].some(n => {
+      const el = $('sheet-' + n);
+      return !!(el && el.classList.contains('open'));
+    });
+  }
 
   /* ─────────────── 유틸 ─────────────── */
   function escapeHTML(s) {
@@ -1862,7 +1869,24 @@
       if (b.dataset.nav === 'home') closeSheets();
       else openSheet(b.dataset.nav);
     });
-    document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeSheets));
+    // 시트 닫기 — ‹·제목·✕ 어디를 눌러도 닫힌다.
+    //   (예전에는 ‹ 만 12×22px 이고 나머지 머리줄이 드래그 영역이라,
+    //    Electron 창에서 조금만 벗어나 누르면 창만 끌려서 시트가 안 닫혔다 — v1.4.1)
+    document.addEventListener('click', (e) => {
+      const c = e.target.closest('[data-close]');
+      if (!c) return;
+      e.preventDefault();
+      closeSheets();
+    });
+    // 머리줄의 빈 곳(왼쪽 여백·제목 옆)을 눌러도 닫힌다 — 창 이동용 .spacer 만 그대로 둔다
+    ['deco', 'settings', 'guide', 'term'].forEach(n => {
+      const head = document.querySelector('#sheet-' + n + ' .sheet-head');
+      if (!head) return;
+      head.addEventListener('click', (e) => {
+        if (e.target.closest('.spacer') || e.target.closest('[data-close]')) return;
+        closeSheets();
+      });
+    });
 
     // 탭
     $('tabs').addEventListener('click', (e) => {
@@ -2056,6 +2080,11 @@
 
     // 단축키
     document.addEventListener('keydown', (e) => {
+      /* Escape — 열린 시트(학기·꾸미기·설정·사용법)를 닫는다. 입력칸에 커서가 있어도 닫힌다 */
+      if (e.key === 'Escape' && !e.isComposing) {
+        if (sheetsOpen()) { e.preventDefault(); closeSheets(); }
+        return;
+      }
       const tag = (e.target.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea' || e.target.isContentEditable) return;
       if (e.code === 'Space') { e.preventDefault(); setRunning(!S.timer.running); }

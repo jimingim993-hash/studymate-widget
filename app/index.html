@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-theme="light" data-app-version="1.4.0">
+<html lang="ko" data-theme="light" data-app-version="1.4.1">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" id="viewport" content="width=400, initial-scale=1, viewport-fit=cover">
@@ -177,7 +177,7 @@
     </main>
 
     <section class="sheet" id="sheet-term">
-      <div class="sheet-head"><button class="back" data-close="1">‹</button><b>학기</b><span class="spacer"></span></div>
+      <div class="sheet-head"><button class="back" data-close="1" aria-label="뒤로">‹</button><b data-close="1">학기</b><span class="spacer"></span><button class="x" data-close="1" aria-label="닫기">✕</button></div>
       <div class="sheet-body">
         <h4>지금 학기</h4>
         <div class="term-now">
@@ -212,7 +212,7 @@
     </section>
 
     <section class="sheet" id="sheet-deco">
-      <div class="sheet-head"><button class="back" data-close="1">‹</button><b>꾸미기</b><span class="spacer"></span></div>
+      <div class="sheet-head"><button class="back" data-close="1" aria-label="뒤로">‹</button><b data-close="1">꾸미기</b><span class="spacer"></span><button class="x" data-close="1" aria-label="닫기">✕</button></div>
       <div class="sheet-body">
         <h4>함께 공부할 친구</h4>
         <div class="chars" id="charList"></div>
@@ -227,7 +227,7 @@
     </section>
 
     <section class="sheet" id="sheet-settings">
-      <div class="sheet-head"><button class="back" data-close="1">‹</button><b>설정</b><span class="spacer"></span></div>
+      <div class="sheet-head"><button class="back" data-close="1" aria-label="뒤로">‹</button><b data-close="1">설정</b><span class="spacer"></span><button class="x" data-close="1" aria-label="닫기">✕</button></div>
       <div class="sheet-body">
         <div class="sync-box" id="syncBox">
           <h4>☁️ 기기 간 자동 동기화</h4>
@@ -279,7 +279,7 @@
     </section>
 
     <section class="sheet" id="sheet-guide">
-      <div class="sheet-head"><button class="back" data-close="1">‹</button><b>사용법</b><span class="spacer"></span></div>
+      <div class="sheet-head"><button class="back" data-close="1" aria-label="뒤로">‹</button><b data-close="1">사용법</b><span class="spacer"></span><button class="x" data-close="1" aria-label="닫기">✕</button></div>
       <div class="sheet-body guide">
         <ol>
           <li><b>시작</b>을 누르면 공부 시간이 초 단위로 올라가고, 1초마다 시급만큼 돈이 쌓여요.</li>
@@ -300,8 +300,8 @@
           <li>꾸미기에서 캐릭터·문구·색을 바꿀 수 있어요.</li>
           <li>기록은 자동 저장되고, 설정에서 JSON으로 백업·복원할 수 있어요.</li>
         </ol>
-        <p class="keys">단축키 · Space 시작/일시정지 · D 다크 · F 접기</p>
-        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.4.0</p>
+        <p class="keys">단축키 · Space 시작/일시정지 · D 다크 · F 접기 · Esc 화면 닫기</p>
+        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.4.1</p>
       </div>
     </section>
 
