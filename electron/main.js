@@ -74,7 +74,7 @@ function createWindow() {
     hasShadow: true,
     show: false,
     title: '공부메이트',
-    icon: path.join(__dirname, '..', 'build', 'icon.png'),
+    icon: path.join(__dirname, '..', 'app', 'icons', 'icon-192.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -160,11 +160,16 @@ function hideToTray() {
 
 /* ── 트레이 ───────────────────────────────── */
 function trayImage() {
-  const file = path.join(__dirname, '..', 'build', 'tray.png');
-  const img = nativeImage.createFromPath(file);
-  if (!img.isEmpty()) return img;
-  const fallback = nativeImage.createFromPath(path.join(__dirname, '..', 'build', 'icon.png'));
-  return fallback.isEmpty() ? nativeImage.createEmpty() : fallback.resize({ width: 16, height: 16 });
+  const candidates = [
+    path.join(__dirname, '..', 'build', 'tray.png'),
+    path.join(__dirname, '..', 'app', 'icons', 'icon-192.png'),
+    path.join(__dirname, '..', 'app', 'icons', 'icon-512.png')
+  ];
+  for (const file of candidates) {
+    const img = nativeImage.createFromPath(file);
+    if (!img.isEmpty()) return img.resize({ width: 16, height: 16, quality: 'best' });
+  }
+  return nativeImage.createEmpty();
 }
 
 function refreshTrayMenu() {
