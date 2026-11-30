@@ -49,6 +49,30 @@ body{
 button{font-family:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
 input,textarea{font-family:inherit;color:inherit;outline:none;user-select:text}
 input::placeholder,textarea::placeholder{color:var(--mute)}
+
+/* ── 입력 포커스 보장 (v1.3.2) ──────────────────────────────────
+   frame:false + transparent:true 인 Electron 창에서 -webkit-app-region:drag
+   영역 위에 놓인 입력칸은 클릭이 '창 이동'으로 먹혀 커서가 들어가지 않는다.
+   그래서 모든 입력 요소를 확실하게 no-drag 로 두고, 텍스트 선택·포인터
+   이벤트를 강제한다. (과목 입력이 안 되던 문제의 원인 차단) */
+input,textarea,select,[contenteditable],[contenteditable="true"],
+.quick,.quick input,.quick .send,
+.scards,.scard,.scard *,
+.stodos,.stodos .st,.stodos .box,.stodos .del,
+.st-add,.st-add input,.st-add button,
+.goal-add,.goal-add input,.goal-add button,
+.dd-add,.dd-add input,.dd-add button,#ddMemo,
+.sheet,.sheet-body,.sheet-foot,.term-list,.term-row,.term-pick,
+.goal,.g-del,.list li,.cell,.tab,.tabs{
+  -webkit-app-region:no-drag !important;
+}
+input,textarea,select,[contenteditable],[contenteditable="true"]{
+  user-select:text !important;
+  -webkit-user-select:text !important;
+  pointer-events:auto !important;
+  cursor:text;
+}
+button,a,label{user-select:none}
 ::-webkit-scrollbar{width:6px;height:6px}
 ::-webkit-scrollbar-thumb{background:var(--line2);border-radius:6px}
 ::-webkit-scrollbar-track{background:transparent}
@@ -327,7 +351,10 @@ html[data-theme="dark"] #quoteNext{color:var(--accent)}
   padding:7px 16px 9px;
   -webkit-app-region:no-drag;
   scrollbar-width:thin;
+  /* .hero·.walker·.coin 같은 겹침 요소보다 항상 위에서 입력을 받는다 */
+  position:relative;z-index:3;
 }
+.panel.on{display:block;z-index:3}
 .panel.on{display:block;animation:fade .25s ease}
 @keyframes fade{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
 .note{font-size:9.5px;color:var(--mute);margin:10px 0 0;line-height:1.55;letter-spacing:-.01em}
@@ -401,10 +428,10 @@ html[data-theme="dark"] .cell.has.lv3 .time,html[data-theme="dark"] .cell.has.lv
 #ddMemo:focus{border-top-color:var(--accent)}
 
 /* quick add */
-.quick{display:flex;gap:6px;margin-bottom:8px}
-.quick input{flex:1;height:34px;border-radius:11px;border:1px solid var(--line2);background:var(--card);padding:0 11px;font-size:10.5px}
-.quick input:focus{border-color:var(--accent)}
-.quick .send{width:34px;height:34px;border-radius:11px;background:var(--accent-soft);color:var(--accent-deep);font-size:14px;font-weight:700}
+.quick{display:flex;gap:6px;margin-bottom:8px;-webkit-app-region:no-drag}
+.quick input{flex:1;height:34px;border-radius:11px;border:1px solid var(--line2);background:var(--card);padding:0 11px;font-size:10.5px;-webkit-app-region:no-drag;user-select:text;pointer-events:auto}
+.quick input:focus{border-color:var(--accent);background:var(--card)}
+.quick .send{width:34px;height:34px;border-radius:11px;background:var(--accent-soft);color:var(--accent-deep);font-size:14px;font-weight:700;-webkit-app-region:no-drag}
 .quick .send:hover{background:var(--accent);color:#fff}
 
 .list{list-style:none;margin:0;padding:0}
@@ -462,6 +489,7 @@ html[data-theme="dark"] .cell.has.lv3 .time,html[data-theme="dark"] .cell.has.lv
   position:relative;padding:8px 10px 9px;border-radius:14px;
   border:1px solid var(--line);background:var(--card);
   transition:border-color .18s,background .18s;
+  -webkit-app-region:no-drag;
 }
 .scard.on{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));background:color-mix(in srgb,var(--accent) 7%,var(--card))}
 .scard.free{background:var(--card2);border-style:dashed}
@@ -506,8 +534,8 @@ html[data-theme="dark"] .stodos .box{border-color:var(--line2)}
 .stodos .del:hover{color:#C08472}
 .stodos .st-empty{font-size:8.5px;color:var(--mute);padding:7px 0 5px;text-align:center;border-bottom:0}
 .st-add{display:flex;gap:5px;margin-top:6px}
-.st-add input{flex:1 1 auto;height:27px;border-radius:9px;border:1px solid var(--line);background:var(--card2);padding:0 8px;font-size:9.5px}
-.st-add input:focus{border-color:var(--accent)}
+.st-add input{flex:1 1 auto;height:27px;border-radius:9px;border:1px solid var(--line);background:var(--card2);padding:0 8px;font-size:9.5px;-webkit-app-region:no-drag;user-select:text;pointer-events:auto}
+.st-add input:focus{border-color:var(--accent);background:var(--card)}
 .st-add button{flex:0 0 auto;width:27px;height:27px;border-radius:9px;background:var(--accent-soft);color:var(--accent-deep);font-size:12px;font-weight:700}
 .st-add button:hover{background:var(--accent);color:#fff}
 .sc-empty{list-style:none;padding:14px 0;border:1px dashed var(--line2);border-radius:12px;text-align:center;font-size:9px;color:var(--mute)}

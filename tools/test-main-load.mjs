@@ -1,4 +1,4 @@
-/* Electron 없이 electron/main.js 의 화면 로드 흐름을 검증한다 (1.3.1).
+/* Electron 없이 electron/main.js 의 화면 로드 흐름을 검증한다 (1.3.2).
    A) 기본: 웹 버전 확인 전에 내장 app/ 화면을 먼저 띄운다 (과목·할 일·명언 무조건 표시)
    B) 웹에 더 새 버전이 있으면 웹 화면으로 전환
    C) 웹이 같은/낡은 버전이면 내장 화면 유지
@@ -14,12 +14,12 @@ import path from 'node:path';
 
 const MAIN = path.resolve(import.meta.dirname, '..', 'electron', 'main.js');
 const REMOTE = 'https://jimingim993-hash.github.io/studymate-widget/';
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.3.2';
 
 const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 
 function makeFake({ appData, remoteVersion = null, loadURLRejects = false, page = null }) {
-  const calls = { loadURL: [], loadFile: [], shown: 0, focused: 0, cleared: [], setPath: [] };
+  const calls = { loadURL: [], loadFile: [], shown: 0, focused: 0, wcFocused: 0, moveTop: 0, cleared: [], setPath: [] };
   const wcHandlers = {};
   const winHandlers = {};
 
@@ -39,6 +39,7 @@ function makeFake({ appData, remoteVersion = null, loadURLRejects = false, page 
     once(ev, cb) { wcHandlers['once:' + ev] = cb; }
     send(ch, ...a) { this.sent.push([ch, ...a]); }
     setWindowOpenHandler() {}
+    focus() { calls.wcFocused++; }
     getURL() { return this.currentURL; }
     executeJavaScript() { return Promise.resolve(this.bridged); }
   }
@@ -66,6 +67,8 @@ function makeFake({ appData, remoteVersion = null, loadURLRejects = false, page 
     on(ev, cb) { winHandlers[ev] = cb; }
     show() { calls.shown++; }
     focus() { calls.focused++; }
+    moveTop() { calls.moveTop++; }
+    isFocusable() { return true; }
     hide() {}
     isVisible() { return true; }
     isMinimized() { return false; }
@@ -186,6 +189,10 @@ ok = await run('F) 구버전 기록을 새 폴더로 가져옴', { remoteVersion
 
 ok = await run('G) 웹 확인 실패(offline) → 내장 화면 그대로', { remoteVersion: null }, (c) => {
   return c.loadFile.length === 1 && c.loadURL.length === 0;
+}) && ok;
+
+ok = await run('H) 창이 뜰 때 창·웹 콘텐츠 포커스 (v1.3.2 입력 보장)', { remoteVersion: APP_VERSION }, (c) => {
+  return c.focused >= 1 && c.wcFocused >= 1 && c.shown >= 1;
 }) && ok;
 
 console.log(ok ? '\nALL PASS' : '\nSOME FAILED');

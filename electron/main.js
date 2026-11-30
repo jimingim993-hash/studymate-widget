@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, screen, nativeImage, Notificati
 const path = require('node:path');
 const fs = require('node:fs');
 
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.3.2';
 
 const WIN_W = 400;
 const WIN_H = 740;
@@ -132,6 +132,10 @@ function createWindow() {
     fullscreenable: false,
     hasShadow: true,
     show: false,
+    /* transparent + frame:false 창은 포커스를 잃은 뒤 클릭해도 키보드 입력이
+       씹히는 경우가 있다. 포커스를 받을 수 있는 창으로 명시한다. */
+    focusable: true,
+    acceptFirstMouse: true,
     title: `공부메이트 v${APP_VERSION}`,
     icon: path.join(__dirname, '..', 'app', 'icons', 'icon-192.png'),
     webPreferences: {
@@ -152,6 +156,7 @@ function createWindow() {
   win.once('ready-to-show', () => {
     clearTimeout(showTimer);
     showWindow();
+    focusWindow();
     if (st.collapsed) setCollapsed(true);
     if (pinned) win.webContents.send('pin-changed', true);
     if (st.versionSeen !== APP_VERSION && !versionNoticeShown) {
@@ -160,7 +165,7 @@ function createWindow() {
       if (Notification.isSupported()) {
         new Notification({
           title: `공부메이트 v${APP_VERSION}`,
-          body: '과목 탭에서 과목마다 할 일을 적고 체크하는 새 버전이에요.'
+          body: '입력칸·과목 추가가 확실하게 동작하는 새 버전이에요.'
         }).show();
       }
     }
@@ -181,9 +186,11 @@ function createWindow() {
   });
 
   /* 웹 화면을 받아 왔을 때: preload 브리지와 버전 표시를 확인한다.
-     하나라도 어긋나면 내장 v1.3.1 화면으로 되돌린다 (예전 캐시·예전 배포 방지). */
+     하나라도 어긋나면 내장 v1.3.2 화면으로 되돌린다 (예전 캐시·예전 배포 방지). */
   win.webContents.on('did-finish-load', async () => {
     if (!win || win.isDestroyed()) return;
+    /* 화면이 뜬 직후 키보드 입력을 바로 받을 수 있게 포커스를 다시 잡는다 */
+    if (win.isVisible()) focusWindow();
     if (!win.webContents.getURL().startsWith('http')) return;
     let info = null;
     try {
@@ -219,6 +226,16 @@ function createWindow() {
     e.preventDefault();
     hideToTray();
   });
+
+  /* 창이 포커스를 받을 때마다 웹 콘텐츠에도 포커스를 넣어 준다.
+     (Windows에서 transparent 창은 창은 활성인데 webContents가 비활성으로 남아
+     클릭해도 입력칸에 키가 안 들어가는 현상 방지) */
+  win.on('focus', () => {
+    if (win && !win.isDestroyed() && win.webContents) {
+      win.webContents.focus();
+    }
+  });
+  win.on('show', () => { focusWindow(); });
 
   win.on('moved', () => { if (!collapsed) saveState(); });
 
@@ -270,7 +287,7 @@ async function resetSessionStorage() {
   if (failed.length) console.error('[studymate] 캐시 정리 일부 실패', failed.map((f) => String(f.reason)));
 }
 
-/* ── 화면 로드: 내장(1.3.1) 먼저 → 웹에 더 새 버전 있으면 교체 ───────── */
+/* ── 화면 로드: 내장(1.3.2) 먼저 → 웹에 더 새 버전 있으면 교체 ───────── */
 async function loadLatest() {
   if (!win || win.isDestroyed()) return;
   await resetSessionStorage();
@@ -327,6 +344,20 @@ async function checkRemoteUpdate() {
     .catch((err) => loadLocalBuild(`웹 버전 로드 실패: ${(err && err.message) || ''}`));
 }
 
+/* 창을 보여 주고, 창·웹 콘텐츠 양쪽에 키보드 포커스를 확실히 준다 */
+function focusWindow() {
+  if (!win || win.isDestroyed()) return;
+  try {
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.moveTop();
+    win.focus();
+    if (win.webContents) win.webContents.focus();
+  } catch (err) {
+    console.error('[studymate] focus failed', err);
+  }
+}
+
 function showWindow() {
   if (!win) {
     createWindow();
@@ -336,7 +367,7 @@ function showWindow() {
   if (win.isMinimized()) win.restore();
   if (!win.isVisible()) win.show();
   if (!windowShown) windowShown = true;
-  win.focus();
+  focusWindow();
 }
 
 function hideToTray() {
@@ -427,7 +458,7 @@ if (!gotLock) {
   app.on('second-instance', () => showWindow());
 
   app.whenReady().then(() => {
-    if (process.platform === 'win32') app.setAppUserModelId('app.studymate.widget.v131');
+    if (process.platform === 'win32') app.setAppUserModelId('app.studymate.widget.v132');
     importLegacyData();
     bindIpc();
     createWindow();

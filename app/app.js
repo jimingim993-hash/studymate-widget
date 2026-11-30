@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.3.1';
+  const APP_VERSION = '1.3.2';
   window.STUDYMATE_VERSION = APP_VERSION;
   const WAGE_DEFAULT = 10320;
   const KEY = 'studymate.v1';
@@ -922,6 +922,7 @@
 
   /* ─────────────── 과목 탭 · 과목별 할 일 · 학기 관리 ─────────────── */
   let scardSig = '';
+  let composing = false;             // 한글 IME 조합 중인가
   const collapsedCards = new Set();   // 접어 둔 과목 카드 (이번 실행 동안만 기억)
 
   /* 1시간 20분 / 45분 / 0분 */
@@ -996,9 +997,9 @@
       </div>
       <div class="sc-body">
         <ul class="stodos">${todoRows(sid, todos, free)}</ul>
-        <form class="st-add" data-add-stodo="${sid}">
-          <input maxlength="60" placeholder="${free ? '자유공부 할 일 추가 (예: 기출 1회독)' : '할 일 추가 (예: 5장 요약 읽기)'}">
-          <button aria-label="할 일 추가">＋</button>
+        <form class="st-add" data-add-stodo="${sid}" autocomplete="off">
+          <input type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="${free ? '자유공부 할 일 추가 (예: 기출 1회독)' : '할 일 추가 (예: 5장 요약 읽기)'}">
+          <button type="submit" aria-label="할 일 추가">＋</button>
         </form>
       </div>
     </li>`;
@@ -1016,6 +1017,11 @@
       [...collapsedCards]
     ]);
     if (!force && sig === scardSig) { paintSubjectTimes(); return; }
+    /* 입력 중인 글을 날리지 않는다 — 타이머가 도는 동안 renderHero()가 1초에 몇 번씩
+       renderSubjectTab()을 불러도, 과목 카드의 할 일 입력칸에 커서가 있거나 적어 둔
+       글이 남아 있으면 카드 DOM을 갈아 끼우지 않고 시간 글자만 갱신한다.
+       (1분마다 갱신된 때 입력 중이던 할 일이 사라지던 문제) */
+    if (!force && subjectInputBusy(list)) { paintSubjectTimes(); return; }
     scardSig = sig;
 
     $('subjTermName').textContent = t.name;
@@ -1023,8 +1029,50 @@
 
     const cards = t.subjects.map(s => subjectCard(s.id, s.name, false)).join('');
     const empty = t.subjects.length ? '' : '<li class="sc-empty">아직 과목이 없어요 — 위에서 첫 과목을 추가해 보세요</li>';
+    const draft = captureDrafts(list);
     list.innerHTML = cards + empty + subjectCard(SUBJECT_ALL, '자유공부 (기본)', true);
     paintSubjectTimes();
+    applyDrafts(list, draft);
+  }
+
+  /* 과목 카드 안 입력칸이 사용 중인가 (커서가 있거나 적어 둔 글) */
+  function subjectInputBusy(list) {
+    if (!list) return false;
+    const active = document.activeElement;
+    if (active && active.tagName === 'INPUT' && list.contains(active)) return true;
+    return [...list.querySelectorAll('input')].some(inp => inp.value.trim() !== '');
+  }
+
+  /* 다시 그리기 전에 적어 둔 글과 커서 위치를 챙긴다 (강제 갱신에도 글이 날아가지 않게) */
+  function captureDrafts(list) {
+    const out = { focus: null, values: {} };
+    if (!list) return out;
+    list.querySelectorAll('[data-add-stodo]').forEach(form => {
+      const inp = form.querySelector('input');
+      if (inp && inp.value.trim() !== '') out.values[form.dataset.addStodo] = inp.value;
+    });
+    const active = document.activeElement;
+    if (active && active.tagName === 'INPUT' && list.contains(active)) {
+      const form = active.closest('[data-add-stodo]');
+      if (form) out.focus = { sid: form.dataset.addStodo, pos: active.selectionStart };
+    }
+    return out;
+  }
+
+  function applyDrafts(list, draft) {
+    if (!list || !draft) return;
+    Object.keys(draft.values).forEach(sid => {
+      const inp = list.querySelector(`[data-add-stodo="${sid}"] input`);
+      if (inp && !inp.value) inp.value = draft.values[sid];
+    });
+    if (draft.focus) {
+      const inp = list.querySelector(`[data-add-stodo="${draft.focus.sid}"] input`);
+      if (inp) {
+        inp.focus({ preventScroll: true });
+        const p = draft.focus.pos;
+        if (typeof p === 'number') { try { inp.setSelectionRange(p, p); } catch (e) {} }
+      }
+    }
   }
 
   /* 타이머가 도는 동안 오늘 시간 글자만 바로 갱신 */
@@ -1107,6 +1155,7 @@
     save(true);
     renderHero();
     renderTerm();
+    renderSubjectTab(true);
     const s = subjectById(id);
     const label = s ? s.name : '자유공부';
     toast(S.timer.running
@@ -1123,7 +1172,7 @@
     t.subjects.push(s);
     t.activeSubject = s.id;
     save(true);
-    renderHero(); renderTerm();
+    renderHero(); renderTerm(); renderSubjectTab(true);
     toast(`‘${v}’ 과목을 추가했어요 · 할 일도 적어 보세요`);
     return true;
   }
@@ -1142,7 +1191,7 @@
     if (t.activeSubject === id) t.activeSubject = SUBJECT_ALL;
     collapsedCards.delete(id);
     save(true);
-    renderHero(); renderTerm(); renderCalendar();
+    renderHero(); renderTerm(); renderCalendar(); renderSubjectTab(true);
     toast(`‘${s.name}’을(를) 지웠어요 · 공부 기록은 그대로예요`);
   }
 
@@ -1623,8 +1672,27 @@
     $('termToSubjects').addEventListener('click', () => { closeSheets(); switchTab('subject'); });
     $('subjForm').addEventListener('submit', (e) => {
       e.preventDefault();
-      if (addSubject($('subjInput').value)) $('subjInput').value = '';
-      $('subjInput').focus();
+      const input = $('subjInput');
+      /* 한글 IME 조합 중 엔터(조합 확정)로 폼이 제출되면 글자 일부만 담긴다 — 건너뛴다 */
+      if (input.dataset.ime === '1' || composing) { input.focus(); return; }
+      if (addSubject(input.value)) input.value = '';
+      input.focus({ preventScroll: true });
+    });
+    /* 클릭·키보드로 들어올 때 커서를 확실히 잡아 준다 (drag 영역에 먹혀 포커스가 안 잡히는 경우 대비) */
+    const holdFocus = (el) => {
+      if (!el) return;
+      ['mouseup', 'click', 'focusin'].forEach(ev => el.addEventListener(ev, () => {
+        if (document.activeElement !== el) el.focus({ preventScroll: true });
+      }));
+    };
+    holdFocus($('subjInput'));
+    $('subjInput').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      if (e.isComposing || e.keyCode === 229 || composing) return;  // 조합 중: 확정만
+      e.preventDefault();
+      const input = $('subjInput');
+      if (addSubject(input.value)) input.value = '';
+      input.focus({ preventScroll: true });
     });
 
     /* 과목 카드: 과목 선택 · 삭제 · 접기 · 하위 할 일 체크·삭제·추가 */
@@ -1660,11 +1728,48 @@
       e.preventDefault();
       const sid = form.dataset.addStodo;
       const input = form.querySelector('input');
+      /* 한글 조합 중 엔터로 일부 글자만 담기는 것 방지 */
+      if (composing || (input && input.dataset.ime === '1')) { if (input) input.focus(); return; }
       if (addTodo(sid, input ? input.value : '')) {
         const again = cardList.querySelector(`[data-add-stodo="${sid}"] input`);
-        if (again) again.focus();
+        if (again) again.focus({ preventScroll: true });
+      } else if (input) {
+        input.focus({ preventScroll: true });
       }
     });
+    /* 할 일 입력칸: 클릭·엔터 모두 포커스를 유지하면서 추가 */
+    cardList.addEventListener('keydown', (e) => {
+      const input = e.target.closest && e.target.closest('[data-add-stodo] input');
+      if (!input || e.key !== 'Enter') return;
+      if (e.isComposing || e.keyCode === 229 || composing) return;  // 조합 중에는 확정만
+      e.preventDefault();
+      const form = input.closest('[data-add-stodo]');
+      if (!form) return;
+      const sid = form.dataset.addStodo;
+      if (addTodo(sid, input.value)) {
+        const again = cardList.querySelector(`[data-add-stodo="${sid}"] input`);
+        if (again) again.focus({ preventScroll: true });
+      } else {
+        input.focus({ preventScroll: true });
+      }
+    });
+    cardList.addEventListener('click', (e) => {
+      const input = e.target.closest && e.target.closest('[data-add-stodo] input');
+      if (input && document.activeElement !== input) input.focus({ preventScroll: true });
+    });
+    /* 한글 IME 조합 여부를 기억해 두고, 조합 중 엔터를 무시한다 */
+    document.addEventListener('compositionstart', (e) => {
+      composing = true;
+      if (e.target && e.target.dataset) e.target.dataset.ime = '1';
+    }, true);
+    document.addEventListener('compositionend', (e) => {
+      composing = false;
+      if (e.target && e.target.dataset) e.target.dataset.ime = '0';
+    }, true);
+    /* 입력칸에서 커서가 빠지면, 미뤄 둔 카드 갱신을 한 번 적용한다 */
+    const refreshSubjectsIfIdle = () => { if (!subjectInputBusy($('scardList'))) renderSubjectTab(); };
+    $('subjInput').addEventListener('blur', () => setTimeout(refreshSubjectsIfIdle, 0));
+    cardList.addEventListener('focusout', () => setTimeout(refreshSubjectsIfIdle, 0));
     $('termList').addEventListener('click', (e) => {
       const del = e.target.closest('[data-del-term]');
       if (del) { deleteTerm(del.dataset.delTerm); return; }
