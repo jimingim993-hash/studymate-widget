@@ -6,6 +6,9 @@
   const WAGE_DEFAULT = 10320;
   const KEY = 'studymate.v1';
   const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+  const TERM_DEFAULT = '2026-2학기';
+  const SUBJECT_SEED = ['청소년문제론', '평생교육방법론', '수어'];
+  const SUBJECT_ALL = 'all';   // '전체/자유공부' — 과목을 고르지 않았을 때
 
   const ACCENTS = {
     sage:     { name: '세이지', main: '#8FB79B', deep: '#5F8E71' },
@@ -262,26 +265,42 @@
   }
 
   /* ─────────────── 상태 ─────────────── */
-  const DEFAULT = () => ({
-    version: 1,
-    settings: {
-      wage: WAGE_DEFAULT,
-      goalHours: 0,   // 0 = 자유 스톳워치
-      ddayName: '기말',
-      ddayDate: '2026-12-08',
-      theme: 'light',
-      character: 'husky',
-      badge: '오늘도 화이팅',
-      accent: 'sage',
-      quotePick: null   // { day: 'YYYY-MM-DD', n: 0 } — 그날만 적용되는 ↻ 선택
-    },
-    days: {},
-    total: { seconds: 0, earned: 0 },
-    memos: [],
-    todos: [],
-    goals: [],
-    timer: { running: false, lastAt: null }
-  });
+  /* 한 학기(예: 2026-2학기) — 과목 목록과 공부 기록을 자기 안에 따로 담는다 */
+  function makeTerm(name, subjectNames) {
+    return {
+      id: 't' + uid(),
+      name: name,
+      subjects: (subjectNames || []).map(n => ({ id: uid(), name: n, created: Date.now() })),
+      days: {},
+      total: { seconds: 0, earned: 0 },
+      activeSubject: SUBJECT_ALL,
+      created: Date.now()
+    };
+  }
+
+  const DEFAULT = () => {
+    const seed = makeTerm(TERM_DEFAULT, SUBJECT_SEED);
+    return {
+      version: 2,
+      settings: {
+        wage: WAGE_DEFAULT,
+        goalHours: 0,   // 0 = 자유 스톳워치
+        ddayName: '기말',
+        ddayDate: '2026-12-08',
+        theme: 'light',
+        character: 'husky',
+        badge: '오늘도 화이팅',
+        accent: 'sage',
+        quotePick: null   // { day: 'YYYY-MM-DD', n: 0 } — 그날만 적용되는 ↻ 선택
+      },
+      terms: { [seed.id]: seed },
+      activeTerm: seed.id,
+      memos: [],
+      todos: [],
+      goals: [],
+      timer: { running: false, lastAt: null }
+    };
+  };
 
   let S = DEFAULT();
   let viewY, viewM, selectedKey;
@@ -313,31 +332,128 @@
     if (d.getTime() > nowMs) d.setDate(d.getDate() - 1);
     return d.getTime();
   }
-  const uid = () => Math.random().toString(36).slice(2, 9);
+  function uid() { return Math.random().toString(36).slice(2, 9); }
   const won = (n) => '₩' + Math.round(n || 0).toLocaleString('ko-KR');
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
+  /* ── 학기 ── */
+  function term() {
+    S.terms = S.terms || {};
+    let t = S.terms[S.activeTerm];
+    if (!t) {
+      const first = Object.keys(S.terms)[0];
+      if (first) { S.activeTerm = first; t = S.terms[first]; }
+      else {
+        const seed = makeTerm(TERM_DEFAULT, SUBJECT_SEED);
+        S.terms[seed.id] = seed;
+        S.activeTerm = seed.id;
+        t = seed;
+      }
+    }
+    if (!Array.isArray(t.subjects)) t.subjects = [];
+    if (!t.days || typeof t.days !== 'object') t.days = {};
+    if (!t.total) t.total = { seconds: 0, earned: 0 };
+    return t;
+  }
+  const termList = () => Object.keys(S.terms || {}).map(k => S.terms[k]);
+  const subjects = () => term().subjects;
+  const subjectById = (id) => subjects().find(s => s.id === id) || null;
+  function activeSubjectId() {
+    const id = term().activeSubject;
+    return (id && id !== SUBJECT_ALL && subjectById(id)) ? id : SUBJECT_ALL;
+  }
+  /* 모든 학기를 합친 누적 */
+  function grandTotal() {
+    let seconds = 0, earned = 0;
+    termList().forEach(t => {
+      seconds += Number(t.total && t.total.seconds) || 0;
+      earned += Number(t.total && t.total.earned) || 0;
+    });
+    return { seconds, earned };
+  }
+  /* 그날의 과목별 기록 (지운 과목도 이름이 남도록 기록 시점 이름을 함께 저장) */
+  function daySubjectRows(rec) {
+    const map = (rec && rec.subjects) || {};
+    const rows = Object.keys(map)
+      .filter(id => map[id] && map[id].seconds >= 1)
+      .map(id => ({ id, name: map[id].name || '과목', seconds: map[id].seconds, earned: map[id].earned || 0 }))
+      .sort((a, b) => b.seconds - a.seconds);
+    const used = rows.reduce((n, r) => n + r.seconds, 0);
+    const free = Math.max(0, (rec ? rec.seconds : 0) - used);
+    if (free >= 1) rows.push({ id: 'free', name: '자유공부', seconds: free, earned: 0 });
+    return rows;
+  }
+
   function dayOf(key) {
-    if (!S.days[key]) S.days[key] = { seconds: 0, earned: 0, memo: '', events: [], firstStart: '' };
-    const d = S.days[key];
+    const days = term().days;
+    if (!days[key]) days[key] = { seconds: 0, earned: 0, memo: '', events: [], firstStart: '' };
+    const d = days[key];
     d.events = d.events || [];
     d.memo = d.memo || '';
     return d;
   }
   const today = () => dayOf(studyKey());
 
+  function normTerm(src, fallbackName) {
+    const t = {
+      id: (src && typeof src.id === 'string' && src.id) ? src.id : 't' + uid(),
+      name: (src && typeof src.name === 'string' && src.name.trim()) ? src.name.trim().slice(0, 24) : (fallbackName || TERM_DEFAULT),
+      subjects: [],
+      days: (src && src.days && typeof src.days === 'object') ? src.days : {},
+      total: { seconds: 0, earned: 0 },
+      activeSubject: SUBJECT_ALL,
+      created: (src && src.created) || Date.now()
+    };
+    if (src && Array.isArray(src.subjects)) {
+      t.subjects = src.subjects.filter(s => s && s.name).map(s => ({
+        id: (s.id && String(s.id)) || uid(),
+        name: String(s.name).slice(0, 24),
+        created: s.created || Date.now()
+      }));
+    }
+    if (src && src.total) {
+      t.total = { seconds: Number(src.total.seconds) || 0, earned: Number(src.total.earned) || 0 };
+    }
+    if (src && src.activeSubject && (src.activeSubject === SUBJECT_ALL || t.subjects.some(s => s.id === src.activeSubject))) {
+      t.activeSubject = src.activeSubject;
+    }
+    return t;
+  }
+
   function merge(raw) {
     const base = DEFAULT();
     if (!raw || typeof raw !== 'object') return base;
-    const s = raw.settings || {};
-    base.settings = Object.assign(base.settings, s);
-    base.days = raw.days && typeof raw.days === 'object' ? raw.days : {};
-    base.total = Object.assign(base.total, raw.total || {});
+    base.settings = Object.assign(base.settings, raw.settings || {});
     base.memos = Array.isArray(raw.memos) ? raw.memos : [];
     base.todos = Array.isArray(raw.todos) ? raw.todos : [];
     base.goals = Array.isArray(raw.goals) ? raw.goals : [];
     base.timer = Object.assign(base.timer, raw.timer || {});
+
+    if (raw.terms && typeof raw.terms === 'object' && Object.keys(raw.terms).length) {
+      base.terms = {};
+      Object.keys(raw.terms).forEach(k => {
+        const t = normTerm(raw.terms[k], k);
+        base.terms[t.id] = t;
+      });
+      const pick = raw.activeTerm && base.terms[raw.activeTerm] ? raw.activeTerm
+        : (termNameMatch(base, raw.activeTermName) || Object.keys(base.terms)[0]);
+      base.activeTerm = pick;
+    } else {
+      /* 예전(v1) 기록 — 기본 학기(2026-2학기)로 자연스럽게 이어받는다 */
+      const seed = Object.values(base.terms)[0];
+      seed.days = (raw.days && typeof raw.days === 'object') ? raw.days : {};
+      seed.total = {
+        seconds: Number((raw.total || {}).seconds) || 0,
+        earned: Number((raw.total || {}).earned) || 0
+      };
+      base.activeTerm = seed.id;
+    }
     return base;
+  }
+  function termNameMatch(base, name) {
+    if (!name) return null;
+    const hit = Object.values(base.terms).find(t => t.name === name);
+    return hit ? hit.id : null;
   }
 
   /* ─────────────── 저장 ─────────────── */
@@ -440,7 +556,9 @@
       leftText = left <= 0 ? '목표 달성' : fmtLeft(left) + ' 남음';
     }
 
-    $('eyebrow').textContent = freeMode ? '오늘 공부 시간' : '오늘 목표까지';
+    const selSubject = subjectById(activeSubjectId());
+    $('eyebrow').textContent = selSubject ? selSubject.name : (freeMode ? '오늘 공부 시간' : '오늘 목표까지');
+    $('termName').textContent = term().name;
     $('clock').innerHTML = `<b>${h}</b><i>시간</i><b>${pad(m)}</b><i>분</i><em>${pad(sec)}초</em>`;
     $('goalChip').textContent = S.settings.badge || '오늘도 화이팅';
     $('pctText').textContent = pctText;
@@ -469,10 +587,11 @@
     const dd = ddayText();
     $('wageLine').textContent = `시급 ${won(S.settings.wage)}` +
       (dd ? ` · ${dd}` : (freeMode ? ' · 자유 공부' : ` · 하루 ${fmtHours(S.settings.goalHours)}`));
-    $('totalLine').textContent = `누적 ${won(S.total.earned)}`;
+    $('totalLine').textContent = `누적 ${won(grandTotal().earned)}`;
     const g = S.goals[0];
+    const gtEarned = grandTotal().earned;
     $('goalLine').textContent = g
-      ? `${g.title}까지 ${Math.round(clamp((S.total.earned / Math.max(1, g.amount)) * 100, 0, 100))}%`
+      ? `${g.title}까지 ${Math.round(clamp((gtEarned / Math.max(1, g.amount)) * 100, 0, 100))}%`
       : (freeMode ? `1시간 채우면 ${won(S.settings.wage)}` : `하루 다 채우면 ${won(goalSec * S.settings.wage / 3600)}`);
 
     // 접힌 미니
@@ -491,6 +610,200 @@
     document.title = title;
 
     renderQuote();
+    renderSubjects();
+  }
+
+  /* ─────────────── 과목 칩 · 학기 관리 ─────────────── */
+  let subjSig = '';
+  let lastSubjSel = null;
+
+  /* 1시간 20분 / 45분 / 0분 */
+  function fmtShort(sec) {
+    const s = Math.max(0, sec || 0);
+    const mins = Math.floor(s / 60);
+    if (mins < 1) return s >= 1 ? '1분 미만' : '0분';
+    const h = Math.floor(mins / 60), m = mins % 60;
+    if (!h) return `${m}분`;
+    return m ? `${h}시간 ${m}분` : `${h}시간`;
+  }
+
+  function renderSubjects(force) {
+    const el = $('subjStrip');
+    if (!el) return;
+    const d = today();
+    const sel = activeSubjectId();
+    const list = subjects();
+    const map = d.subjects || {};
+    const sig = [
+      term().id, sel, Math.floor((d.seconds || 0) / 60),
+      list.map(s => s.id + '~' + s.name + '~' + Math.floor((((map[s.id] || {}).seconds) || 0) / 60)).join('|')
+    ].join('#');
+    if (!force && sig === subjSig) return;
+    subjSig = sig;
+
+    const prevLeft = el.scrollLeft;
+    const chips = [`<button class="schip total${sel === SUBJECT_ALL ? ' on' : ''}" data-subj="${SUBJECT_ALL}" title="과목을 고르지 않고 재기">
+      <b>전체</b><i>${fmtShort(d.seconds || 0)}</i></button>`];
+    list.forEach(s => {
+      const ss = (map[s.id] && map[s.id].seconds) || 0;
+      chips.push(`<button class="schip${sel === s.id ? ' on' : ''}" data-subj="${s.id}" title="${escapeAttr(s.name)}로 공부 시간 재기">
+        <b>${escapeHTML(s.name)}</b><i>${fmtShort(ss)}</i></button>`);
+    });
+    chips.push('<button class="schip add" id="subjAdd" title="과목 관리">＋</button>');
+    el.innerHTML = chips.join('');
+    if (sel !== lastSubjSel) {
+      // 고른 과목이 화면 밖에 있으면 그쪽으로 살짝 밀어 준다
+      lastSubjSel = sel;
+      const on = el.querySelector('.schip.on');
+      if (on) {
+        const left = on.offsetLeft, right = left + on.offsetWidth;
+        if (left < el.scrollLeft) el.scrollLeft = Math.max(0, left - 6);
+        else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth + 6;
+      }
+    } else {
+      el.scrollLeft = prevLeft;
+    }
+  }
+
+  function renderTerm() {
+    const t = term();
+    $('termName').textContent = t.name;
+    const d = today();
+    const map = d.subjects || {};
+    const anySec = Object.keys(t.days || {}).reduce((n, k) => n + ((t.days[k] && t.days[k].seconds) || 0), 0);
+    const dayCount = Object.keys(t.days || {}).filter(k => ((t.days[k] && t.days[k].seconds) || 0) >= 60).length;
+
+    $('termRename').value = t.name;
+    $('termHint').textContent = `${t.name} · 과목 ${t.subjects.length}개 · 공부 ${fmtShort(anySec)} (${dayCount}일) · ${won(t.total.earned)}`;
+    $('subjCount').textContent = String(t.subjects.length);
+
+    $('subjList').innerHTML = t.subjects.length ? t.subjects.map(s => {
+      const ss = (map[s.id] && map[s.id].seconds) || 0;
+      const on = activeSubjectId() === s.id;
+      return `<li class="subj-row${on ? ' on' : ''}">
+        <button class="subj-pick" data-pick-subject="${s.id}">
+          <b>${escapeHTML(s.name)}</b>
+          <span>오늘 ${fmtShort(ss)}${on ? ' · 선택됨' : ''}</span>
+        </button>
+        <button class="subj-del" data-del-subject="${s.id}" title="과목 삭제">×</button>
+      </li>`;
+    }).join('') : '<li class="subj-empty">아직 과목이 없어요 — 아래에서 추가해 보세요</li>';
+
+    const list = termList().slice().sort((a, b) => (a.created || 0) - (b.created || 0));
+    $('termList').innerHTML = list.map(x => {
+      const xSec = Object.keys(x.days || {}).reduce((n, k) => n + ((x.days[k] && x.days[k].seconds) || 0), 0);
+      const xDays = Object.keys(x.days || {}).filter(k => ((x.days[k] && x.days[k].seconds) || 0) >= 60).length;
+      return `<li class="term-row${x.id === t.id ? ' on' : ''}">
+        <button class="term-pick" data-pick-term="${x.id}">
+          <b>${escapeHTML(x.name)}</b>
+          <span>과목 ${x.subjects.length} · ${fmtShort(xSec)} · ${xDays}일</span>
+        </button>
+        ${list.length > 1 ? `<button class="term-del" data-del-term="${x.id}" title="학기 삭제">×</button>` : ''}
+      </li>`;
+    }).join('');
+
+    const yEl = $('newTermYear');
+    if (!yEl.value) yEl.value = String(new Date().getFullYear());
+  }
+
+  function selectSubject(id) {
+    const t = term();
+    if (id !== SUBJECT_ALL && !subjectById(id)) return;
+    if (t.activeSubject === id) { renderTerm(); return; }
+    t.activeSubject = id;
+    save(true);
+    renderHero();
+    renderSubjects(true);
+    renderTerm();
+    const s = subjectById(id);
+    toast(S.timer.running
+      ? `${s ? s.name : '전체'}로 바꿨어요 · 지금부터 여기에 쌓여요`
+      : `${s ? s.name : '전체(자유공부)'} 선택`);
+  }
+
+  function addSubject(name) {
+    const v = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 20);
+    if (!v) return false;
+    const t = term();
+    if (t.subjects.some(s => s.name === v)) { toast('이미 있는 과목이에요'); return false; }
+    const s = { id: uid(), name: v, created: Date.now() };
+    t.subjects.push(s);
+    t.activeSubject = s.id;
+    save(true);
+    renderHero(); renderSubjects(true); renderTerm();
+    toast(`‘${v}’ 과목을 추가했어요`);
+    return true;
+  }
+
+  function deleteSubject(id) {
+    const t = term();
+    const s = subjectById(id);
+    if (!s) return;
+    const used = Object.keys(t.days || {}).reduce((n, k) => n + ((((t.days[k] || {}).subjects || {})[id] || {}).seconds || 0), 0);
+    const msg = `‘${s.name}’ 과목을 목록에서 지울까요?\n\n이 과목으로 공부한 ${fmtShort(used)} 기록은 달력과 날짜별 내역에 그대로 남아요.`;
+    if (!confirm(msg)) return;
+    t.subjects = t.subjects.filter(x => x.id !== id);
+    if (t.activeSubject === id) t.activeSubject = SUBJECT_ALL;
+    save(true);
+    renderHero(); renderSubjects(true); renderTerm(); renderCalendar();
+    toast(`‘${s.name}’을(를) 지웠어요 · 기록은 그대로예요`);
+  }
+
+  function switchTerm(id) {
+    const t = S.terms[id];
+    if (!t || id === S.activeTerm) return;
+    if (S.timer.running) setRunning(false);
+    S.activeTerm = id;
+    subjSig = '';
+    currentStudyKey = studyKey();
+    save(true);
+    renderHero(); renderSubjects(true); renderTerm(); renderCalendar(); renderGoals();
+    toast(`${t.name}로 전환 · 이 학기의 과목과 기록만 보여요`);
+  }
+
+  function addTerm(year, half) {
+    const y = Math.round(Number(year));
+    if (!Number.isFinite(y) || y < 2000 || y > 2100) { toast('연도를 2000~2100 사이로 적어주세요'); return; }
+    const name = `${y}-${half}`;
+    if (termList().some(t => t.name === name)) { toast('이미 있는 학기예요'); return; }
+    const t = makeTerm(name, []);
+    S.terms[t.id] = t;
+    if (S.timer.running) setRunning(false);
+    S.activeTerm = t.id;
+    subjSig = '';
+    currentStudyKey = studyKey();
+    save(true);
+    renderHero(); renderSubjects(true); renderTerm(); renderCalendar();
+    toast(`${name} 학기를 열었어요 · 과목을 추가해 보세요`);
+  }
+
+  function renameTerm(name) {
+    const v = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 20);
+    if (!v) { toast('학기 이름을 적어주세요'); return; }
+    const t = term();
+    if (v === t.name) { toast('지금과 같은 이름이에요'); return; }
+    if (termList().some(x => x.id !== t.id && x.name === v)) { toast('같은 이름의 학기가 있어요'); return; }
+    const prev = t.name;
+    t.name = v;
+    save(true);
+    renderHero(); renderTerm();
+    toast(`${prev} → ${v} 로 바꿨어요`);
+  }
+
+  function deleteTerm(id) {
+    const t = S.terms[id];
+    if (!t || termList().length <= 1) return;
+    const dayCount = Object.keys(t.days || {}).filter(k => ((t.days[k] && t.days[k].seconds) || 0) >= 1).length;
+    const msg = `‘${t.name}’ 학기를 지울까요?\n\n이 학기의 과목 ${t.subjects.length}개와 공부 기록 ${dayCount}일(${fmtShort(t.total.seconds)})이 함께 사라지고, 되돌릴 수 없어요.`;
+    if (!confirm(msg)) return;
+    const gone = t.name;
+    delete S.terms[id];
+    if (S.activeTerm === id) S.activeTerm = Object.keys(S.terms)[0];
+    subjSig = '';
+    currentStudyKey = studyKey();
+    save(true);
+    renderHero(); renderSubjects(true); renderTerm(); renderCalendar(); renderGoals();
+    toast(`${gone} 학기를 지웠어요`);
   }
 
   /* ─────────────── 오늘의 공부 명언 ─────────────── */
@@ -549,7 +862,8 @@
   }
 
   /* ─────────────── 타이머 ─────────────── */
-  function accrue(dt, key) {
+  function accrue(dt, key, subjId) {
+    const t = term();
     const d = dayOf(key || todayKey());
     if (!d.firstStart) {
       const n = new Date();
@@ -558,8 +872,21 @@
     const rate = S.settings.wage / 3600;
     d.seconds += dt;
     d.earned = (d.earned || 0) + dt * rate;
-    S.total.seconds += dt;
-    S.total.earned = (S.total.earned || 0) + dt * rate;
+    t.total.seconds += dt;
+    t.total.earned = (t.total.earned || 0) + dt * rate;
+
+    // 지금 고른 과목에도 함께 쌓는다 (과목을 안 골랐으면 하루 합계에만)
+    const sid = subjId || activeSubjectId();
+    if (sid !== SUBJECT_ALL) {
+      const s = subjectById(sid);
+      if (s) {
+        d.subjects = d.subjects || {};
+        const r = d.subjects[sid] || (d.subjects[sid] = { name: s.name, seconds: 0, earned: 0 });
+        r.name = s.name;
+        r.seconds += dt;
+        r.earned = (r.earned || 0) + dt * rate;
+      }
+    }
   }
 
   function setRunning(on) {
@@ -630,7 +957,7 @@
     const key = studyKey();
     if (prev === key) return false;
 
-    const prevDay = prev ? S.days[prev] : null;
+    const prevDay = prev ? term().days[prev] : null;
     if (prevDay && (prevDay.seconds > 0 || prevDay.earned > 0)) {
       prevDay.closedAt = Date.now();
       prevDay.closed = true;
@@ -687,9 +1014,10 @@
     const y = viewY, m = viewM;
     $('calTitle').textContent = `${y}. ${pad(m + 1)}`;
     let sum = 0;
-    Object.keys(S.days).forEach(k => {
+    const days = term().days;
+    Object.keys(days).forEach(k => {
       const [yy, mm] = k.split('-').map(Number);
-      if (yy === y && mm === m + 1) sum += S.days[k].earned || 0;
+      if (yy === y && mm === m + 1) sum += days[k].earned || 0;
     });
     $('calSum').textContent = `이번 달 ${won(sum)}`;
 
@@ -714,7 +1042,7 @@
 
     $('calGrid').innerHTML = shown.map(c => {
       if (c.blank) return '<span class="cell dim"></span>';
-      const rec = S.days[c.key];
+      const rec = term().days[c.key];
       const mins = rec ? Math.floor(rec.seconds / 60) : 0;
       const label = studyLabel(mins);
       const lv = mins >= 240 ? 4 : mins >= 150 ? 3 : mins >= 60 ? 2 : mins >= 1 ? 1 : 0;
@@ -730,7 +1058,7 @@
     if (g > 0) {
       $('calNote').textContent = `하루 ${fmtHours(g)}을 채우면 ${won(g * S.settings.wage)} — 조금만 더!`;
     } else {
-      const tk2 = S.days[studyKey()];
+      const tk2 = term().days[studyKey()];
       const laps = tk2 ? Math.floor(tk2.seconds / 3600) : 0;
       $('calNote').textContent = laps > 0
         ? `1시간 채우면 ${won(S.settings.wage)} — 오늘 ${laps}바퀴째 공부 중!`
@@ -750,9 +1078,18 @@
     const key = selectedKey;
     const d = new Date(key + 'T00:00:00');
     $('ddTitle').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEKDAYS[d.getDay()]})`;
-    const rec = S.days[key] || { seconds: 0, earned: 0, memo: '', events: [] };
+    const rec = term().days[key] || { seconds: 0, earned: 0, memo: '', events: [] };
     const h = Math.floor(rec.seconds / 3600), mi = Math.floor((rec.seconds % 3600) / 60);
     $('ddStat').textContent = `${h > 0 ? h + '시간 ' : ''}${mi}분 · ${won(rec.earned)}`;
+
+    // 그날의 과목별 공부 시간
+    const rows = daySubjectRows(rec);
+    const ddSubj = $('ddSubj');
+    if (ddSubj) {
+      ddSubj.innerHTML = rows.map(r =>
+        `<span class="ds${r.id === 'free' ? ' free' : ''}"><b>${escapeHTML(r.name)}</b>${fmtShort(r.seconds)}</span>`).join('');
+      ddSubj.style.display = rows.length ? '' : 'none';
+    }
     $('ddEvents').innerHTML = (rec.events || []).map(e =>
       `<span class="ev">${escapeHTML(e.text)}<button data-del-ev="${e.id}">×</button></span>`).join('') ||
       '<span class="ev" style="opacity:.55;border-style:dashed">일정 없음</span>';
@@ -797,19 +1134,20 @@
 
   /* ─────────────── 목표 ─────────────── */
   function renderGoals() {
-    $('goalTotal').textContent = won(S.total.earned);
+    const gtEarned = grandTotal().earned;
+    $('goalTotal').textContent = won(gtEarned);
     if (!S.goals.length) {
       $('goalList').innerHTML = '<li class="goal" style="text-align:center;color:var(--mute);font-size:9.5px">사고 싶은 것과 목표 금액을 적으면<br>공부한 만큼 채워져요</li>';
       return;
     }
     $('goalList').innerHTML = S.goals.map(g => {
-      const pct = clamp((S.total.earned / Math.max(1, g.amount)) * 100, 0, 100);
-      const rest = Math.max(0, g.amount - S.total.earned);
+      const pct = clamp((gtEarned / Math.max(1, g.amount)) * 100, 0, 100);
+      const rest = Math.max(0, g.amount - gtEarned);
       const hoursToGo = rest / S.settings.wage;
       return `<li class="goal">
         <div class="g-top"><span class="g-title">${escapeHTML(g.title)}</span><span class="g-pct">${Math.floor(pct)}%</span></div>
         <div class="g-bar"><i style="width:${pct}%"></i></div>
-        <div class="g-foot"><span>${won(Math.min(S.total.earned, g.amount))} / ${won(g.amount)}</span>
+        <div class="g-foot"><span>${won(Math.min(gtEarned, g.amount))} / ${won(g.amount)}</span>
         <span>${rest > 0 ? '약 ' + Math.ceil(hoursToGo) + '시간 남음' : '달성 🎉'}</span></div>
         <button class="g-del" data-del-goal="${g.id}">×</button>
       </li>`;
@@ -848,13 +1186,14 @@
 
   /* ─────────────── 시트 ─────────────── */
   function openSheet(name) {
-    ['deco', 'settings', 'guide'].forEach(n => $('sheet-' + n).classList.toggle('open', n === name));
+    ['deco', 'settings', 'guide', 'term'].forEach(n => $('sheet-' + n).classList.toggle('open', n === name));
     [...$('menu').querySelectorAll('[data-nav]')].forEach(b => b.classList.toggle('on', b.dataset.nav === name));
     if (name === 'deco') renderDeco();
     if (name === 'settings') renderSettings();
+    if (name === 'term') renderTerm();
   }
   function closeSheets() {
-    ['deco', 'settings', 'guide'].forEach(n => $('sheet-' + n).classList.remove('open'));
+    ['deco', 'settings', 'guide', 'term'].forEach(n => $('sheet-' + n).classList.remove('open'));
     [...$('menu').querySelectorAll('[data-nav]')].forEach(b => b.classList.toggle('on', b.dataset.nav === 'home'));
   }
 
@@ -892,6 +1231,41 @@
       save(true);
       toast('오늘 기록을 저장했어요 · ' + won(today().earned));
     });
+
+    // 과목 · 학기
+    $('termBtn').addEventListener('click', () => openSheet('term'));
+    $('subjStrip').addEventListener('click', (e) => {
+      const add = e.target.closest('#subjAdd');
+      if (add) {
+        openSheet('term');
+        setTimeout(() => { try { $('subjInput').focus(); } catch (err) {} }, 320);
+        return;
+      }
+      const b = e.target.closest('[data-subj]');
+      if (b) selectSubject(b.dataset.subj);
+    });
+    $('subjForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (addSubject($('subjInput').value)) $('subjInput').value = '';
+      $('subjInput').focus();
+    });
+    $('subjList').addEventListener('click', (e) => {
+      const del = e.target.closest('[data-del-subject]');
+      if (del) { deleteSubject(del.dataset.delSubject); return; }
+      const pick = e.target.closest('[data-pick-subject]');
+      if (pick) selectSubject(pick.dataset.pickSubject);
+    });
+    $('termList').addEventListener('click', (e) => {
+      const del = e.target.closest('[data-del-term]');
+      if (del) { deleteTerm(del.dataset.delTerm); return; }
+      const pick = e.target.closest('[data-pick-term]');
+      if (pick) switchTerm(pick.dataset.pickTerm);
+    });
+    $('termRenameBtn').addEventListener('click', () => renameTerm($('termRename').value));
+    $('termRename').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); renameTerm(e.target.value); }
+    });
+    $('termAddBtn').addEventListener('click', () => addTerm($('newTermYear').value, $('newTermHalf').value));
 
     // 테마
     $('themeBtn').addEventListener('click', () => {
@@ -1118,9 +1492,10 @@
       try {
         const text = await f.text();
         const incoming = JSON.parse(text);
-        if (!incoming.settings || !incoming.days) throw new Error('bad');
+        if (!incoming.settings || (!incoming.terms && !incoming.days)) throw new Error('bad');
         if (!confirm('백업 파일로 지금 기록을 덮어쓸까요?')) return;
         S = merge(incoming);
+        subjSig = '';
         applyTheme(); applyCharacter(); save(true);
         renderHero(); renderCalendar(); renderMemos(); renderTodos(); renderGoals();
         toast('기록을 복원했어요');
@@ -1132,9 +1507,10 @@
     $('clearTodayBtn').addEventListener('click', () => {
       if (!confirm('오늘 공부 기록을 지울까요? (되돌릴 수 없어요)')) return;
       const d = today();
-      S.total.seconds = Math.max(0, S.total.seconds - d.seconds);
-      S.total.earned = Math.max(0, S.total.earned - (d.earned || 0));
-      d.seconds = 0; d.earned = 0; d.firstStart = '';
+      const t = term();
+      t.total.seconds = Math.max(0, t.total.seconds - d.seconds);
+      t.total.earned = Math.max(0, t.total.earned - (d.earned || 0));
+      d.seconds = 0; d.earned = 0; d.firstStart = ''; d.subjects = {};
       setRunning(false); save(true); renderHero(); renderCalendar();
       toast('오늘 기록을 비웠어요');
     });
@@ -1215,6 +1591,7 @@
     renderTodos();
     renderGoals();
     switchTab('cal');
+    save(true);   // 첫 실행·이전 버전 마이그레이션 결과를 바로 남긴다
 
     if (window.studymate && window.studymate.onCollapsed) {
       window.studymate.onCollapsed((v) => {

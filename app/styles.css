@@ -103,6 +103,19 @@ html[data-theme="dark"] .card{
   border:1px solid var(--line);border-radius:99px;padding:2.5px 8px;
 }
 html[data-theme="dark"] .goalchip{background:rgba(255,255,255,.04)}
+.head-right{display:flex;align-items:center;gap:4px;min-width:0;-webkit-app-region:no-drag}
+.hero-head .goalchip{max-width:100px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.termchip{
+  display:inline-flex;align-items:center;gap:3px;max-width:104px;
+  font-size:9px;font-weight:600;letter-spacing:-.01em;color:var(--accent-deep);
+  background:color-mix(in srgb,var(--accent) 14%,transparent);
+  border:1px solid color-mix(in srgb,var(--accent) 30%,transparent);
+  border-radius:99px;padding:3px 7px;white-space:nowrap;
+  transition:background .18s,border-color .18s;
+}
+.termchip span{overflow:hidden;text-overflow:ellipsis}
+.termchip i{font-style:normal;font-size:7px;opacity:.75}
+.termchip:hover{background:color-mix(in srgb,var(--accent) 24%,transparent)}
 .hero-body{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:1px}
 .clock{display:flex;align-items:baseline;gap:3px;white-space:nowrap;flex:0 0 auto;margin-bottom:2px}
 .clock b{
@@ -424,6 +437,41 @@ html[data-theme="dark"] .cell.has.lv3 .time,html[data-theme="dark"] .cell.has.lv
 #goalAmount{flex:1 1 80px;min-width:0}
 .goal-add button{height:32px;padding:0 10px;border-radius:10px;background:var(--accent-soft);color:var(--accent-deep);font-size:10px;font-weight:700}
 
+/* ── 과목 칩 ── */
+.subjects{flex:0 0 auto;margin:6px 18px 0;-webkit-app-region:no-drag}
+.subj-strip{
+  display:flex;align-items:center;gap:5px;
+  overflow-x:auto;overflow-y:hidden;
+  scrollbar-width:none;-ms-overflow-style:none;padding-bottom:1px;
+}
+.subj-strip::-webkit-scrollbar{display:none}
+.schip{
+  flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;
+  height:24px;padding:0 9px;border-radius:99px;
+  border:1px solid var(--line2);background:rgba(255,255,255,.5);
+  font-size:9.5px;color:var(--ink2);letter-spacing:-.01em;white-space:nowrap;
+  transition:border-color .18s,background .18s,color .18s;
+}
+html[data-theme="dark"] .schip{background:rgba(255,255,255,.04)}
+.schip b{font-weight:600}
+.schip i{font-style:normal;font-size:8.5px;color:var(--mute);font-variant-numeric:tabular-nums}
+.schip:hover{border-color:var(--accent)}
+.schip.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-deep)}
+.schip.on b{color:var(--accent-deep)}
+.schip.on i{color:var(--accent-deep);opacity:.8}
+.schip.add{color:var(--accent-deep);font-size:11px;font-weight:700;border-style:dashed;padding:0 8px}
+
+.dd-subj{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.dd-subj .ds{
+  display:inline-flex;align-items:baseline;gap:4px;
+  font-size:8.5px;color:var(--ink2);font-variant-numeric:tabular-nums;
+  background:var(--card2);border:1px solid var(--line);
+  border-radius:99px;padding:2px 7px;
+}
+.dd-subj .ds b{font-weight:600;color:var(--ink);letter-spacing:-.01em}
+.dd-subj .ds.free{opacity:.72;border-style:dashed}
+.dd-subj .ds.free b{font-weight:500;color:var(--ink2)}
+
 /* ── sheets (꾸미기·설정·사용법) ──────────────────────────── */
 .sheet{
   position:absolute;inset:0;z-index:20;
@@ -508,6 +556,40 @@ html[data-theme="dark"] .cell.has.lv3 .time,html[data-theme="dark"] .cell.has.lv
 .guide li{font-size:10.5px;line-height:1.7;color:var(--ink2);margin-bottom:6px}
 .guide li b{color:var(--ink)}
 .keys{font-size:9px;color:var(--mute);margin-top:12px;letter-spacing:-.01em}
+
+/* ── 학기 · 과목 시트 ────────────────────────────────────── */
+.term-now{display:flex;gap:6px}
+.term-now .text{margin-top:0;flex:1 1 auto;min-width:0}
+.btn-ghost.sm{height:32px;padding:0 10px;font-size:9.5px;border-radius:10px;flex:0 0 auto}
+.cnt{font-size:8.5px;color:var(--mute);font-weight:500;margin-left:2px}
+.subj-list,.term-list{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:5px}
+.subj-row,.term-row{
+  display:flex;align-items:center;gap:6px;padding:8px 10px;
+  border-radius:12px;border:1px solid var(--line);background:var(--card);
+  transition:border-color .18s,background .18s;
+}
+.subj-row.on,.term-row.on{border-color:var(--accent);background:var(--accent-soft)}
+.subj-pick,.term-pick{
+  flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;
+}
+.subj-pick b,.term-pick b{
+  font-size:10.5px;font-weight:600;letter-spacing:-.01em;
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.subj-pick span,.term-pick span{font-size:8.5px;color:var(--mute);font-variant-numeric:tabular-nums}
+.subj-row.on .subj-pick span{color:var(--accent-deep);opacity:.85}
+.subj-del,.term-del{font-size:13px;line-height:1;color:var(--mute);opacity:.7;padding:0 3px;flex:0 0 auto}
+.subj-del:hover,.term-del:hover{color:#C08472;opacity:1}
+.subj-empty{list-style:none;font-size:9px;color:var(--mute);text-align:center;padding:12px 0}
+.quick.subj-add{margin:9px 0 0}
+.quick.subj-add input{height:32px}
+.quick.subj-add .send{width:32px;height:32px}
+.term-add{display:flex;gap:6px;align-items:center;margin-top:8px}
+.term-add input{
+  width:74px;height:30px;border-radius:9px;border:1px solid var(--line2);
+  background:var(--card);padding:0 8px;font-size:10.5px;text-align:center;
+  font-variant-numeric:tabular-nums;
+}
 
 /* ── mini (접힌 상태) ────────────────────────────────────── */
 .mini{
