@@ -79,7 +79,8 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      spellcheck: false
+      spellcheck: false,
+      backgroundThrottling: false
     }
   });
 
@@ -201,7 +202,10 @@ function bindIpc() {
     if (saveTimer) return;
     saveTimer = setTimeout(() => {
       saveTimer = null;
-      if (typeof pending === 'string') writeJSON(DATA_FILE, JSON.parse(pending || '{}'));
+      if (typeof pending === 'string') {
+        try { writeJSON(DATA_FILE, JSON.parse(pending || '{}')); }
+        catch (err) { console.error('[studymate] bad data', err); }
+      }
       pending = null;
     }, 250);
   });

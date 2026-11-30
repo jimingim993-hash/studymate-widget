@@ -14,7 +14,7 @@
     sky:      { name: '하늘',   main: '#86AFCB', deep: '#4E7F9F' },
     gold:     { name: '골드',   main: '#D9A441', deep: '#98701F' }
   };
-  const BADGE_PRESETS = ['기말 D-8', '오늘도 화이팅', '집중 모드', '한 걸음씩', '스스로에게 선물', '조용히 쌓이는 중'];
+  const BADGE_PRESETS = ['오늘도 화이팅', '기말 D-8', '오늘도 화이팅', '집중 모드', '한 걸음씩', '스스로에게 선물', '조용히 쌓이는 중'];
 
   /* ─────────────── 캐릭터 SVG ─────────────── */
   const LEG = (x) => `<rect class="leg" x="${x}" y="53.5" width="5.4" height="8.4" rx="2.7" fill="currentColor"/>`;
@@ -163,7 +163,7 @@
       ddayDate: '2026-12-08',
       theme: 'light',
       character: 'husky',
-      badge: '기말 D-8',
+      badge: '오늘도 화이팅',
       accent: 'sage'
     },
     days: {},
@@ -307,7 +307,8 @@
     const earned = d.earned || 0;
     $('earned').innerHTML = `<span class="cur">₩</span>${Math.floor(earned).toLocaleString('ko-KR')}`;
     $('earnedPct').textContent = Math.round(clamp((earned / (goalSec * S.settings.wage / 3600)) * 100, 0, 999)) + '%';
-    $('wageLine').textContent = `시급 ${won(S.settings.wage)} · 하루 ${fmtHours(S.settings.goalHours)}`;
+    const dd = ddayText();
+    $('wageLine').textContent = `시급 ${won(S.settings.wage)}` + (dd ? ` · ${dd}` : ` · 하루 ${fmtHours(S.settings.goalHours)}`);
     $('totalLine').textContent = `누적 ${won(S.total.earned)}`;
     const g = S.goals[0];
     $('goalLine').textContent = g

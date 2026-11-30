@@ -185,10 +185,10 @@ html[data-theme="dark"] .goalchip{background:rgba(255,255,255,.04)}
 .money-head .sub{font-size:9px;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
 .money-row{display:flex;align-items:flex-end;justify-content:space-between;margin-top:2px}
 .amount{
-  font-size:24px;font-weight:800;letter-spacing:-.035em;line-height:1.25;
+  font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.25;
   font-variant-numeric:tabular-nums;
 }
-.amount .cur{font-size:15px;font-weight:700;margin-right:3px;color:var(--ink2);letter-spacing:0}
+.amount .cur{font-size:15px;font-weight:700;margin-right:4px;color:var(--ink2);letter-spacing:0}
 .pct{
   font-size:10px;font-weight:700;color:var(--accent-deep);
   background:var(--accent-soft);border-radius:99px;padding:3px 8px;margin-bottom:4px;
@@ -351,15 +351,15 @@ html[data-theme="dark"] .cal-week .sat{color:#9DB2CE}
 .goal-sum span{font-size:10px;color:var(--ink2)}
 .goal-sum b{font-size:16px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
 .goals{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
-.goal{padding:10px 12px;border-radius:13px;background:var(--card);border:1px solid var(--line);position:relative}
+.goal{padding:10px 26px 10px 12px;border-radius:13px;background:var(--card);border:1px solid var(--line);position:relative}
 .goal .g-top{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
 .goal .g-title{font-size:11px;font-weight:600;letter-spacing:-.01em}
-.goal .g-pct{font-size:9.5px;color:var(--accent-deep);font-weight:700;font-variant-numeric:tabular-nums}
+.goal .g-pct{font-size:9.5px;color:var(--accent-deep);font-weight:700;font-variant-numeric:tabular-nums;margin-right:2px}
 .goal .g-bar{height:6px;border-radius:99px;background:var(--line);margin-top:7px;overflow:hidden}
 .goal .g-bar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent-soft),var(--accent));transition:width .6s}
 .goal .g-foot{display:flex;justify-content:space-between;margin-top:4px;font-size:8.5px;color:var(--mute);font-variant-numeric:tabular-nums}
-.goal .g-del{position:absolute;top:8px;right:9px;font-size:10px;color:var(--line2)}
-.goal .g-del:hover{color:#C08472}
+.goal .g-del{position:absolute;top:7px;right:7px;font-size:11px;line-height:1;color:var(--mute);opacity:.7}
+.goal .g-del:hover{color:#C08472;opacity:1}
 .goal-add{display:flex;gap:5px;margin-top:10px;flex-wrap:wrap}
 .goal-add input{
   height:32px;border-radius:10px;border:1px solid var(--line2);background:var(--card);
