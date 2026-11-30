@@ -160,7 +160,7 @@ def main():
         a3, b3, tot3 = subj_secs(t3, "청소년문제론"), subj_secs(t3, "수어"), total_secs(t3)
         check("자유공부는 전체에만 쌓임", a3 == a2 and b3 == b2 and tot3 > a3 + b3,
               f"청소년 {a3} · 수어 {b3} · 전체 {tot3}")
-        check("전체 칩이 총합 반영", "분" in pg.inner_text("#subjStrip .schip.total"),
+        check("전체 칩이 총합 반영", ("초" in pg.inner_text("#subjStrip .schip.total")) or ("분" in pg.inner_text("#subjStrip .schip.total")),
               pg.inner_text("#subjStrip .schip.total").replace("\n", " "))
         check("머니카드 오늘 번 돈 > 0", "₩" in pg.inner_text("#earned"), pg.inner_text("#earned").replace("\n", " "))
         snap(pg, "41-subjects-running")

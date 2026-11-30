@@ -630,27 +630,22 @@
   function renderSubjects(force) {
     const el = $('subjStrip');
     if (!el) return;
-    const d = today();
     const sel = activeSubjectId();
     const list = subjects();
-    const map = d.subjects || {};
-    const sig = [
-      term().id, sel, Math.floor((d.seconds || 0) / 60),
-      list.map(s => s.id + '~' + s.name + '~' + Math.floor((((map[s.id] || {}).seconds) || 0) / 60)).join('|')
-    ].join('#');
-    if (!force && sig === subjSig) return;
+    const sig = [term().id, sel, list.map(s => s.id + '~' + s.name).join('|')].join('#');
+    if (!force && sig === subjSig) { paintSubjTimes(); return; }
     subjSig = sig;
 
     const prevLeft = el.scrollLeft;
     const chips = [`<button class="schip total${sel === SUBJECT_ALL ? ' on' : ''}" data-subj="${SUBJECT_ALL}" title="과목을 고르지 않고 재기">
-      <b>전체</b><i>${fmtShort(d.seconds || 0)}</i></button>`];
+      <b>전체</b><i>0분</i></button>`];
     list.forEach(s => {
-      const ss = (map[s.id] && map[s.id].seconds) || 0;
       chips.push(`<button class="schip${sel === s.id ? ' on' : ''}" data-subj="${s.id}" title="${escapeAttr(s.name)}로 공부 시간 재기">
-        <b>${escapeHTML(s.name)}</b><i>${fmtShort(ss)}</i></button>`);
+        <b>${escapeHTML(s.name)}</b><i>0분</i></button>`);
     });
     chips.push('<button class="schip add" id="subjAdd" title="과목 관리">＋</button>');
     el.innerHTML = chips.join('');
+    paintSubjTimes();
     if (sel !== lastSubjSel) {
       // 고른 과목이 화면 밖에 있으면 그쪽으로 살짝 밀어 준다
       lastSubjSel = sel;
@@ -663,6 +658,25 @@
     } else {
       el.scrollLeft = prevLeft;
     }
+  }
+
+  /* 칩 글자만 갱신 — 1분 안쪽은 초로 보여 줘서 타이머가 바로 움직이는 게 보이게 */
+  function fmtChip(sec) {
+    const s = Math.max(0, sec || 0);
+    if (s >= 1 && s < 60) return `${Math.floor(s)}초`;
+    return fmtShort(s);
+  }
+
+  function paintSubjTimes() {
+    const el = $('subjStrip');
+    if (!el) return;
+    const d = today();
+    const map = d.subjects || {};
+    const setText = (node, txt) => { if (node && node.textContent !== txt) node.textContent = txt; };
+    setText(el.querySelector('.schip.total i'), fmtChip(d.seconds || 0));
+    subjects().forEach(s => {
+      setText(el.querySelector(`.schip[data-subj="${s.id}"] i`), fmtChip((map[s.id] || {}).seconds || 0));
+    });
   }
 
   function renderTerm() {
