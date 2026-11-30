@@ -31,13 +31,13 @@
 
       <section class="hero" id="hero">
         <div class="hero-head">
-          <span class="eyebrow">오늘 목표까지</span>
+          <span class="eyebrow" id="eyebrow">오늘 공부 시간</span>
           <span class="goalchip" id="goalChip">3시간</span>
         </div>
         <div class="hero-body">
           <div class="clock" id="clock"><b>3</b><i>시간</i><b>0</b><i>분</i></div>
           <div class="meter">
-            <div class="meter-top"><span id="pctText">0%</span><span class="middot">·</span><span id="leftText">3시간 남음</span></div>
+            <div class="meter-top"><span class="lap" id="lapBadge"></span><span id="pctText">1시간까지</span><span class="middot">·</span><span id="leftText">1시간 남음</span></div>
             <div class="track-row">
               <div class="track" id="track">
                 <div class="fill" id="fill"></div>
@@ -153,7 +153,11 @@
     <section class="sheet" id="sheet-settings">
       <div class="sheet-head"><button class="back" data-close="1">‹</button><b>설정</b><span class="spacer"></span></div>
       <div class="sheet-body">
-        <div class="field"><label>하루 목표 시간</label><div class="inline"><input id="setGoal" type="number" min="0.5" max="16" step="0.5"><span>시간</span></div></div>
+        <div class="field"><label>공부 목표</label><div class="seg" id="goalSeg"><button data-goal-mode="free">없음</button><button data-goal-mode="goal">목표</button></div></div>
+        <div class="field" id="goalRow"><label>하루 목표 시간</label><div class="inline"><input id="setGoal" type="number" min="0.5" max="16" step="0.5"><span>시간</span></div></div>
+        <p class="hint" id="goalModeHint">목표 없이 자유롭게 — 1시간마다 트랙 한 바퀴를 채워요.</p>
+        <div class="field"><label>하루 초기화 시각</label><select class="sel" id="setDayStart"></select></div>
+        <p class="hint">공부 시간은 매일 이 시각에 새로 시작해요. 기본은 오전 7시 — 새벽 공부는 전날 몫으로 이어져요.</p>
         <div class="field"><label>시급 (원)</label><div class="inline"><input id="setWage" type="number" min="1000" step="10"><span>원</span></div></div>
         <div class="field"><label>D-day 이름</label><input class="wide" id="setDdayName" maxlength="12" placeholder="기말"></div>
         <div class="field"><label>D-day 날짜</label><input class="wide" id="setDdayDate" type="date"></div>
@@ -178,7 +182,9 @@
       <div class="sheet-head"><button class="back" data-close="1">‹</button><b>사용법</b><span class="spacer"></span></div>
       <div class="sheet-body guide">
         <ol>
-          <li><b>시작</b>을 누르면 공부 시간이 흐르고, 1초마다 시급만큼 돈이 쌓여요.</li>
+          <li><b>시작</b>을 누르면 공부 시간이 초 단위로 올라가고, 1초마다 시급만큼 돈이 쌓여요.</li>
+          <li>목표 시간 없이 자유롭게 공부하고, 트랙은 <b>1시간마다 한 바퀴</b>씩 채워져요.</li>
+          <li>공부 시간은 <b>아침 7시</b>에 새로 시작해요. 새벽 공부는 전날 몫으로 이어지고, 7시가 지나면 어제 기록이 자동으로 정산돼요.</li>
           <li><b>오늘 저장</b>은 지금까지를 기록으로 남기고 타이머를 멈춰요.</li>
           <li><b>접기</b>를 누르면 화면 오른쪽 끝에 얇게 붙어 있어요. 다시 누르면 펼쳐져요.</li>
           <li><b>고정</b>을 켜면 다른 창 위에서도 위젯이 보여요.</li>

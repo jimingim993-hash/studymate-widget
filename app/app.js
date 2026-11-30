@@ -158,7 +158,7 @@
     version: 1,
     settings: {
       wage: WAGE_DEFAULT,
-      goalHours: 3,
+      goalHours: 0,   // 0 = 자유 스톳워치
       ddayName: '기말',
       ddayDate: '2026-12-08',
       theme: 'light',
@@ -176,13 +176,34 @@
 
   let S = DEFAULT();
   let viewY, viewM, selectedKey;
+  let currentStudyKey = null;
+  let currentCalKey = null;
   let lastSavedAt = 0;
+  let lastCalRender = 0;
+  let activeTab = 'cal';
   let lastRenderSig = '';
 
   const $ = (id) => document.getElementById(id);
   const pad = (n) => String(n).padStart(2, '0');
   const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const todayKey = () => keyOf(new Date());
+  const dayStartHour = () => {
+    const h = Number(S.settings.dayStart);
+    return Number.isFinite(h) ? Math.min(10, Math.max(0, h)) : 7;
+  };
+  /* 공부일: 아침 경계 시각 이전이면 전날 몫으로 이어진다 (기본 07:00) */
+  function studyKey(at) {
+    const d = at ? new Date(at) : new Date();
+    if (d.getHours() < dayStartHour()) d.setDate(d.getDate() - 1);
+    return keyOf(d);
+  }
+  /* 가장 최근의 공부일 경계 시각 */
+  function lastBoundary(nowMs) {
+    const d = new Date(nowMs);
+    d.setHours(dayStartHour(), 0, 0, 0);
+    if (d.getTime() > nowMs) d.setDate(d.getDate() - 1);
+    return d.getTime();
+  }
   const uid = () => Math.random().toString(36).slice(2, 9);
   const won = (n) => '₩' + Math.round(n || 0).toLocaleString('ko-KR');
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -194,7 +215,7 @@
     d.memo = d.memo || '';
     return d;
   }
-  const today = () => dayOf(todayKey());
+  const today = () => dayOf(studyKey());
 
   function merge(raw) {
     const base = DEFAULT();
@@ -282,18 +303,42 @@
 
   function renderHero() {
     const d = today();
-    const goalSec = S.settings.goalHours * 3600;
-    const left = Math.max(0, goalSec - d.seconds);
-    const pct = clamp((d.seconds / goalSec) * 100, 0, 100);
-    const h = Math.floor(left / 3600), m = Math.floor((left % 3600) / 60);
+    const freeMode = !(S.settings.goalHours > 0);
+    const goalSec = freeMode ? 3600 : S.settings.goalHours * 3600;
 
-    const clock = $('clock');
-    clock.innerHTML = `<b>${h}</b><i>시간</i><b>${pad(m)}</b><i>분</i>`;
+    let h, m, sec, pct, leftText, pctText, lapBadge = '';
+
+    if (freeMode) {
+      const total = d.seconds;
+      h = Math.floor(total / 3600);
+      m = Math.floor((total % 3600) / 60);
+      sec = Math.floor(total % 60);
+      const inLap = total % 3600;
+      pct = ((inLap === 0 && total > 0) ? 100 : (inLap / 3600) * 100);
+      const remain = 3600 - inLap;
+      pctText = '1시간까지';
+      leftText = fmtLeft(remain) + ' 남음';
+      const laps = Math.floor(total / 3600);
+      lapBadge = laps > 0 ? `🏅 ×${laps}` : '';
+    } else {
+      const left = Math.max(0, goalSec - d.seconds);
+      h = Math.floor(left / 3600);
+      m = Math.floor((left % 3600) / 60);
+      sec = Math.floor(left % 60);
+      pct = clamp((d.seconds / goalSec) * 100, 0, 100);
+      pctText = Math.round(pct) + '%';
+      leftText = left <= 0 ? '목표 달성' : fmtLeft(left) + ' 남음';
+    }
+
+    $('eyebrow').textContent = freeMode ? '오늘 공부 시간' : '오늘 목표까지';
+    $('clock').innerHTML = `<b>${h}</b><i>시간</i><b>${pad(m)}</b><i>분</i><em>${pad(sec)}초</em>`;
     $('goalChip').textContent = S.settings.badge || '오늘도 화이팅';
-    $('pctText').textContent = Math.round(pct) + '%';
-    $('leftText').textContent = left <= 0 ? '목표 달성' : fmtLeft(left) + ' 남음';
-    $('fill').style.width = pct + '%';
-    $('walker').style.left = (8 + pct * 0.84) + '%';
+    $('pctText').textContent = pctText;
+    $('leftText').textContent = leftText;
+    $('lapBadge').textContent = lapBadge;
+    $('lapBadge').style.display = lapBadge ? '' : 'none';
+    $('fill').style.width = clamp(pct, 0, 100) + '%';
+    $('walker').style.left = (8 + clamp(pct, 0, 100) * 0.84) + '%';
 
     // 오늘 하루 타임라인
     const now = new Date();
@@ -306,14 +351,19 @@
     // 머니
     const earned = d.earned || 0;
     $('earned').innerHTML = `<span class="cur">₩</span>${Math.floor(earned).toLocaleString('ko-KR')}`;
-    $('earnedPct').textContent = Math.round(clamp((earned / (goalSec * S.settings.wage / 3600)) * 100, 0, 999)) + '%';
+    const earnedPct = freeMode
+      ? clamp(((d.seconds % 3600) / 3600) * 100, 0, 100)
+      : clamp((earned / (goalSec * S.settings.wage / 3600)) * 100, 0, 999);
+    $('earnedPct').textContent = (freeMode && Math.floor(d.seconds / 3600) > 0 && d.seconds % 3600 === 0)
+      ? '한 바퀴' : Math.round(earnedPct) + '%';
     const dd = ddayText();
-    $('wageLine').textContent = `시급 ${won(S.settings.wage)}` + (dd ? ` · ${dd}` : ` · 하루 ${fmtHours(S.settings.goalHours)}`);
+    $('wageLine').textContent = `시급 ${won(S.settings.wage)}` +
+      (dd ? ` · ${dd}` : (freeMode ? ' · 자유 공부' : ` · 하루 ${fmtHours(S.settings.goalHours)}`));
     $('totalLine').textContent = `누적 ${won(S.total.earned)}`;
     const g = S.goals[0];
     $('goalLine').textContent = g
       ? `${g.title}까지 ${Math.round(clamp((S.total.earned / Math.max(1, g.amount)) * 100, 0, 100))}%`
-      : `하루 다 채우면 ${won(goalSec * S.settings.wage / 3600)}`;
+      : (freeMode ? `1시간 채우면 ${won(S.settings.wage)}` : `하루 다 채우면 ${won(goalSec * S.settings.wage / 3600)}`);
 
     // 접힌 미니
     $('miniTime').textContent = `${h}:${pad(m)}`;
@@ -325,8 +375,9 @@
     $('playLabel').textContent = running ? '일시정지' : '시작';
     $('walker').classList.toggle('walking', running);
     $('miniChar').classList.toggle('walking', running);
+    $('mini').classList.toggle('running', running);
 
-    const title = `${pad(h)}:${pad(m)} · ${won(earned)} · 공부메이트`;
+    const title = `${freeMode ? '공부 ' + h + ':' + pad(m) : pad(h) + ':' + pad(m) + ' 남음'} · ${won(earned)} · 공부메이트`;
     document.title = title;
   }
 
@@ -342,8 +393,8 @@
   }
 
   /* ─────────────── 타이머 ─────────────── */
-  function accrue(dt) {
-    const d = today();
+  function accrue(dt, key) {
+    const d = dayOf(key || todayKey());
     if (!d.firstStart) {
       const n = new Date();
       d.firstStart = `${pad(n.getHours())}:${pad(n.getMinutes())}`;
@@ -369,21 +420,90 @@
   }
 
   function loop() {
-    const now = Date.now();
+    const nowMs = Date.now();
+    const boundary = lastBoundary(nowMs);
+
     if (S.timer.running) {
-      const last = S.timer.lastAt || now;
-      let dt = (now - last) / 1000;
-      if (dt > 30) dt = 1; // 창이 잠들었다 깼을 때 과적립 방지
-      if (dt > 0) { accrue(dt); S.timer.lastAt = now; }
+      let from = S.timer.lastAt || nowMs;
+      let span = (nowMs - from) / 1000;
+      if (span > 30) { span = 1; from = nowMs - 1000; } // 창이 잠들었다 깼을 때 과적립 방지
+
+      // 공부일 경계를 걸친 구간: 직전 공부일에 먼저 정산하고 새 공부일로 넘어간다
+      if (from < boundary && nowMs >= boundary) {
+        const before = Math.max(0, (boundary - from) / 1000);
+        accrue(before, studyKey(from));
+        S.timer.lastAt = boundary;
+        from = boundary;
+        rollover();
+      }
+      const dt = Math.max(0, (nowMs - from) / 1000);
+      if (dt > 0) accrue(dt, studyKey());
+      S.timer.lastAt = nowMs;
       renderHero();
-      if (now - lastSavedAt > 5000) save(true);
-      if (S.settings.theme) {}
+      if (activeTab === 'cal' && nowMs - lastCalRender > 5000) {
+        lastCalRender = nowMs;
+        renderCalendar();
+      }
+      if (nowMs - lastSavedAt > 5000) save(true);
       if (Math.random() < 0.06) spawnCoin();
+    } else {
+      if (studyKey() !== currentStudyKey) rollover();
+      else syncCalendarDate();
     }
+    if (todayKey() !== currentCalKey) syncCalendarDate();
+  }
+
+  /* 실제 달력 날짜가 바뀌면: D-day·달력 오늘 표시·선택 날짜만 새 날짜로 (공부 시간은 그대로) */
+  function syncCalendarDate() {
+    const k = todayKey();
+    if (k === currentCalKey) return false;
+    currentCalKey = k;
+    const now = new Date();
+    viewY = now.getFullYear();
+    viewM = now.getMonth();
+    selectedKey = k;
+    renderHero();
+    renderCalendar();
+    return true;
+  }
+
+  /* 공부일이 바뀌었을 때(기본 아침 7시): 어제 몫은 그 날짜 칸에 이미 누적돼 있으므로
+     확정 표시만 하고, 오늘 화면은 0부터 다시 시작한다. 타이머는 멈추지 않는다. */
+  function rollover() {
+    const prev = currentStudyKey;
+    const key = studyKey();
+    if (prev === key) return false;
+
+    const prevDay = prev ? S.days[prev] : null;
+    if (prevDay && (prevDay.seconds > 0 || prevDay.earned > 0)) {
+      prevDay.closedAt = Date.now();
+      prevDay.closed = true;
+    }
+
+    currentStudyKey = key;
+    if (S.timer.running) S.timer.lastAt = Date.now();
+
+    const now = new Date();
+    viewY = now.getFullYear();
+    viewM = now.getMonth();
+    selectedKey = todayKey();
+    currentCalKey = todayKey();
+
+    renderHero();
+    renderCalendar();
+    save(true);
+
+    if (prev) {
+      const hh = pad(dayStartHour());
+      toast(`공부일이 바뀌었어요 · 어제 기록 정산 완료 (${hh}:00부터 새로 시작)`);
+    }
+    return true;
   }
 
   function spawnCoin() {
-    const pct = clamp((today().seconds / (S.settings.goalHours * 3600)) * 100, 2, 98);
+    const free = !(S.settings.goalHours > 0);
+    const base = free ? 3600 : S.settings.goalHours * 3600;
+    const pct = clamp(((today().seconds % base) / base) * 100, 4, 96);
     const el = document.createElement('span');
     el.className = 'coin';
     el.style.left = pct + '%';
@@ -394,6 +514,8 @@
 
   /* ─────────────── 탭 ─────────────── */
   function switchTab(tab) {
+    activeTab = tab;
+    lastCalRender = Date.now();
     [...$('tabs').querySelectorAll('button')].forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     ['cal', 'memo', 'todo', 'goal'].forEach(t => $('panel-' + t).classList.toggle('on', t === tab));
     const idx = ['cal', 'memo', 'todo', 'goal'].indexOf(tab);
@@ -437,16 +559,33 @@
     $('calGrid').innerHTML = shown.map(c => {
       if (c.blank) return '<span class="cell dim"></span>';
       const rec = S.days[c.key];
-      const has = rec && rec.seconds > 0;
-      return `<button class="cell ${c.dim ? 'dim' : ''} ${c.key === tk ? 'today' : ''} ${c.key === selectedKey ? 'sel' : ''} ${has ? 'has-money' : ''}" data-date="${c.key}">
+      const mins = rec ? Math.floor(rec.seconds / 60) : 0;
+      const label = studyLabel(mins);
+      const lv = mins >= 240 ? 4 : mins >= 150 ? 3 : mins >= 60 ? 2 : mins >= 1 ? 1 : 0;
+      const live = c.key === currentStudyKey && S.timer.running;
+      return `<button class="cell ${c.dim ? 'dim' : ''} ${c.key === tk ? 'today' : ''} ${c.key === selectedKey ? 'sel' : ''} ${lv ? 'has lv' + lv : ''}" data-date="${c.key}">
         <span class="num">${c.day}</span>
-        ${has ? `<span class="won">${Math.round(rec.earned / 1000) > 0 ? Math.round(rec.earned / 1000) + '천' : ''}</span>` : '<span class="dot empty"></span>'}
+        <span class="time">${label || (live ? '공부중' : '')}</span>
       </button>`;
     }).join('');
 
     renderDayDetail();
     const g = S.settings.goalHours;
-    $('calNote').textContent = `하루 ${fmtHours(g)}을 채우면 ${won(g * S.settings.wage)} — 조금만 더!`;
+    if (g > 0) {
+      $('calNote').textContent = `하루 ${fmtHours(g)}을 채우면 ${won(g * S.settings.wage)} — 조금만 더!`;
+    } else {
+      const tk2 = S.days[studyKey()];
+      const laps = tk2 ? Math.floor(tk2.seconds / 3600) : 0;
+      $('calNote').textContent = `1시간 채우면 ${won(S.settings.wage)} — 오늘 ${laps}바퀴째 공부 중!`;
+    }
+  }
+
+  /* 달력 칸에 들어갈 공부 시간 (1시간20분 / 45분) */
+  function studyLabel(mins) {
+    if (!mins || mins < 1) return '';
+    const h = Math.floor(mins / 60), m = mins % 60;
+    if (h === 0) return `${m}분`;
+    return m ? `${h}시간${m}분` : `${h}시간`;
   }
 
   function renderDayDetail() {
@@ -521,13 +660,29 @@
 
   /* ─────────────── 설정 ─────────────── */
   function renderSettings() {
-    $('setGoal').value = S.settings.goalHours;
+    const free = !(S.settings.goalHours > 0);
+    $('setGoal').value = free ? 3 : S.settings.goalHours;
+    $('goalRow').style.display = free ? 'none' : 'flex';
+    $('goalModeHint').textContent = free
+      ? '목표 없이 자유롭게 — 1시간마다 트랙 한 바퀴를 채워요.'
+      : `하루 ${fmtHours(S.settings.goalHours)}이 목표예요. 다 채우면 ${won(S.settings.goalHours * S.settings.wage)}.`;
+    [...$('goalSeg').children].forEach(b => b.classList.toggle('on', b.dataset.goalMode === (free ? 'free' : 'goal')));
+
+    const sel = $('setDayStart');
+    if (!sel.options.length) {
+      for (let hr = 0; hr <= 10; hr++) {
+        const o = document.createElement('option');
+        o.value = String(hr);
+        o.textContent = hr === 0 ? '자정 (00:00)' : `오전 ${hr}시 (${pad(hr)}:00)`;
+        sel.appendChild(o);
+      }
+    }
+    sel.value = String(dayStartHour());
     $('setWage').value = S.settings.wage;
     $('setDdayName').value = S.settings.ddayName || '';
     $('setDdayDate').value = S.settings.ddayDate || '';
-    $('wageHint').textContent = S.settings.wage === WAGE_DEFAULT
-      ? '2026년 최저시급은 10,320원이에요.'
-      : `1시간 공부하면 ${won(S.settings.wage)} — 하루 ${fmtHours(S.settings.goalHours)}이면 ${won(S.settings.wage * S.settings.goalHours)}`;
+    $('wageHint').textContent = (S.settings.wage === WAGE_DEFAULT ? '2026년 최저시급은 10,320원이에요. ' : '')
+      + `1시간 공부하면 ${won(S.settings.wage)}이 쌓여요.`;
     $('savePath').textContent = window.studymate
       ? 'PC 앱 저장소(userData)에 자동 저장돼요.'
       : '이 브라우저에 자동 저장돼요.';
@@ -767,7 +922,23 @@
       fn(Number(e.target.value)); save(true); renderHero(); renderSettings(); renderCalendar();
     });
     bindNum('setGoal', v => { S.settings.goalHours = clamp(v || 3, 0.5, 16); });
+    $('goalSeg').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-goal-mode]');
+      if (!b) return;
+      if (b.dataset.goalMode === 'free') S.settings.goalHours = 0;
+      else S.settings.goalHours = clamp(Number($('setGoal').value) || 3, 0.5, 16);
+      save(true); renderHero(); renderSettings(); renderCalendar();
+      toast(S.settings.goalHours > 0 ? '목표 시간을 켰어요' : '자유 스톱워치로 바꿨어요');
+    });
     bindNum('setWage', v => { S.settings.wage = clamp(Math.round(v || WAGE_DEFAULT), 1000, 1000000); });
+    $('setDayStart').addEventListener('change', (e) => {
+      S.settings.dayStart = Number(e.target.value);
+      currentStudyKey = studyKey();
+      currentCalKey = todayKey();
+      save(true);
+      renderHero(); renderCalendar(); renderSettings();
+      toast(`하루 초기화 시각을 ${pad(S.settings.dayStart)}:00로 바꿨어요`);
+    });
     $('setDdayName').addEventListener('input', (e) => {
       S.settings.ddayName = e.target.value.trim(); save(); renderHero();
     });
@@ -866,6 +1037,8 @@
     viewY = now.getFullYear();
     viewM = now.getMonth();
     selectedKey = todayKey();
+    currentStudyKey = studyKey();
+    currentCalKey = todayKey();
 
     if (S.settings.pin) {
       $('pinBtn').classList.add('pinned');

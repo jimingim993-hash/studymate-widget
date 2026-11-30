@@ -123,6 +123,21 @@ def main():
         pg.wait_for_timeout(350)
         snap(pg, "11-goal")
 
+        # 9-2) 목표 시간 모드 전환 확인
+        pg.click('[data-nav="settings"]')
+        pg.wait_for_timeout(350)
+        pg.click('[data-goal-mode="goal"]')
+        pg.wait_for_timeout(400)
+        pg.click('#sheet-settings .back')
+        pg.wait_for_timeout(350)
+        snap(pg, "11b-goal-mode")
+        pg.click('[data-nav="settings"]')
+        pg.wait_for_timeout(300)
+        pg.click('[data-goal-mode="free"]')
+        pg.wait_for_timeout(300)
+        pg.click('#sheet-settings .back')
+        pg.wait_for_timeout(250)
+
         # 10) 설정
         pg.click('[data-nav="settings"]')
         pg.wait_for_timeout(450)

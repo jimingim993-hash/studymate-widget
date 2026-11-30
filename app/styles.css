@@ -110,12 +110,14 @@ html[data-theme="dark"] .goalchip{background:rgba(255,255,255,.04)}
   font-variant-numeric:tabular-nums;
 }
 .clock i{font-style:normal;font-size:10px;color:var(--mute);margin-right:1px;font-weight:500}
+.clock em{font-style:normal;font-size:11px;font-weight:600;color:var(--mute);margin-left:3px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .meter{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
 .meter-top{
   display:flex;justify-content:flex-end;gap:3px;font-size:9px;color:var(--mute);
   font-variant-numeric:tabular-nums;letter-spacing:-.01em;
 }
 .middot{opacity:.6}
+.lap{color:var(--gold);font-weight:700;margin-right:1px;letter-spacing:-.01em}
 .track-row{position:relative;padding-top:32px;margin-top:2px}
 .track{
   position:relative;height:9px;border-radius:99px;
@@ -151,14 +153,14 @@ html[data-theme="dark"] .goalchip{background:rgba(255,255,255,.04)}
 @keyframes wig{0%,100%{transform:rotate(0)}50%{transform:rotate(5deg)}}
 
 .coin{
-  position:absolute;bottom:24px;transform:translateX(-50%);
+  position:absolute;bottom:2px;transform:translateX(-50%);
   font-size:10px;font-weight:700;color:var(--gold);white-space:nowrap;
   animation:coinUp 1.5s cubic-bezier(.2,.7,.3,1) forwards;pointer-events:none;
 }
 @keyframes coinUp{
-  0%{opacity:0;transform:translate(-50%,6px) scale(.85)}
+  0%{opacity:0;transform:translate(-50%,4px) scale(.85)}
   25%{opacity:1}
-  100%{opacity:0;transform:translate(-50%,-26px) scale(1)}
+  100%{opacity:0;transform:translate(-50%,-15px) scale(1)}
 }
 
 .dayline{margin:10px 0 0;-webkit-app-region:no-drag}
@@ -274,22 +276,33 @@ html[data-theme="dark"] .cal-week .sun{color:#D8A08C}
 html[data-theme="dark"] .cal-week .sat{color:#9DB2CE}
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:1px}
 .cell{
-  position:relative;height:27px;display:flex;flex-direction:column;
-  align-items:center;justify-content:center;gap:0;border-radius:8px;
+  position:relative;height:32px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:1px;border-radius:9px;
   font-size:9.5px;color:var(--ink2);font-variant-numeric:tabular-nums;
-  transition:background .15s;
+  transition:background .15s;padding:1px 0;
 }
+.cell .num{line-height:1.05;letter-spacing:-.02em}
+.cell .time{
+  font-size:7px;line-height:1;letter-spacing:-.05em;
+  color:var(--accent-deep);height:8px;
+  white-space:nowrap;font-weight:700;
+}
+.cell.has{background:color-mix(in srgb, var(--accent) 15%, transparent)}
+.cell.has.lv2{background:color-mix(in srgb, var(--accent) 27%, transparent)}
+.cell.has.lv3{background:color-mix(in srgb, var(--accent) 40%, transparent)}
+.cell.has.lv4{background:color-mix(in srgb, var(--accent) 54%, transparent)}
+html[data-theme="dark"] .cell.has{background:color-mix(in srgb, var(--accent) 14%, transparent)}
+html[data-theme="dark"] .cell.has.lv2{background:color-mix(in srgb, var(--accent) 22%, transparent)}
+html[data-theme="dark"] .cell.has.lv3{background:color-mix(in srgb, var(--accent) 32%, transparent)}
+html[data-theme="dark"] .cell.has.lv4{background:color-mix(in srgb, var(--accent) 42%, transparent)}
+.cell.has.lv3 .time,.cell.has.lv4 .time{color:var(--ink);opacity:.72}
+html[data-theme="dark"] .cell.has.lv3 .time,html[data-theme="dark"] .cell.has.lv4 .time{color:var(--bg1);opacity:.85}
 .cell.dim{color:var(--line2);opacity:.55}
 .cell:hover{background:rgba(160,140,110,.10)}
-.cell .dot{width:3px;height:3px;border-radius:50%;background:var(--accent);opacity:.85}
-.cell .dot.empty{background:transparent}
 .cell.today{box-shadow:inset 0 0 0 1px var(--accent)}
 .cell.today .num{color:var(--accent-deep);font-weight:700}
 .cell.sel{background:var(--accent-soft)}
 .cell.sel .num{color:var(--accent-deep);font-weight:700}
-.cell .won{font-size:6.5px;color:var(--gold);letter-spacing:-.02em;line-height:1;opacity:0;transition:opacity .15s}
-.cell:hover .won{opacity:1}
-.cell.has-money .won{opacity:1}
 .day-detail{
   margin-top:6px;padding:7px 9px;border-radius:11px;
   background:var(--card);border:1px solid var(--line);
@@ -437,6 +450,10 @@ html[data-theme="dark"] .cal-week .sat{color:#9DB2CE}
   font-variant-numeric:tabular-nums;
 }
 .field input.wide{width:130px;text-align:left}
+.sel{
+  height:30px;border-radius:9px;border:1px solid var(--line2);background:var(--card);
+  padding:0 6px;font-size:10px;color:var(--ink);font-family:inherit;
+}
 .hint{font-size:8.5px;color:var(--mute);margin:6px 0 0;line-height:1.5}
 .divider{height:1px;background:var(--line);margin:14px 0 12px}
 .row-btns{display:flex;gap:6px;margin-bottom:7px}
@@ -469,6 +486,11 @@ body.collapsed .mini{display:flex}
 .mini-char .legL,.mini-char .legR{transform-box:fill-box;transform-origin:center top}
 .mini-char.walking .legL{animation:stepA .62s ease-in-out infinite}
 .mini-char.walking .legR{animation:stepB .62s ease-in-out infinite}
+.mini::before{
+  content:'';position:absolute;left:0;top:16px;bottom:16px;width:3px;
+  border-radius:0 3px 3px 0;background:var(--line2);transition:background .3s;
+}
+.mini.running::before{background:var(--accent);box-shadow:0 0 10px var(--accent)}
 .mini b{font-size:12px;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
 .mini span{font-size:8.5px;color:var(--mute);font-variant-numeric:tabular-nums}
 .mini .mini-open{
