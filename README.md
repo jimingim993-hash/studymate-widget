@@ -9,7 +9,7 @@
 | --- | --- | --- |
 | 데스크톱 위젯 | `StudyMate-Widget-1.0.0-portable.exe` | 설치 없이 실행 (첫 실행 시 Windows SmartScreen에서 "추가 정보 → 실행") |
 | 설치형 | `StudyMate-Setup-1.0.0.exe` | 시작 메뉴·바탕화면 바로가기 생성 |
-| PWA (선택) | 저장소를 공개로 바꾸고 Pages를 켜면 `https://<계정>.github.io/studymate-widget/` | 휴대폰·다른 PC에서도 같은 위젯 |
+| 웹(PWA) | <https://jimingim993-hash.github.io/studymate-widget/> | 설치·경고 없이 브라우저로 바로 실행. Edge/Chrome 주소창의 '앱 설치'로 위젯 창처럼 쓸 수 있음 |
 | 오프라인 한 파일 | `공부메이트_위젯.html` | 인터넷 없이 더블클릭으로 열림 |
 
 ## 기능
