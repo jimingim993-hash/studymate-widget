@@ -1,8 +1,7 @@
 name: deploy-pages
 
 on:
-  push:
-    branches: [main]
+  # 저장소가 공개(또는 GitHub Pro)이고 Pages가 켜져 있을 때만 동작합니다.
   workflow_dispatch:
 
 permissions:

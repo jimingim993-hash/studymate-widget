@@ -293,8 +293,7 @@
     $('pctText').textContent = Math.round(pct) + '%';
     $('leftText').textContent = left <= 0 ? '목표 달성' : fmtLeft(left) + ' 남음';
     $('fill').style.width = pct + '%';
-    $('walker').style.left = `calc(${pct}% - ${pct * 0.001}px)`;
-    $('walker').style.left = pct + '%';
+    $('walker').style.left = (8 + pct * 0.84) + '%';
 
     // 오늘 하루 타임라인
     const now = new Date();
@@ -302,7 +301,7 @@
     $('nowText').textContent = `지금 ${pad(now.getHours())}:${pad(now.getMinutes())}`;
     $('dlDot').style.left = (mins / 1440) * 100 + '%';
     $('dlFill').style.width = (mins / 1440) * 100 + '%';
-    $('firstStart').textContent = d.firstStart ? `시작 ${d.firstStart}` : '시작 —';
+    $('firstStart').textContent = d.firstStart ? `시작 ${d.firstStart}` : '아직 시작 전';
 
     // 머니
     const earned = d.earned || 0;
@@ -313,7 +312,7 @@
     const g = S.goals[0];
     $('goalLine').textContent = g
       ? `${g.title}까지 ${Math.round(clamp((S.total.earned / Math.max(1, g.amount)) * 100, 0, 100))}%`
-      : (ddayText() || '목표를 더해보세요');
+      : `하루 다 채우면 ${won(goalSec * S.settings.wage / 3600)}`;
 
     // 접힌 미니
     $('miniTime').textContent = `${h}:${pad(m)}`;
