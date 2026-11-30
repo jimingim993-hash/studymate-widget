@@ -30,7 +30,11 @@ need(html.includes('id="termBtn"'), 'app/index.html 에 학기 칩(#termBtn)이 
 need(html.includes('id="quoteText"'), 'app/index.html 에 오늘의 명언(#quoteText)이 없어요');
 need(js.includes('data-add-stodo'), 'app/app.js 에 과목별 할 일 추가 폼이 없어요');
 need(js.includes('freeTodos'), 'app/app.js 에 자유공부 할 일(freeTodos)이 없어요');
-need(js.includes('QUOTE_STEP'), 'app/app.js 에 명언 100선 회전(QUOTE_STEP)이 없어요');
+need(js.includes('QUOTE_STEP'), 'app/app.js 에 명언 회전(QUOTE_STEP)이 없어요');
+const quoteBlock = js.slice(js.indexOf('const QUOTES = ['), js.indexOf('const QUOTE_STEP'));
+const quoteCount = (quoteBlock.match(/\n    \['/g) || []).length;
+need(quoteCount === 366, `app/app.js 의 공부 명언이 ${quoteCount}개예요 (366개여야 해요)`);
+need(/const QUOTE_STEP = 137;/.test(js), 'QUOTE_STEP 이 137(366과 서로소)이 아니에요');
 need(js.includes('APP_VERSION'), 'app/app.js 에 버전 표시가 없어요');
 need(main.includes("'serviceworkers', 'cachestorage'"), 'electron/main.js 가 서비스 워커·캐시를 비우지 않아요');
 need(main.includes('StudyMate-gen2'), 'electron/main.js 가 새 데이터 폴더를 쓰지 않아요');
@@ -40,4 +44,4 @@ if (errors.length) {
   errors.forEach((e) => console.error('  · ' + e));
   process.exit(1);
 }
-console.log(`OK — v${version} (과목 탭·하위 할 일·학기·명언) 화면이 exe 안에 그대로 들어갑니다.`);
+console.log(`OK — v${version} (과목 탭·하위 할 일·학기·공부 명언 366선) 화면이 exe 안에 그대로 들어갑니다.`);

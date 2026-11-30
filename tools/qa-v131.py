@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""공부메이트 v1.3.0 — 과목 탭 · 과목별 하위 할 일 검수 (Playwright, 로컬 http 서버).
+"""공부메이트 v1.3.1 — 과목 탭 · 과목별 하위 할 일 · 공부 명언 366선 검수 (Playwright, 로컬 http 서버).
 
 검수 항목
  1. 명언 위 과목 칩 줄(#subjStrip)이 사라지고, 상단에 지금 재는 과목 배지만 남았는지
@@ -9,13 +9,15 @@
  5. 타이머 적립이 고른 과목에만 쌓이고 카드 시간이 바로 바뀌는지
  6. 새로고침 후 과목·할 일 유지, 과목 삭제 후에도 달력 기록 보존
  7. v1.2.0 데이터(할 일 탭 목록·todos 없는 과목) 마이그레이션
- 8. 라이트/다크 스크린샷
-사용법: python3 tools/qa-v130.py [출력폴더]
+ 8. 오늘의 공부 명언이 366선 중 하나이고 366일 순환 표시가 뜨는지, ↻가 그날 다른 명언을 보여 주는지
+ 9. 라이트/다크 스크린샷
+사용법: python3 tools/qa-v131.py [출력폴더]
 """
 import functools
 import http.server
 import json
 import pathlib
+import re
 import sys
 import threading
 
@@ -85,12 +87,20 @@ with sync_playwright() as p:
     pg.wait_for_timeout(700)
 
     # 1) 상단 정리 · 버전
-    check("버전 표시 1.3.0", pg.evaluate("document.documentElement.dataset.appVersion") == "1.3.0")
+    check("버전 표시 1.3.1", pg.evaluate("document.documentElement.dataset.appVersion") == "1.3.1")
     check("명언 위 과목 칩 줄 제거", pg.evaluate("!!document.getElementById('subjStrip')") is False)
     check("상단 현재 과목 배지 있음", pg.locator("#subjNow #subjNowName").inner_text() == "자유공부",
           pg.locator("#subjNow").inner_text())
     q = pg.locator("#quoteText").inner_text()
-    check("오늘의 명언 그대로", len(q) > 4 and pg.locator("#quoteAuthor").inner_text().startswith("—"), q)
+    check("오늘의 명언 표시", len(q) > 4 and pg.locator("#quoteAuthor").inner_text().startswith("—"), q)
+    js_src = (ROOT / "app" / "app.js").read_text(encoding="utf-8")
+    qblock = js_src[js_src.index("const QUOTES = ["):js_src.index("const QUOTE_STEP")]
+    quote_list = re.findall(r"\n    \['(.*?)', '(.*?)'\],", qblock)
+    check("명언 목록 366개", len(quote_list) == 366, str(len(quote_list)))
+    check("오늘 명언이 366선 중 하나", any(q == t for t, _ in quote_list), q)
+    check("옛 자기수용 명언 없음", all("칼 로저스" not in t for t, _ in quote_list) and "칼 로저스" not in q)
+    check("명언 카드에 366일 순환 표시", "366일" in pg.locator("#quoteSwitch").inner_text(),
+          pg.locator("#quoteSwitch").inner_text())
 
     # 2) 탭 이름
     tabs = pg.locator("#tabs [data-tab]").all_inner_texts()
@@ -219,40 +229,49 @@ with sync_playwright() as p:
 
     pg.click('[data-nav="guide"]')
     pg.wait_for_timeout(350)
-    check("사용법 버전 v1.3.0", "v1.3.0" in pg.locator("#sheet-guide .note").inner_text())
+    check("사용법 버전 v1.3.1", "v1.3.1" in pg.locator("#sheet-guide .note").inner_text())
     check("사용법에 과목 탭·할 일 안내", "할 일" in pg.locator("#sheet-guide").inner_text())
     pg.click("#sheet-guide [data-close]")
     pg.wait_for_timeout(250)
     pg.click('[data-nav="settings"]')
     pg.wait_for_timeout(350)
-    check("설정에 버전 표시", "v1.3.0" in pg.locator("#savePath").inner_text(), pg.locator("#savePath").inner_text())
+    check("설정에 버전 표시", "v1.3.1" in pg.locator("#savePath").inner_text(), pg.locator("#savePath").inner_text())
     pg.click("#sheet-settings [data-close]")
     pg.wait_for_timeout(250)
     pg.locator('#tabs [data-tab="subject"]').click()
     pg.wait_for_timeout(250)
 
-    # 대표 스크린샷 (과목 탭) — 첫 과목 카드에 할 일을 채워 하위 체크리스트가 보이게
-    add_todo(pg, "청소년문제론", "5장 요약 읽기")
-    add_todo(pg, "청소년문제론", "기출 1회독")
-    card(pg, "청소년문제론").locator(".stodos .st").first.locator(".box").click()
-    pg.wait_for_timeout(300)
-    pg.locator("#panel-subject").evaluate("el => { el.scrollTop = 0; }")
-    pg.wait_for_timeout(2300)   # 토스트가 사라진 뒤 깔끔하게
-    shot_subj = OUT / "studymate-v130-subject.png"
-    pg.screenshot(path=str(shot_subj))
+    # 대표 스크린샷 — 검수 잔여 기록이 없는 새 컨텍스트에서 깔끔하게
+    ctx_shot = b.new_context(viewport={"width": 400, "height": 740}, device_scale_factor=2,
+                             locale="ko-KR", timezone_id="Asia/Seoul")
+    sp = ctx_shot.new_page()
+    sp.on("pageerror", lambda e: errors.append("pageerror(shot): " + str(e)))
+    sp.goto(URL, wait_until="load")
+    sp.wait_for_timeout(800)
+    sp.locator('#tabs [data-tab="subject"]').click()
+    sp.wait_for_timeout(300)
+    add_todo(sp, "청소년문제론", "5장 요약 읽기")
+    add_todo(sp, "청소년문제론", "기출 1회독")
+    card(sp, "청소년문제론").locator(".stodos .st").first.locator(".box").click()
+    sp.wait_for_timeout(300)
+    card(sp, "청소년문제론").locator(".sc-pick").click()   # '선택중' 상태도 보이게
+    sp.wait_for_timeout(2300)   # 토스트가 사라진 뒤
+    sp.locator("#panel-subject").evaluate("el => { el.scrollTop = 0; }")
+    sp.wait_for_timeout(400)
+    shot_subj = OUT / "studymate-v131-subject.png"
+    sp.screenshot(path=str(shot_subj))
 
-    # 다크 한 장
-    pg.click("#themeBtn")
-    pg.wait_for_timeout(350)
-    pg.screenshot(path=str(OUT / "studymate-v130-subject-dark.png"))
-    pg.click("#themeBtn")
-    pg.wait_for_timeout(250)
+    sp.click("#themeBtn")
+    sp.wait_for_timeout(400)
+    sp.screenshot(path=str(OUT / "studymate-v131-subject-dark.png"))
+    sp.click("#themeBtn")
+    sp.wait_for_timeout(300)
 
-    # 8) 홈 스크린샷
-    pg.locator('#tabs [data-tab="cal"]').click()
-    pg.wait_for_timeout(400)
-    shot_home = OUT / "studymate-v130-home.png"
-    pg.screenshot(path=str(shot_home))
+    sp.locator('#tabs [data-tab="cal"]').click()
+    sp.wait_for_timeout(400)
+    shot_home = OUT / "studymate-v131-home.png"
+    sp.screenshot(path=str(shot_home))
+    ctx_shot.close()
 
     # 9) 과목 삭제 → 기록 보존
     pg.locator('#tabs [data-tab="subject"]').click()
@@ -324,6 +343,18 @@ with sync_playwright() as p:
     new_secs = (newd or {}).get("seconds") or 0
     check("07:00 경계: 새 날(11/30)은 0부터 다시", newd is not None and 5 <= new_secs < 15,
           f"{new_secs:.1f}초 · 화면 {clock_txt}")
+
+    pg3.locator('#tabs [data-tab="cal"]').click()
+    pg3.wait_for_timeout(200)
+    base_q = pg3.locator("#quoteText").inner_text()
+    pg3.click("#quoteNext")
+    pg3.wait_for_timeout(300)
+    next_q = pg3.locator("#quoteText").inner_text()
+    check("↻를 누르면 그날 다른 명언", next_q != base_q and len(next_q) > 4, f"{base_q} → {next_q}")
+    pg3.reload(wait_until="load")
+    pg3.wait_for_timeout(900)
+    check("↻ 선택은 그날 안에서 유지", pg3.locator("#quoteText").inner_text() == next_q,
+          pg3.locator("#quoteText").inner_text())
 
     b.close()
 

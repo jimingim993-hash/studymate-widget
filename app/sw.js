@@ -1,7 +1,7 @@
-/* 공부메이트 StudyMate — 오프라인 캐시 (v4)
+/* 공부메이트 StudyMate — 오프라인 캐시 (v5)
    네트워크가 있으면 항상 새 버전을 먼저 받아 오고(자동 업데이트),
    끊겼을 때만 캐시로 동작한다. */
-const CACHE = 'studymate-v4';
+const CACHE = 'studymate-v5';
 const ASSETS = [
   './',
   './index.html',

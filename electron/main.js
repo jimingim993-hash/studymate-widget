@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, screen, nativeImage, Notificati
 const path = require('node:path');
 const fs = require('node:fs');
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.3.1';
 
 const WIN_W = 400;
 const WIN_H = 740;
@@ -84,7 +84,7 @@ function importLegacyData() {
   return false;
 }
 
-/* 버전 비교: 1.2.0 < 1.2.1 < 1.3.0 */
+/* 버전 비교: 1.2.0 < 1.2.1 < 1.3.0 < 1.3.1 */
 function compareVersion(a, b) {
   const pa = String(a || '').split('.').map((n) => parseInt(n, 10) || 0);
   const pb = String(b || '').split('.').map((n) => parseInt(n, 10) || 0);
@@ -181,7 +181,7 @@ function createWindow() {
   });
 
   /* 웹 화면을 받아 왔을 때: preload 브리지와 버전 표시를 확인한다.
-     하나라도 어긋나면 내장 v1.3.0 화면으로 되돌린다 (예전 캐시·예전 배포 방지). */
+     하나라도 어긋나면 내장 v1.3.1 화면으로 되돌린다 (예전 캐시·예전 배포 방지). */
   win.webContents.on('did-finish-load', async () => {
     if (!win || win.isDestroyed()) return;
     if (!win.webContents.getURL().startsWith('http')) return;
@@ -270,7 +270,7 @@ async function resetSessionStorage() {
   if (failed.length) console.error('[studymate] 캐시 정리 일부 실패', failed.map((f) => String(f.reason)));
 }
 
-/* ── 화면 로드: 내장(1.3.0) 먼저 → 웹에 더 새 버전 있으면 교체 ───────── */
+/* ── 화면 로드: 내장(1.3.1) 먼저 → 웹에 더 새 버전 있으면 교체 ───────── */
 async function loadLatest() {
   if (!win || win.isDestroyed()) return;
   await resetSessionStorage();
@@ -427,7 +427,7 @@ if (!gotLock) {
   app.on('second-instance', () => showWindow());
 
   app.whenReady().then(() => {
-    if (process.platform === 'win32') app.setAppUserModelId('app.studymate.widget.v130');
+    if (process.platform === 'win32') app.setAppUserModelId('app.studymate.widget.v131');
     importLegacyData();
     bindIpc();
     createWindow();
