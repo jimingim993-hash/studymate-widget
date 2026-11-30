@@ -111,6 +111,46 @@ def back_box(pg, key):
     )
 
 
+def timer_state(pg):
+    """저장된 상태에서 타이머와 오늘(공부일) 초를 읽는다"""
+    st = json.loads(pg.evaluate("localStorage.getItem('studymate.v1') || 'null'"))
+    t = st.get("timer") or {}
+    import datetime
+    tz = datetime.timezone(datetime.timedelta(hours=9))
+    now = datetime.datetime.now(tz)
+    start = int((st.get("settings") or {}).get("dayStart", 7) or 0)
+    day = now if now.hour >= start else now - datetime.timedelta(days=1)
+    key = day.strftime("%Y-%m-%d")
+    term = st["terms"][st["activeTerm"]]
+    secs = float(((term.get("days") or {}).get(key) or {}).get("seconds") or 0)
+    return {
+        "running": bool(t.get("running")),
+        "changedAt": int(t.get("runningChangedAt") or 0),
+        "owner": t.get("ownerId") or "",
+        "seconds": secs,
+        "activeSubject": term.get("activeSubject") or "",
+        "device": pg.evaluate("localStorage.getItem('studymate.device.v1') || ''"),
+    }
+
+
+def live_seconds(pg):
+    """화면 시계(#clock)에 찍힌 오늘 시간(초) — 저장 지연에 가려지지 않는 실제 표시값"""
+    txt = pg.evaluate("document.getElementById('clock').textContent")
+    nums = [int(x) for x in __import__("re").findall(r"\d+", txt)]
+    while len(nums) < 3:
+        nums.append(0)
+    return nums[0] * 3600 + nums[1] * 60 + nums[2]
+
+
+def wait_for(fn, timeout, step=0.5):
+    end = time.time() + timeout
+    while time.time() < end:
+        if fn():
+            return True
+        time.sleep(step)
+    return False
+
+
 srv = serve()
 print("로컬 서버:", BASE)
 
@@ -363,6 +403,107 @@ with sync_playwright() as p:
     )
     check("file:// 에서 연결 직후 `‹` → 시트 닫힘", fstate == "ok", fstate)
     fp.screenshot(path=str(OUT / "공부메이트_v1.4.1_file_연결후_홈복귀.png"))
+
+    # ────────────────────────────── I) 기기 간 타이머 시작/일시정지 연동 (v1.4.1 추가)
+    TCODE = "qa141tmr" + STAMP
+
+    def new_device():
+        c = b.new_context(viewport={"width": 400, "height": 740}, device_scale_factor=2,
+                          locale="ko-KR", timezone_id="Asia/Seoul")
+        c.add_init_script("try{localStorage.clear()}catch(e){}")
+        p = c.new_page()
+        p.on("pageerror", lambda e: errors.append("timer pageerror: " + str(e)))
+        p.on("console", lambda m: errors.append("timer console: " + m.text) if m.type == "error" else None)
+        p.on("dialog", lambda d: d.accept())
+        p.goto(BASE)
+        p.wait_for_timeout(1000)
+        return c, p
+
+    ctxA, A = new_device()
+    ctxB, B = new_device()
+    for pgd in (A, B):
+        pgd.click('#menu [data-nav="settings"]')
+        pgd.wait_for_timeout(350)
+        pgd.fill("#syncCode", TCODE)
+        pgd.click("#syncConnect")
+        try:
+            pgd.wait_for_function(
+                "() => { const b = document.getElementById('syncBadge'); return b && b.textContent.trim() === '연결됨'; }",
+                timeout=20000)
+        except Exception as e:  # noqa: BLE001
+            print("   타이머 연동 — 연결 대기 실패:", str(e).splitlines()[0][:140])
+        pgd.keyboard.press("Escape")
+        pgd.wait_for_timeout(400)
+
+    check("두 기기 다른 deviceId", bool(timer_state(A)["device"]) and timer_state(A)["device"] != timer_state(B)["device"],
+          f"A={timer_state(A)['device']} B={timer_state(B)['device']}")
+
+    # A에 과목을 만들고 그 과목으로 시작 → B도 같은 과목을 보는지
+    A.click('#tabs [data-tab="subject"]')
+    A.wait_for_timeout(250)
+    A.fill("#subjInput", "타이머연동")
+    A.press("#subjInput", "Enter")
+    A.wait_for_timeout(500)
+    subj_id = A.evaluate(
+        """() => { const st = JSON.parse(localStorage.getItem('studymate.v1'));
+                   const t = st.terms[st.activeTerm];
+                   const s = t.subjects.find(x => x.name === '타이머연동'); return s ? s.id : ''; }"""
+    )
+    A.click(f'[data-pick-subject="{subj_id}"]')
+    A.wait_for_timeout(400)
+    check("A에서 과목 선택", bool(subj_id) and timer_state(A)["activeSubject"] == subj_id,
+          timer_state(A)["activeSubject"])
+
+    # ★ 1) A 시작 → B도 몇 초 안에 running
+    t0 = time.time()
+    A.click("#playBtn")
+    followed = wait_for(lambda: timer_state(B)["running"], 9)
+    follow_sec = time.time() - t0
+    check("★ A `시작` → B 자동 시작 (9초 안)", followed, f"{follow_sec:.1f}초")
+    check("B가 따라올 때 선택 과목도 A와 같아짐", followed and timer_state(B)["activeSubject"] == subj_id,
+          timer_state(B)["activeSubject"])
+
+    # ★ 2) 10초 뒤 양쪽 오늘 시간이 2배(20초)로 뛰지 않는지 (화면 시계 기준)
+    time.sleep(10)
+    a, bstate = timer_state(A), timer_state(B)
+    liveA, liveB = live_seconds(A), live_seconds(B)
+    elapsed = time.time() - t0
+    no_double = max(liveA, liveB) <= elapsed + 2.0
+    similarly = abs(liveA - liveB) <= 6.0
+    both_counting = min(liveA, liveB) >= 5.0
+    check("★ 10초 뒤 화면 시계가 2배가 아님 (Math.max 병합 · 양쪽 비슷)",
+          no_double and both_counting and similarly,
+          f"A={liveA}s B={liveB}s 저장값 A={a['seconds']:.1f}s B={bstate['seconds']:.1f}s 경과={elapsed:.1f}s")
+
+    # ★ 3) B 일시정지 → A도 멈춤
+    t1 = time.time()
+    B.click("#playBtn")
+    stopped = wait_for(lambda: not timer_state(A)["running"], 9)
+    stop_sec = time.time() - t1
+    check("★ B `일시정지` → A 자동 정지 (9초 안)", stopped, f"{stop_sec:.1f}초")
+    a2, b2 = timer_state(A), timer_state(B)
+    check("정지 후 양쪽 running=false", (not a2["running"]) and (not b2["running"]),
+          f"A={a2['running']} B={b2['running']}")
+    check("마지막으로 누른 기기(B)가 ownerId", b2["owner"] and b2["owner"] == b2["device"],
+          f"owner={b2['owner']}")
+
+    # 정지한 뒤 두 기기의 화면 시간이 같아지는지 (많이 갖고 있던 쪽이 올려서 맞춘다)
+    converged = wait_for(lambda: abs(live_seconds(A) - live_seconds(B)) <= 2, 14)
+    liveA2, liveB2 = live_seconds(A), live_seconds(B)
+    check("정지 뒤 14초 안에 양쪽 화면 시간이 같아짐", converged, f"A={liveA2}s B={liveB2}s")
+    check("정지 후에도 화면 시계가 2배가 아님", max(liveA2, liveB2) <= elapsed + stop_sec + 6.0,
+          f"A={liveA2}s B={liveB2}s 경과={elapsed + stop_sec:.1f}s")
+
+    # 정지 후에는 시간이 늘지 않는지
+    secs_before = live_seconds(A)
+    time.sleep(3)
+    check("정지 뒤에는 화면 시계가 늘지 않음", abs(live_seconds(A) - secs_before) <= 1,
+          f"{secs_before}s → {live_seconds(A)}s")
+    A.screenshot(path=str(OUT / "공부메이트_v1.4.1_타이머연동_A.png"))
+    B.screenshot(path=str(OUT / "공부메이트_v1.4.1_타이머연동_B.png"))
+
+    ctxA.close()
+    ctxB.close()
 
     check("콘솔·페이지 오류 0", len(errors) == 0, "; ".join(errors[:3]))
 

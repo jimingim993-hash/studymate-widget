@@ -571,7 +571,7 @@
       memos: [],
       todos: [],
       goals: [],
-      timer: { running: false, lastAt: null }
+      timer: { running: false, lastAt: null, runningChangedAt: 0, ownerId: '' }
     };
   };
 
@@ -1362,16 +1362,30 @@
   }
 
   function setRunning(on) {
+    const now = Date.now();
+    let changed = false;
     if (on && !S.timer.running) {
       S.timer.running = true;
-      S.timer.lastAt = Date.now();
+      S.timer.lastAt = now;
+      changed = true;
       toast('공부 시작 · 1분에 ' + won(S.settings.wage / 60) + '씩 쌓여요');
     } else if (!on && S.timer.running) {
       S.timer.running = false;
       S.timer.lastAt = null;
+      changed = true;
       toast('잠깐 쉬는 중 · 여기까지 ' + won(today().earned));
     }
+    if (changed) {
+      /* 이 기기가 마지막으로 시작/정지를 눌렀다 — 다른 기기는 이 시각을 보고 따라온다 (v1.4.1) */
+      S.timer.runningChangedAt = now;
+      S.timer.ownerId = MY_DEVICE;
+    }
     save(true); renderHero();
+    /* 2초 디바운스를 기다리지 않고 바로 올린다 — 패드에서 누른 시작이 노트북에 몇 초 안에 닿게 */
+    if (changed && syncOn()) {
+      clearTimeout(syncPushTimer); syncPushTimer = 0;
+      syncPush({ force: true });
+    }
   }
 
   function loop() {
@@ -2158,14 +2172,37 @@
   const SYNC_CFG_KEY = 'studymate.sync.v1';
   const SYNC_PUSH_DELAY = 2000;      // 손이 멈춘 뒤 2초
   const SYNC_PUSH_RUNNING = 15000;   // 타이머가 도는 동안에는 15초에 한 번
-  const SYNC_PULL_EVERY = 18000;     // 18초마다 내려받기
+  const SYNC_PULL_MS = 5000;         // 5초마다 내려받기 — 시작/일시정지를 누르면 다른 기기도 몇 초 안에 따른다
+  const SYNC_PULL_EVERY = SYNC_PULL_MS;   // (예전 이름 · 호환용)
   const SYNC_MIN_CODE = 4;
+
+  /* 이 기기 고유 ID — 타이머를 마지막으로 시작/정지한 기기(ownerId)를 구분하는 데 쓴다.
+     동기화 코드와 마찬가지로 이 기기의 localStorage 에만 두고 서버에는 상태와 함께 실린다. */
+  const DEVICE_KEY = 'studymate.device.v1';
+  const MY_DEVICE = (() => {
+    try {
+      let id = localStorage.getItem(DEVICE_KEY);
+      if (!id || id.length < 6) {
+        id = 'dev-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+        localStorage.setItem(DEVICE_KEY, id);
+      }
+      return id;
+    } catch (e) { return 'dev-unknown'; }
+  })();
 
   let syncCfg = { code: '', lastOkAt: 0 };
   let syncPushTimer = 0, syncPulling = false, syncBusy = false, syncState = 'off';
-  let lastCloudAt = 0;   // 마지막으로 받아 본 클라우드 버전 시가
+  let syncPullTimer = 0;   // 5초 내려받기 타이머 (코드를 '연결'한 순간부터 돈다)
+  let lastCloudAt = 0;   // 마지막으로 받아 본 클라우드 버전 시각
 
   const syncOn = () => !!(syncCfg.code && syncCfg.code.length >= SYNC_MIN_CODE);
+
+  /* 5초마다 내려받기 — 앱을 켠 뒤에 처음 코드를 '연결'한 기기도 바로 돌기 시작해야 한다.
+     (예전에는 앱을 켤 때 이미 코드가 있던 기기에만 타이머가 붙었다 — v1.4.1 수정) */
+  function startSyncPullLoop() {
+    if (syncPullTimer || !syncOn()) return;
+    syncPullTimer = setInterval(() => { syncPull(); }, SYNC_PULL_MS);
+  }
 
   function loadSyncCfg() {
     try {
@@ -2228,16 +2265,56 @@
   /* 내려온 자료를 반영하되, 이 기기에서 돌고 있는 타이머의 오늘 시간은 줄이지 않는다 */
   function absorbRemote(remote) {
     const mine = S;
-    const running = !!(mine.timer && mine.timer.running);
     const next = merge(unionStates(remote, mine));   // 상대(새 것) 기준 + 이 기기 것 합치기
-    /* 타이머는 이 기기 것만 따른다 — 시작/정지가 기기 사이를 오가면 시간이 두 번 쌓인다 */
-    next.timer = running ? { running: true, lastAt: Date.now() } : { running: false, lastAt: null };
+    next.timer = pickTimer(mine, remote);            // 시작/정지는 '더 최근에 누른 기기'를 따른다
+    if (next.timer.runningChangedAt > (Number(mine.timer.runningChangedAt) || 0)) {
+      const subj = remoteActiveSubject(remote);
+      if (subj) next.activeTerm && next.terms[next.activeTerm] && (next.terms[next.activeTerm].activeSubject = subj);
+    }
     next.updatedAt = Math.max(Number(remote && remote.updatedAt) || 0, Number(mine.updatedAt) || 0);
     lastCloudAt = Math.max(lastCloudAt, Number(remote && remote.updatedAt) || 0);
     S = next;
     lastContentSig = sigOf(S);   // 받은 것을 그대로 되올리지 않는다 (기기끼리 핑퐁 방지)
     save(true);                  // 받은 자료를 이 기기에 바로 남긴다 (앱을 꺼도 유지)
     refreshAll();
+    /* 이 기기가 더 많은 시간을 갖고 있으면(상대는 아직 안 올렸다) 짧게 올려서
+       상대 화면도 같은 숫자가 되게 한다 — 예: 한쪽에서 일시정지한 직후 */
+    if (syncOn() && todaySecondsOf(S) > todaySecondsOf(remote) + 1) scheduleSyncPush();
+  }
+
+  /* 타이머 상태 선택 — 리모트가 이 기기보다 '나중에' 시작/정지를 눌렀으면 그쪽을 따른다.
+  /* 타이머 상태 선택 — 리모트가 이 기기보다 '나중에' 시작/정지를 눌렀으면 그쪽을 따른다.
+     공부 시간(초)은 unionStates 가 날짜·과목마다 Math.max 로 합치므로, 두 기기가
+     같은 시작을 기준으로 조금씩 다르게 센 초가 더해져 2배가 되는 일은 없다. */
+  function pickTimer(mine, remote) {
+    const m = (mine && mine.timer) || {};
+    const r = (remote && remote.timer) || {};
+    const mAt = Number(m.runningChangedAt) || 0;
+    const rAt = Number(r.runningChangedAt) || 0;
+    if (rAt > mAt) {
+      const running = !!r.running;
+      return { running, lastAt: running ? Date.now() : null, runningChangedAt: rAt, ownerId: r.ownerId || '' };
+    }
+    const running = !!m.running;
+    return { running, lastAt: running ? Date.now() : null, runningChangedAt: mAt, ownerId: m.ownerId || MY_DEVICE };
+  }
+
+  /* 리모트 상태의 '지금 고른 과목' — 타이머를 따라갈 때 함께 맞춘다 */
+  function remoteActiveSubject(remote) {
+    try {
+      const terms = (remote && remote.terms) || {};
+      const t = terms[remote.activeTerm];
+      return (t && t.activeSubject) || '';
+    } catch (e) { return ''; }
+  }
+
+  /* 어떤 상태의 오늘(공부일) 초 — 상대와 내 것이 얼마나 다른지 볼 때 */
+  function todaySecondsOf(st) {
+    try {
+      const t = (st.terms || {})[st.activeTerm] || {};
+      const d = (t.days || {})[studyKey()] || {};
+      return Number(d.seconds) || 0;
+    } catch (e) { return 0; }
   }
 
   /* 두 상태를 합친다 — 기준(base)에 다른 쪽의 과목·할 일·일정·메모를 더하고,
@@ -2364,9 +2441,12 @@
           const remote = await rpc('studymate_pull', { p_code: syncCfg.code });
           if (remote) {
             const rAt = Number(remote.updatedAt) || 0;
-            const running = !!(S.timer && S.timer.running);
             const merged = merge(unionStates(S, remote));
-            merged.timer = running ? { running: true, lastAt: Date.now() } : { running: false, lastAt: null };
+            merged.timer = pickTimer(S, remote);
+            if (merged.timer.runningChangedAt > (Number(S.timer.runningChangedAt) || 0)) {
+              const subj = remoteActiveSubject(remote);
+              if (subj && merged.terms[merged.activeTerm]) merged.terms[merged.activeTerm].activeSubject = subj;
+            }
             merged.updatedAt = Math.max(Number(S.updatedAt) || 0, rAt);
             if (sigOf(merged) !== sigOf(S)) {
               S = merged;
@@ -2490,8 +2570,8 @@
     const hint = $('syncHint');
     if (hint) {
       hint.textContent = on
-        ? '코드는 이 기기에만 저장돼요. 같은 코드를 넣은 기기끼리만 자료를 주고받아요.'
-        : '코드는 이 기기에만 저장돼요. 폰·패드·노트북에 같은 코드를 넣으면 15초 안에 맞춰져요.';
+        ? '코드는 이 기기에만 저장돼요. 시작·일시정지도 함께 맞춰져요 — 어느 기기에서 눌러도 몇 초 안에 따라와요.'
+        : '코드는 이 기기에만 저장돼요. 폰·패드·노트북에 같은 코드를 넣으면 5초 안에 맞춰지고, 시작·일시정지도 함께 움직여요.';
     }
   }
 
@@ -2506,6 +2586,7 @@
     syncCfg.code = code;
     if (changed) syncCfg.lastOkAt = 0;
     saveSyncCfg();
+    startSyncPullLoop();   // 이 기기도 5초마다 따라오기 시작한다
     if ($('syncCode')) $('syncCode').value = code;
     syncState = 'syncing';
     renderSync();
@@ -2658,7 +2739,11 @@
     if (S.timer.running && (!S.timer.lastAt || Date.now() - S.timer.lastAt > 120000)) {
       S.timer.running = false;
       S.timer.lastAt = null;
+      /* 앱이 꺼져 있던 동안의 정지는 '누른 정지'가 아니다 — runningChangedAt 은 그대로 둬서
+         다른 기기가 아직 돌고 있으면 그 상태를 따라간다 */
     }
+    S.timer.runningChangedAt = Number(S.timer.runningChangedAt) || 0;
+    S.timer.ownerId = S.timer.ownerId || '';
     if (S.timer.running) S.timer.lastAt = Date.now();
 
     const sk = studyKey();
@@ -2712,10 +2797,9 @@
     setInterval(loop, 250);
     setInterval(() => { if (!S.timer.running) renderHero(); }, 30000);
 
-    /* 기기 간 자동 동기화 — 18초마다, 타이머가 돌 때도 시간이 뒤로 가지 않게 absorbRemote 가 지킨다 */
-    if (syncOn()) {
-      setInterval(() => { syncPull(); }, SYNC_PULL_EVERY);
-    }
+    /* 기기 간 자동 동기화 — 5초마다. 시작/일시정지를 누른 기기는 즉시 올리고(force),
+       받는 쪽은 이 주기로 따라온다. 초는 Math.max 로만 합쳐 시간이 2배가 되지 않는다 */
+    startSyncPullLoop();
     setInterval(() => { if (syncOn() && !syncBusy && !syncPulling) renderSync(); }, 5000);
 
     // PWA
