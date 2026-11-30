@@ -1,29 +1,45 @@
-/* Electron 없이 electron/main.js 의 화면 로드 흐름을 검증한다.
-   A) 웹 로드 성공 → loadURL 만 호출, 창 표시
-   B) 웹 로드 실패(오프라인) → 내장 app/index.html 로 폴백
-   C) did-fail-load(네트워크 오류) → 폴백 1회 (중복 호출 없음)
+/* Electron 없이 electron/main.js 의 화면 로드 흐름을 검증한다 (1.2.0).
+   A) 기본: 웹 버전 확인 전에 내장 app/ 화면을 먼저 띄운다 (과목·명언 무조건 표시)
+   B) 웹에 더 새 버전이 있으면 웹 화면으로 전환
+   C) 웹이 같은/낡은 버전이면 내장 화면 유지
+   D) 웹 화면에 과목 칩·버전 표시가 없으면 내장으로 폴백 (예전 캐시 방지)
+   E) preload 브리지가 없으면 내장으로 폴백
+   F) 구버전(%APPDATA%\StudyMate) 공부 기록을 새 폴더로 한 번 가져온다
    실행: node tools/test-main-load.mjs
 */
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import Module from 'node:module';
+import os from 'node:os';
 import path from 'node:path';
-import vm from 'node:vm';
 
 const MAIN = path.resolve(import.meta.dirname, '..', 'electron', 'main.js');
+const REMOTE = 'https://jimingim993-hash.github.io/studymate-widget/';
+const APP_VERSION = '1.2.0';
 
-function makeFake({ loadURLRejects, failEvent, bridged = true }) {
-  const calls = { loadURL: [], loadFile: [], events: {}, shown: 0, focused: 0 };
+const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
+
+function makeFake({ appData, remoteVersion = null, loadURLRejects = false, page = null }) {
+  const calls = { loadURL: [], loadFile: [], shown: 0, focused: 0, cleared: [], setPath: [] };
   const wcHandlers = {};
   const winHandlers = {};
 
   class WC {
     constructor() {
-      this.session = { clearCache: () => Promise.resolve(true) };
+      this.currentURL = '';
+      this.bridged = true;
+      this.page = page;
+      this.session = {
+        clearCache: () => { calls.cleared.push('cache'); return Promise.resolve(true); },
+        clearStorageData: (o) => { calls.cleared.push('storage:' + (o && o.storages ? o.storages.join(',') : '')); return Promise.resolve(true); },
+        clearHostResolverCache: () => { calls.cleared.push('dns'); return Promise.resolve(true); }
+      };
       this.sent = [];
     }
     on(ev, cb) { wcHandlers[ev] = cb; }
+    once(ev, cb) { wcHandlers['once:' + ev] = cb; }
     send(ch, ...a) { this.sent.push([ch, ...a]); }
     setWindowOpenHandler() {}
+    getURL() { return this.currentURL; }
     executeJavaScript() { return Promise.resolve(this.bridged); }
   }
 
@@ -31,22 +47,27 @@ function makeFake({ loadURLRejects, failEvent, bridged = true }) {
     constructor(opts) {
       this.opts = opts;
       this.webContents = new WC();
-      this.webContents.bridged = bridged;
-      this.visible = true;
-      calls.loadURL.length = 0;
-      calls.loadFile.length = 0;
+      this.webContents.bridged = page === null
+        ? { bridge: true, version: APP_VERSION, subjects: true }
+        : page;
     }
     setAlwaysOnTop() {}
-    loadURL(url, opts) {
-      calls.loadURL.push([url, opts]);
+    loadURL(url) {
+      calls.loadURL.push([url]);
+      this.webContents.currentURL = url;
       return loadURLRejects ? Promise.reject(new Error('net::ERR_INTERNET_DISCONNECTED')) : Promise.resolve();
     }
-    loadFile(file) { calls.loadFile.push(file); return Promise.resolve(); }
+    loadFile(file) {
+      calls.loadFile.push(file);
+      this.webContents.currentURL = 'file://' + file;
+      return Promise.resolve();
+    }
     once(ev, cb) { winHandlers['once:' + ev] = cb; }
     on(ev, cb) { winHandlers[ev] = cb; }
     show() { calls.shown++; }
     focus() { calls.focused++; }
-    isVisible() { return this.visible; }
+    hide() {}
+    isVisible() { return true; }
     isMinimized() { return false; }
     restore() {}
     getBounds() { return { x: 0, y: 0, width: 400, height: 740 }; }
@@ -56,7 +77,8 @@ function makeFake({ loadURLRejects, failEvent, bridged = true }) {
 
   const electron = {
     app: {
-      getPath: () => '/tmp/studymate-test',
+      getPath: (name) => (name === 'appData' ? appData : path.join(appData, 'userdata')),
+      setPath: (name, p) => { calls.setPath.push([name, p]); },
       requestSingleInstanceLock: () => true,
       whenReady: () => Promise.resolve(),
       on() {}, quit() {}, setAppUserModelId() {}
@@ -74,11 +96,27 @@ function makeFake({ loadURLRejects, failEvent, bridged = true }) {
     shell: { openExternal() {} }
   };
 
-  return { electron, calls, wcHandlers, winHandlers, failEvent };
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    if (!remoteVersion) throw new Error('offline');
+    return { ok: true, text: async () => `<html data-app-version="${remoteVersion}">` };
+  };
+
+  return {
+    electron, calls, wcHandlers, winHandlers,
+    restoreFetch: () => { globalThis.fetch = origFetch; }
+  };
 }
 
 async function run(name, opts, check) {
-  const fake = makeFake(opts);
+  const appData = mkdtempSync(path.join(os.tmpdir(), 'studymate-test-'));
+  const legacyDir = path.join(appData, 'StudyMate');
+  if (opts.legacyData) {
+    mkdirSync(legacyDir, { recursive: true });
+    writeFileSync(path.join(legacyDir, 'studymate-data.json'), opts.legacyData, 'utf8');
+  }
+
+  const fake = makeFake({ ...opts, appData });
   const origLoad = Module._load;
   Module._load = function (req, parent, isMain) {
     if (req === 'electron') return fake.electron;
@@ -88,51 +126,66 @@ async function run(name, opts, check) {
   const mod = new Module(MAIN, null);
   mod.filename = MAIN;
   mod.paths = Module._nodeModulePaths(path.dirname(MAIN));
-  mod._compile(src, MAIN); // app.whenReady().then(...) 실행
+  mod._compile(src, MAIN);
 
-  await new Promise((r) => setTimeout(r, 30));
-  if (opts.failEvent) {
-    // did-fail-load 시뮬레이션
-    fake.wcHandlers['did-fail-load']?.({}, -105, 'ERR_NAME_NOT_RESOLVED',
-      'https://jimingim993-hash.github.io/studymate-widget/', true);
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  // 웹 페이지 로드 완료 → preload 브리지 확인
-  fake.wcHandlers['did-finish-load']?.();
-  await new Promise((r) => setTimeout(r, 30));
-  // ready-to-show
+  await wait(60);                       // loadLatest(): 세션 청소 → 내장 로드 → 웹 버전 확인
+  fake.wcHandlers['did-finish-load']?.();  // 웹 화면(전환된 경우) 로드 완료
+  await wait(40);
   fake.winHandlers['once:ready-to-show']?.();
   Module._load = origLoad;
-  const result = check(fake.calls, fake);
+  fake.restoreFetch();
+
+  const result = check(fake.calls, { appData });
   console.log(`${result ? 'PASS' : 'FAIL'} — ${name}:`, JSON.stringify({
     loadURL: fake.calls.loadURL.map((x) => x[0]),
     loadFile: fake.calls.loadFile.map((x) => path.basename(x)),
-    shown: fake.calls.shown, focused: fake.calls.focused
+    cleared: fake.calls.cleared,
+    shown: fake.calls.shown
   }));
   return result;
 }
 
-const REMOTE = 'https://jimingim993-hash.github.io/studymate-widget/';
+const dataDirOf = (appData) => path.join(appData, 'StudyMate-gen2', 'studymate-data.json');
+const loadedLocalLast = (c) => c.loadFile.length > 0 && c.loadFile[c.loadFile.length - 1].endsWith(path.join('app', 'index.html'));
+
 let ok = true;
 
-ok = await run('A) 웹 로드 성공', { loadURLRejects: false }, (c) => {
-  return c.loadURL.length === 1 && c.loadURL[0][0] === REMOTE && c.loadFile.length === 0 && (c.shown + c.focused) >= 1;
+ok = await run('A) 기본 → 내장 먼저 · 웹 버전 같으면 내장 유지', { remoteVersion: APP_VERSION }, (c) => {
+  return c.loadFile.length === 1 && loadedLocalLast(c) && c.loadURL.length === 0 && (c.shown + c.focused) >= 1
+    && c.cleared.some((x) => x.includes('serviceworkers'));
 }) && ok;
 
-ok = await run('B) 웹 로드 실패 → 내장 폴백', { loadURLRejects: true }, (c) => {
-  return c.loadURL.length === 1 && c.loadFile.length === 1 && c.loadFile[0].endsWith(path.join('app', 'index.html'));
+ok = await run('B) 웹에 더 새 버전 → 웹 화면으로 전환', { remoteVersion: '1.3.0' }, (c) => {
+  return c.loadFile.length === 1 && c.loadURL.length === 1 && c.loadURL[0][0] === REMOTE;
 }) && ok;
 
-ok = await run('C) did-fail-load → 폴백 1회', { loadURLRejects: false, failEvent: true }, (c) => {
-  return c.loadFile.length === 1 && c.loadFile[0].endsWith(path.join('app', 'index.html'));
+ok = await run('C) 웹이 낡은 버전(1.0.3) → 내장 유지', { remoteVersion: '1.0.3' }, (c) => {
+  return c.loadFile.length === 1 && c.loadURL.length === 0;
 }) && ok;
 
-ok = await run('D) 웹에 브리지가 없으면 내장으로 폴백', { loadURLRejects: false, bridged: false }, (c) => {
-  return c.loadURL.length === 1 && c.loadFile.length === 1 && c.loadFile[0].endsWith(path.join('app', 'index.html'));
+ok = await run('D) 웹 화면에 과목 칩·버전 표시 없음 → 내장으로 폴백', {
+  remoteVersion: '1.3.0',
+  page: { bridge: true, version: '1.0.3', subjects: false }
+}, (c) => {
+  return c.loadURL.length === 1 && c.loadFile.length === 2 && loadedLocalLast(c);
 }) && ok;
 
-ok = await run('E) 브리지 정상 → 웹 유지', { loadURLRejects: false, bridged: true }, (c) => {
-  return c.loadURL.length === 1 && c.loadFile.length === 0;
+ok = await run('E) preload 브리지 없음 → 내장으로 폴백', {
+  remoteVersion: '1.3.0',
+  page: { bridge: false, version: '1.3.0', subjects: true }
+}, (c) => {
+  return c.loadURL.length === 1 && c.loadFile.length === 2 && loadedLocalLast(c);
+}) && ok;
+
+const legacy = JSON.stringify({ settings: { wage: 10320 }, terms: {}, memos: ['옛 기록'] });
+ok = await run('F) 구버전 기록을 새 폴더로 가져옴', { remoteVersion: null, legacyData: legacy }, (c, { appData }) => {
+  const dest = dataDirOf(appData);
+  return existsSync(dest) && readFileSync(dest, 'utf8') === legacy
+    && c.setPath.some(([n, p]) => n === 'userData' && p.endsWith('StudyMate-gen2'));
+}) && ok;
+
+ok = await run('G) 웹 확인 실패(offline) → 내장 화면 그대로', { remoteVersion: null }, (c) => {
+  return c.loadFile.length === 1 && c.loadURL.length === 0;
 }) && ok;
 
 console.log(ok ? '\nALL PASS' : '\nSOME FAILED');

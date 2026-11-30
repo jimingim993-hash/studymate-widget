@@ -3,6 +3,8 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
+  const APP_VERSION = '1.2.0';
+  window.STUDYMATE_VERSION = APP_VERSION;
   const WAGE_DEFAULT = 10320;
   const KEY = 'studymate.v1';
   const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -1194,8 +1196,8 @@
     $('wageHint').textContent = (S.settings.wage === WAGE_DEFAULT ? '2026년 최저시급은 10,320원이에요. ' : '')
       + `1시간 공부하면 ${won(S.settings.wage)}이 쌓여요.`;
     $('savePath').textContent = window.studymate
-      ? 'PC 앱 저장소(userData)에 자동 저장돼요.'
-      : '이 브라우저에 자동 저장돼요.';
+      ? `PC 앱 저장소(userData)에 자동 저장돼요 · v${APP_VERSION}`
+      : `이 브라우저에 자동 저장돼요 · v${APP_VERSION}`;
   }
 
   /* ─────────────── 시트 ─────────────── */

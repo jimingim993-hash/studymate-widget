@@ -1,18 +1,42 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, Tray, Menu, screen, nativeImage, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, screen, nativeImage, Notification, net } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+
+const APP_VERSION = '1.2.0';
 
 const WIN_W = 400;
 const WIN_H = 740;
 const MINI_W = 64;
 const MINI_H = 246;
 
-/* 실행할 때마다 최신 웹 버전을 불러온다 — app/만 고쳐 배포해도 exe를 다시 받지 않아도 된다.
-   인터넷이 없거나 로드에 실패하면 내장된 app/index.html 로 조용히 넘어간다. */
+/* ── 데이터 폴더 세대 분리 (v1.2.0) ─────────────────────────────
+   구버전(1.0.x·1.1.x)은 %APPDATA%\StudyMate 를 썼다. 같은 폴더를 그대로 쓰면
+   ① 구버전이 트레이에 살아 있을 때 그 프로세스가 단일 인스턴스 락을 쥐고 있어서
+      새 exe가 자기 창을 못 띄우고 구버전 창만 다시 보여 주고,
+   ② 그 폴더의 서비스 워커·HTTP 캐시를 물려받아 예전 화면이 계속 뜬다.
+   그래서 1.2.0부터는 'StudyMate-gen2' 폴더를 따로 쓴다. 구버전 기록은
+   첫 실행 때 한 번만 복사해 와서 이어 쓴다. */
+const DATA_DIR = path.join(app.getPath('appData'), 'StudyMate-gen2');
+try { fs.mkdirSync(DATA_DIR, { recursive: true }); } catch (err) { console.error('[studymate] data dir', err); }
+app.setPath('userData', DATA_DIR);
+
+const DATA_FILE = path.join(DATA_DIR, 'studymate-data.json');
+const STATE_FILE = path.join(DATA_DIR, 'window-state.json');
+
+/* 구버전이 기록을 두던 자리들 (productName/name 어느 쪽을 따라도 잡히게) */
+const LEGACY_DATA_FILES = [
+  path.join(app.getPath('appData'), 'StudyMate', 'studymate-data.json'),
+  path.join(app.getPath('appData'), 'StudyMate-Widget', 'studymate-data.json'),
+  path.join(app.getPath('appData'), 'studymate-widget', 'studymate-data.json')
+];
+
+/* 실행할 때 최신 웹 버전도 확인한다 — app/만 새로 배포하면 exe를 다시 받지 않아도
+   다음 실행부터 새 화면이 뜬다. 다만 첫 화면은 항상 내장 app/으로 띄운다. */
 const REMOTE_URL = 'https://jimingim993-hash.github.io/studymate-widget/';
 const LOCAL_INDEX = path.join(__dirname, '..', 'app', 'index.html');
+const UPDATE_CHECK_TIMEOUT = 4000;
 
 let win = null;
 let tray = null;
@@ -23,10 +47,7 @@ let normalBounds = null;
 let trayHintShown = false;
 let usingLocalBuild = false;      // 내장 버전으로 실행 중인지
 let windowShown = false;
-
-const DATA_DIR = app.getPath('userData');
-const DATA_FILE = path.join(DATA_DIR, 'studymate-data.json');
-const STATE_FILE = path.join(DATA_DIR, 'window-state.json');
+let versionNoticeShown = false;
 
 /* ── 파일 유틸 ─────────────────────────────── */
 function readText(file) {
@@ -44,6 +65,37 @@ function writeJSON(file, value) {
   }
 }
 
+/* 구버전 공부 기록을 새 폴더로 한 번만 가져온다 (원본은 그대로 둔다) */
+function importLegacyData() {
+  if (fs.existsSync(DATA_FILE)) return false;
+  for (const src of LEGACY_DATA_FILES) {
+    try {
+      if (!fs.existsSync(src)) continue;
+      const text = fs.readFileSync(src, 'utf8');
+      if (!text.trim()) continue;
+      JSON.parse(text);                       // 깨진 파일은 가져오지 않는다
+      fs.writeFileSync(DATA_FILE, text, 'utf8');
+      console.log('[studymate] 구버전 공부 기록 가져옴:', src);
+      return true;
+    } catch (err) {
+      console.error('[studymate] 구버전 기록 가져오기 실패', src, err);
+    }
+  }
+  return false;
+}
+
+/* 버전 비교: 1.2.0 < 1.2.1 < 1.3.0 */
+function compareVersion(a, b) {
+  const pa = String(a || '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '').split('.').map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
 function defaultBounds() {
   const area = screen.getPrimaryDisplay().workArea;
   return {
@@ -57,7 +109,7 @@ function defaultBounds() {
 function saveState() {
   if (!win) return;
   const b = collapsed ? (normalBounds || defaultBounds()) : win.getBounds();
-  writeJSON(STATE_FILE, { bounds: b, pinned, collapsed });
+  writeJSON(STATE_FILE, { bounds: b, pinned, collapsed, versionSeen: APP_VERSION });
 }
 
 /* ── 창 ───────────────────────────────────── */
@@ -80,7 +132,7 @@ function createWindow() {
     fullscreenable: false,
     hasShadow: true,
     show: false,
-    title: '공부메이트',
+    title: `공부메이트 v${APP_VERSION}`,
     icon: path.join(__dirname, '..', 'app', 'icons', 'icon-192.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -102,6 +154,16 @@ function createWindow() {
     showWindow();
     if (st.collapsed) setCollapsed(true);
     if (pinned) win.webContents.send('pin-changed', true);
+    if (st.versionSeen !== APP_VERSION && !versionNoticeShown) {
+      versionNoticeShown = true;
+      saveState();
+      if (Notification.isSupported()) {
+        new Notification({
+          title: `공부메이트 v${APP_VERSION}`,
+          body: '과목별 공부시간·학기·매일 명언이 프로그램 안에 들어간 새 버전이에요.'
+        }).show();
+      }
+    }
   });
 
   /* 로드 실패(오프라인·서버 오류) → 내장 버전으로 폴백 */
@@ -118,17 +180,37 @@ function createWindow() {
     e.preventDefault();
   });
 
-  /* 웹 페이지에 preload 브리지(window.studymate)가 붙었는지 확인.
-     붙지 않았다면 기록이 엉키지 않도록 내장 버전으로 넘어간다. */
+  /* 웹 화면을 받아 왔을 때: preload 브리지와 버전 표시를 확인한다.
+     하나라도 어긋나면 내장 v1.2.0 화면으로 되돌린다 (예전 캐시·예전 배포 방지). */
   win.webContents.on('did-finish-load', async () => {
-    if (usingLocalBuild || !win || win.isDestroyed()) return;
+    if (!win || win.isDestroyed()) return;
+    if (!win.webContents.getURL().startsWith('http')) return;
+    let info = null;
     try {
-      const bridged = await win.webContents.executeJavaScript(
-        '!!(window.studymate && window.studymate.load && window.studymate.save)'
-      );
-      if (!bridged) loadLocalBuild('preload 브리지가 연결되지 않음');
+      info = await win.webContents.executeJavaScript(`(() => {
+        const v = document.documentElement.getAttribute('data-app-version') || window.STUDYMATE_VERSION || '';
+        return {
+          bridge: !!(window.studymate && window.studymate.load && window.studymate.save),
+          version: String(v || ''),
+          subjects: !!document.getElementById('subjStrip')
+        };
+      })()`);
     } catch (err) {
-      loadLocalBuild('preload 확인 실패');
+      return loadLocalBuild('preload 확인 실패');
+    }
+    if (!info || !info.bridge) return loadLocalBuild('preload 브리지가 연결되지 않음');
+    if (!info.subjects || compareVersion(info.version, APP_VERSION) < 0) {
+      return loadLocalBuild(`웹 화면이 낡음 (${info.version || '버전 표시 없음'})`);
+    }
+  });
+
+  /* F5 / Ctrl+R 로 강제 새로고침 (캐시·서비스 워커까지 비우고 다시) */
+  win.webContents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown') return;
+    const key = String(input.key || '').toLowerCase();
+    if (key === 'f5' || (input.control && key === 'r')) {
+      e.preventDefault();
+      hardReload();
     }
   });
 
@@ -174,24 +256,75 @@ function setPinned(next) {
   refreshTrayMenu();
 }
 
-/* ── 화면 로드: 웹(최신) 우선 · 실패하면 내장 ─────────────── */
-function loadLatest() {
+/* ── 세션 청소: 예전 서비스 워커·캐시가 화면을 붙잡지 못하게 ───────── */
+async function resetSessionStorage() {
+  if (!win || win.isDestroyed()) return;
+  const ses = win.webContents.session;
+  const jobs = [
+    ses.clearStorageData({ storages: ['serviceworkers', 'cachestorage'] }),
+    ses.clearCache()
+  ];
+  if (typeof ses.clearHostResolverCache === 'function') jobs.push(ses.clearHostResolverCache());
+  const results = await Promise.allSettled(jobs);
+  const failed = results.filter((r) => r.status === 'rejected');
+  if (failed.length) console.error('[studymate] 캐시 정리 일부 실패', failed.map((f) => String(f.reason)));
+}
+
+/* ── 화면 로드: 내장(1.2.0) 먼저 → 웹에 더 새 버전 있으면 교체 ───────── */
+async function loadLatest() {
+  if (!win || win.isDestroyed()) return;
+  await resetSessionStorage();
+  if (!win || win.isDestroyed()) return;
+  // ① 내장 app/ — 네트워크·캐시 상태와 무관하게 항상 과목·학기·명언 화면
+  loadLocalBuild(`내장 v${APP_VERSION} 화면`);
+  // ② 뒤에서 웹 배포본이 더 새 버전인지 확인 (있으면 그 화면으로)
+  checkRemoteUpdate().catch((err) => console.log('[studymate] 웹 버전 확인 건너뜀', err && err.message));
+}
+
+async function hardReload() {
   if (!win || win.isDestroyed()) return;
   usingLocalBuild = false;
-  const ses = win.webContents.session;
-  // HTTP 캐시를 비워 새로 배포된 화면을 바로 받는다 (서비스 워커도 네트워크 우선)
-  ses.clearCache().catch(() => {}).finally(() => {
-    if (!win || win.isDestroyed()) return;
-    win.loadURL(REMOTE_URL, { extraHeaders: 'pragma: no-cache\ncache-control: no-cache\n' })
-      .catch((err) => loadLocalBuild((err && err.message) || 'loadURL 실패'));
-  });
+  await loadLatest();
 }
 
 function loadLocalBuild(reason) {
   if (!win || win.isDestroyed() || usingLocalBuild) return;
   usingLocalBuild = true;
-  console.log('[studymate] 오프라인 모드 — 내장 app/으로 실행:', reason);
+  console.log('[studymate] 내장 화면으로 실행:', reason);
   win.loadFile(LOCAL_INDEX).catch((err) => console.error('[studymate] 내장 버전 로드 실패', err));
+}
+
+/* 웹 배포본의 버전 표시(data-app-version)를 읽어 내장보다 새로울 때만 넘어간다 */
+async function checkRemoteUpdate() {
+  if (!win || win.isDestroyed()) return;
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = setTimeout(() => { if (ctrl) ctrl.abort(); }, UPDATE_CHECK_TIMEOUT);
+  let version = '';
+  try {
+    // Chromium 네트워크 스택(net.fetch)을 쓰면 PC의 프록시 설정도 그대로 따른다
+    const doFetch = (net && typeof net.fetch === 'function') ? net.fetch.bind(net) : fetch;
+    const res = await doFetch(`${REMOTE_URL}index.html?ts=${Date.now()}`, {
+      cache: 'no-store',
+      signal: ctrl ? ctrl.signal : undefined
+    });
+    if (res && res.ok) {
+      const html = await res.text();
+      const m = html.match(/data-app-version="([0-9]+(?:\.[0-9]+)*)"/);
+      if (m) version = m[1];
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!version) return;
+  if (compareVersion(version, APP_VERSION) <= 0) {
+    console.log(`[studymate] 웹 버전 ${version} ≤ 내장 ${APP_VERSION} — 내장 화면 유지`);
+    return;
+  }
+  if (!win || win.isDestroyed()) return;
+  console.log(`[studymate] 웹에 더 새 버전 ${version} 있음 — 웹 화면으로 전환`);
+  usingLocalBuild = false;
+  win.loadURL(REMOTE_URL, { extraHeaders: 'pragma: no-cache\r\ncache-control: no-cache\r\n' })
+    .catch((err) => loadLocalBuild(`웹 버전 로드 실패: ${(err && err.message) || ''}`));
 }
 
 function showWindow() {
@@ -235,10 +368,11 @@ function trayImage() {
 function refreshTrayMenu() {
   if (!tray) return;
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: '공부메이트 열기', click: () => showWindow() },
+    { label: `공부메이트 v${APP_VERSION} 열기`, click: () => showWindow() },
     { label: collapsed ? '펼치기' : '오른쪽 끝에 접기', click: () => { showWindow(); setCollapsed(!collapsed); } },
     { type: 'separator' },
     { label: '항상 위에 고정', type: 'checkbox', checked: pinned, click: (item) => setPinned(item.checked) },
+    { label: '화면 새로고침 (F5)', click: () => hardReload() },
     { type: 'separator' },
     { label: '종료', click: () => { quitting = true; app.quit(); } }
   ]));
@@ -246,7 +380,7 @@ function refreshTrayMenu() {
 
 function createTray() {
   tray = new Tray(trayImage());
-  tray.setToolTip('공부메이트 · StudyMate');
+  tray.setToolTip(`공부메이트 · StudyMate v${APP_VERSION}`);
   refreshTrayMenu();
   tray.on('click', () => {
     if (!win) return createWindow();
@@ -282,6 +416,7 @@ function bindIpc() {
   ipcMain.on('win:hide', () => hideToTray());
   ipcMain.on('app:quit', () => { quitting = true; app.quit(); });
   ipcMain.handle('app:dataPath', () => DATA_DIR);
+  ipcMain.handle('app:version', () => APP_VERSION);
 }
 
 /* ── 앱 ───────────────────────────────────── */
@@ -292,7 +427,8 @@ if (!gotLock) {
   app.on('second-instance', () => showWindow());
 
   app.whenReady().then(() => {
-    if (process.platform === 'win32') app.setAppUserModelId('app.studymate.widget');
+    if (process.platform === 'win32') app.setAppUserModelId('app.studymate.widget.v120');
+    importLegacyData();
     bindIpc();
     createWindow();
     createTray();
