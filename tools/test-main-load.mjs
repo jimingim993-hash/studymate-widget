@@ -1,8 +1,8 @@
-/* Electron 없이 electron/main.js 의 화면 로드 흐름을 검증한다 (1.2.0).
-   A) 기본: 웹 버전 확인 전에 내장 app/ 화면을 먼저 띄운다 (과목·명언 무조건 표시)
+/* Electron 없이 electron/main.js 의 화면 로드 흐름을 검증한다 (1.3.0).
+   A) 기본: 웹 버전 확인 전에 내장 app/ 화면을 먼저 띄운다 (과목·할 일·명언 무조건 표시)
    B) 웹에 더 새 버전이 있으면 웹 화면으로 전환
    C) 웹이 같은/낡은 버전이면 내장 화면 유지
-   D) 웹 화면에 과목 칩·버전 표시가 없으면 내장으로 폴백 (예전 캐시 방지)
+   D) 웹 화면에 과목 카드·버전 표시가 없으면 내장으로 폴백 (예전 캐시 방지)
    E) preload 브리지가 없으면 내장으로 폴백
    F) 구버전(%APPDATA%\StudyMate) 공부 기록을 새 폴더로 한 번 가져온다
    실행: node tools/test-main-load.mjs
@@ -14,7 +14,7 @@ import path from 'node:path';
 
 const MAIN = path.resolve(import.meta.dirname, '..', 'electron', 'main.js');
 const REMOTE = 'https://jimingim993-hash.github.io/studymate-widget/';
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 
 const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 
@@ -155,7 +155,7 @@ ok = await run('A) 기본 → 내장 먼저 · 웹 버전 같으면 내장 유�
     && c.cleared.some((x) => x.includes('serviceworkers'));
 }) && ok;
 
-ok = await run('B) 웹에 더 새 버전 → 웹 화면으로 전환', { remoteVersion: '1.3.0' }, (c) => {
+ok = await run('B) 웹에 더 새 버전 → 웹 화면으로 전환', { remoteVersion: '1.4.0' }, (c) => {
   return c.loadFile.length === 1 && c.loadURL.length === 1 && c.loadURL[0][0] === REMOTE;
 }) && ok;
 
@@ -163,16 +163,16 @@ ok = await run('C) 웹이 낡은 버전(1.0.3) → 내장 유지', { remoteVersi
   return c.loadFile.length === 1 && c.loadURL.length === 0;
 }) && ok;
 
-ok = await run('D) 웹 화면에 과목 칩·버전 표시 없음 → 내장으로 폴백', {
-  remoteVersion: '1.3.0',
+ok = await run('D) 웹 화면에 과목 카드·버전 표시 없음 → 내장으로 폴백', {
+  remoteVersion: '1.4.0',
   page: { bridge: true, version: '1.0.3', subjects: false }
 }, (c) => {
   return c.loadURL.length === 1 && c.loadFile.length === 2 && loadedLocalLast(c);
 }) && ok;
 
 ok = await run('E) preload 브리지 없음 → 내장으로 폴백', {
-  remoteVersion: '1.3.0',
-  page: { bridge: false, version: '1.3.0', subjects: true }
+  remoteVersion: '1.4.0',
+  page: { bridge: false, version: '1.4.0', subjects: true }
 }, (c) => {
   return c.loadURL.length === 1 && c.loadFile.length === 2 && loadedLocalLast(c);
 }) && ok;

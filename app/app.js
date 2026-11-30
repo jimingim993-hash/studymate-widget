@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.2.0';
+  const APP_VERSION = '1.3.0';
   window.STUDYMATE_VERSION = APP_VERSION;
   const WAGE_DEFAULT = 10320;
   const KEY = 'studymate.v1';
@@ -272,7 +272,9 @@
     return {
       id: 't' + uid(),
       name: name,
-      subjects: (subjectNames || []).map(n => ({ id: uid(), name: n, created: Date.now() })),
+      /* 과목마다 todos(그 과목에 속한 할 일)를 담는다 */
+      subjects: (subjectNames || []).map(n => ({ id: uid(), name: n, created: Date.now(), todos: [] })),
+      freeTodos: [],   // 자유공부(기본)의 할 일
       days: {},
       total: { seconds: 0, earned: 0 },
       activeSubject: SUBJECT_ALL,
@@ -353,6 +355,8 @@
       }
     }
     if (!Array.isArray(t.subjects)) t.subjects = [];
+    t.subjects.forEach(s => { if (!Array.isArray(s.todos)) s.todos = []; });
+    if (!Array.isArray(t.freeTodos)) t.freeTodos = [];
     if (!t.days || typeof t.days !== 'object') t.days = {};
     if (!t.total) t.total = { seconds: 0, earned: 0 };
     return t;
@@ -396,11 +400,23 @@
   }
   const today = () => dayOf(studyKey());
 
+  /* 과목·자유공부에 딸린 할 일 목록 정리 (예전 데이터에는 없으므로 빈 배열로 채운다) */
+  function normTodos(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter(x => x && typeof x.text === 'string' && x.text.trim()).map(x => ({
+      id: (x.id && String(x.id)) || uid(),
+      text: String(x.text).trim().slice(0, 80),
+      done: !!x.done,
+      created: x.created || Date.now()
+    }));
+  }
+
   function normTerm(src, fallbackName) {
     const t = {
       id: (src && typeof src.id === 'string' && src.id) ? src.id : 't' + uid(),
       name: (src && typeof src.name === 'string' && src.name.trim()) ? src.name.trim().slice(0, 24) : (fallbackName || TERM_DEFAULT),
       subjects: [],
+      freeTodos: normTodos(src && src.freeTodos),
       days: (src && src.days && typeof src.days === 'object') ? src.days : {},
       total: { seconds: 0, earned: 0 },
       activeSubject: SUBJECT_ALL,
@@ -410,7 +426,8 @@
       t.subjects = src.subjects.filter(s => s && s.name).map(s => ({
         id: (s.id && String(s.id)) || uid(),
         name: String(s.name).slice(0, 24),
-        created: s.created || Date.now()
+        created: s.created || Date.now(),
+        todos: normTodos(s.todos)
       }));
     }
     if (src && src.total) {
@@ -440,6 +457,19 @@
       const pick = raw.activeTerm && base.terms[raw.activeTerm] ? raw.activeTerm
         : (termNameMatch(base, raw.activeTermName) || Object.keys(base.terms)[0]);
       base.activeTerm = pick;
+
+      /* v1.2.0의 '할 일' 탭 목록은 사라졌으니, 남아 있던 할 일은
+         지금 학기의 자유공부 할 일로 한 번만 옮겨 준다 (기록을 버리지 않도록). */
+      const legacyTodos = base.todos.filter(x => x && typeof x.text === 'string' && x.text.trim());
+      if (legacyTodos.length) {
+        const target = base.terms[pick];
+        if (target) {
+          target.freeTodos = normTodos(legacyTodos.map(x => ({
+            id: x.id, text: x.text, done: x.done, created: x.ts || x.created || Date.now()
+          }))).concat(target.freeTodos);
+        }
+        base.todos = [];
+      }
     } else {
       /* 예전(v1) 기록 — 기본 학기(2026-2학기)로 자연스럽게 이어받는다 */
       const seed = Object.values(base.terms)[0];
@@ -449,6 +479,13 @@
         earned: Number((raw.total || {}).earned) || 0
       };
       base.activeTerm = seed.id;
+      const legacyTodos = base.todos.filter(x => x && typeof x.text === 'string' && x.text.trim());
+      if (legacyTodos.length) {
+        seed.freeTodos = normTodos(legacyTodos.map(x => ({
+          id: x.id, text: x.text, done: x.done, created: x.ts || x.created || Date.now()
+        })));
+        base.todos = [];
+      }
     }
     return base;
   }
@@ -559,7 +596,8 @@
     }
 
     const selSubject = subjectById(activeSubjectId());
-    $('eyebrow').textContent = selSubject ? selSubject.name : (freeMode ? '오늘 공부 시간' : '오늘 목표까지');
+    $('subjNowName').textContent = selSubject ? selSubject.name : '자유공부';
+    $('subjNow').classList.toggle('free', !selSubject);
     $('termName').textContent = term().name;
     $('clock').innerHTML = `<b>${h}</b><i>시간</i><b>${pad(m)}</b><i>분</i><em>${pad(sec)}초</em>`;
     $('goalChip').textContent = S.settings.badge || '오늘도 화이팅';
@@ -612,12 +650,12 @@
     document.title = title;
 
     renderQuote();
-    renderSubjects();
+    renderSubjectTab();
   }
 
-  /* ─────────────── 과목 칩 · 학기 관리 ─────────────── */
-  let subjSig = '';
-  let lastSubjSel = null;
+  /* ─────────────── 과목 탭 · 과목별 할 일 · 학기 관리 ─────────────── */
+  let scardSig = '';
+  const collapsedCards = new Set();   // 접어 둔 과목 카드 (이번 실행 동안만 기억)
 
   /* 1시간 20분 / 45분 / 0분 */
   function fmtShort(sec) {
@@ -629,81 +667,153 @@
     return m ? `${h}시간 ${m}분` : `${h}시간`;
   }
 
-  function renderSubjects(force) {
-    const el = $('subjStrip');
-    if (!el) return;
-    const sel = activeSubjectId();
-    const list = subjects();
-    const sig = [term().id, sel, list.map(s => s.id + '~' + s.name).join('|')].join('#');
-    if (!force && sig === subjSig) { paintSubjTimes(); return; }
-    subjSig = sig;
-
-    const prevLeft = el.scrollLeft;
-    const chips = [`<button class="schip total${sel === SUBJECT_ALL ? ' on' : ''}" data-subj="${SUBJECT_ALL}" title="과목을 고르지 않고 재기">
-      <b>전체</b><i>0분</i></button>`];
-    list.forEach(s => {
-      chips.push(`<button class="schip${sel === s.id ? ' on' : ''}" data-subj="${s.id}" title="${escapeAttr(s.name)}로 공부 시간 재기">
-        <b>${escapeHTML(s.name)}</b><i>0분</i></button>`);
-    });
-    chips.push('<button class="schip add" id="subjAdd" title="과목 관리">＋</button>');
-    el.innerHTML = chips.join('');
-    paintSubjTimes();
-    if (sel !== lastSubjSel) {
-      // 고른 과목이 화면 밖에 있으면 그쪽으로 살짝 밀어 준다
-      lastSubjSel = sel;
-      const on = el.querySelector('.schip.on');
-      if (on) {
-        const left = on.offsetLeft, right = left + on.offsetWidth;
-        if (left < el.scrollLeft) el.scrollLeft = Math.max(0, left - 6);
-        else if (right > el.scrollLeft + el.clientWidth) el.scrollLeft = right - el.clientWidth + 6;
-      }
-    } else {
-      el.scrollLeft = prevLeft;
-    }
+  function subjectTodos(s) {
+    if (!Array.isArray(s.todos)) s.todos = [];
+    return s.todos;
+  }
+  function freeTodos() {
+    const t = term();
+    if (!Array.isArray(t.freeTodos)) t.freeTodos = [];
+    return t.freeTodos;
+  }
+  /* 과목 id(또는 SUBJECT_ALL=자유공부)의 할 일 목록 */
+  function todosOf(sid) {
+    if (sid === SUBJECT_ALL) return freeTodos();
+    const s = subjectById(sid);
+    return s ? subjectTodos(s) : null;
   }
 
-  /* 칩 글자만 갱신 — 1분 안쪽은 초로 보여 줘서 타이머가 바로 움직이는 게 보이게 */
-  function fmtChip(sec) {
-    const s = Math.max(0, sec || 0);
-    if (s >= 1 && s < 60) return `${Math.floor(s)}초`;
-    return fmtShort(s);
-  }
-
-  function paintSubjTimes() {
-    const el = $('subjStrip');
-    if (!el) return;
+  /* 오늘 그 과목으로 공부한 시간 (자유공부는 과목 몫을 뺀 나머지) */
+  function todaySubjectSeconds(sid) {
     const d = today();
     const map = d.subjects || {};
-    const setText = (node, txt) => { if (node && node.textContent !== txt) node.textContent = txt; };
-    setText(el.querySelector('.schip.total i'), fmtChip(d.seconds || 0));
-    subjects().forEach(s => {
-      setText(el.querySelector(`.schip[data-subj="${s.id}"] i`), fmtChip((map[s.id] || {}).seconds || 0));
+    if (sid === SUBJECT_ALL) {
+      const used = Object.keys(map).reduce((n, k) => n + (((map[k] || {}).seconds) || 0), 0);
+      return Math.max(0, (d.seconds || 0) - used);
+    }
+    return (map[sid] || {}).seconds || 0;
+  }
+
+  function todoRows(sid, todos, free) {
+    if (!todos.length) {
+      return `<li class="st-empty">${free ? '자유공부 할 일을 적어 보세요' : '이 과목의 할 일을 적어 보세요'}</li>`;
+    }
+    return todos.map(t => `
+      <li class="st${t.done ? ' done' : ''}">
+        <button class="box" data-toggle-stodo="${sid}|${t.id}" aria-label="할 일 체크">✓</button>
+        <span class="txt">${escapeHTML(t.text)}</span>
+        <button class="del" data-del-stodo="${sid}|${t.id}" title="할 일 삭제">×</button>
+      </li>`).join('');
+  }
+
+  /* 과목 카드 하나 — 제목·오늘 시간·선택 토글·삭제·하위 할 일 체크리스트 */
+  function subjectCard(sid, name, free) {
+    const on = activeSubjectId() === sid;
+    const todos = todosOf(sid) || [];
+    const done = todos.filter(t => t.done).length;
+    const pct = todos.length ? Math.round((done / todos.length) * 100) : 0;
+    const closed = collapsedCards.has(sid);
+    return `<li class="scard${on ? ' on' : ''}${free ? ' free' : ''}${closed ? ' closed' : ''}">
+      <div class="sc-head">
+        <div class="sc-title">
+          <b>${escapeHTML(name)}</b>
+          <span class="sc-time" data-time="${sid}">오늘 ${fmtShort(todaySubjectSeconds(sid))}</span>
+        </div>
+        <button class="sc-pick${on ? ' on' : ''}" data-pick-subject="${sid}" title="이 과목으로 공부 시간 재기">${on ? '선택중' : '이 과목으로 공부하기'}</button>
+        ${free ? '' : `<button class="sc-del" data-del-subject="${sid}" title="과목 삭제">×</button>`}
+      </div>
+      <div class="sc-meta">
+        <span class="sc-count">${todos.length ? `할 일 ${done}/${todos.length}` : '할 일 0개'}</span>
+        <div class="sc-bar"><i style="width:${pct}%"></i></div>
+        <button class="sc-fold" data-fold="${sid}" aria-label="${closed ? '펼치기' : '접기'}">${closed ? '▸' : '▾'}</button>
+      </div>
+      <div class="sc-body">
+        <ul class="stodos">${todoRows(sid, todos, free)}</ul>
+        <form class="st-add" data-add-stodo="${sid}">
+          <input maxlength="60" placeholder="${free ? '자유공부 할 일 추가 (예: 기출 1회독)' : '할 일 추가 (예: 5장 요약 읽기)'}">
+          <button aria-label="할 일 추가">＋</button>
+        </form>
+      </div>
+    </li>`;
+  }
+
+  function renderSubjectTab(force) {
+    const list = $('scardList');
+    if (!list) return;
+    const t = term();
+    const sig = JSON.stringify([
+      t.id,
+      activeSubjectId(),
+      t.subjects.map(s => [s.id, s.name, subjectTodos(s).map(x => [x.id, x.text, x.done])]),
+      freeTodos().map(x => [x.id, x.text, x.done]),
+      [...collapsedCards]
+    ]);
+    if (!force && sig === scardSig) { paintSubjectTimes(); return; }
+    scardSig = sig;
+
+    $('subjTermName').textContent = t.name;
+    $('subjSum').textContent = `과목 ${t.subjects.length}개 · 오늘 ${fmtShort(today().seconds || 0)}`;
+
+    const cards = t.subjects.map(s => subjectCard(s.id, s.name, false)).join('');
+    const empty = t.subjects.length ? '' : '<li class="sc-empty">아직 과목이 없어요 — 위에서 첫 과목을 추가해 보세요</li>';
+    list.innerHTML = cards + empty + subjectCard(SUBJECT_ALL, '자유공부 (기본)', true);
+    paintSubjectTimes();
+  }
+
+  /* 타이머가 도는 동안 오늘 시간 글자만 바로 갱신 */
+  function paintSubjectTimes() {
+    const list = $('scardList');
+    if (!list) return;
+    list.querySelectorAll('[data-time]').forEach(node => {
+      const txt = '오늘 ' + fmtShort(todaySubjectSeconds(node.dataset.time));
+      if (node.textContent !== txt) node.textContent = txt;
     });
+  }
+
+  function addTodo(sid, text) {
+    const v = String(text || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+    if (!v) return false;
+    const arr = todosOf(sid);
+    if (!arr) return false;
+    if (arr.some(t => !t.done && t.text === v)) { toast('이미 있는 할 일이에요'); return false; }
+    arr.push({ id: uid(), text: v, done: false, created: Date.now() });
+    save(true);
+    renderSubjectTab(true);
+    toast('할 일을 추가했어요');
+    return true;
+  }
+
+  function toggleTodo(sid, tid) {
+    const arr = todosOf(sid);
+    const t = arr && arr.find(x => x.id === tid);
+    if (!t) return;
+    t.done = !t.done;
+    t.doneAt = t.done ? Date.now() : null;
+    save(true);
+    renderSubjectTab(true);
+    if (t.done) toast('할 일 완료 ✓');
+  }
+
+  function deleteTodo(sid, tid) {
+    const arr = todosOf(sid);
+    if (!arr) return;
+    const t = arr.find(x => x.id === tid);
+    if (!t) return;
+    const i = arr.indexOf(t);
+    arr.splice(i, 1);
+    save(true);
+    renderSubjectTab(true);
+    toast('할 일을 지웠어요');
   }
 
   function renderTerm() {
     const t = term();
     $('termName').textContent = t.name;
-    const d = today();
-    const map = d.subjects || {};
     const anySec = Object.keys(t.days || {}).reduce((n, k) => n + ((t.days[k] && t.days[k].seconds) || 0), 0);
     const dayCount = Object.keys(t.days || {}).filter(k => ((t.days[k] && t.days[k].seconds) || 0) >= 60).length;
 
     $('termRename').value = t.name;
     $('termHint').textContent = `${t.name} · 과목 ${t.subjects.length}개 · 공부 ${fmtShort(anySec)} (${dayCount}일) · ${won(t.total.earned)}`;
-    $('subjCount').textContent = String(t.subjects.length);
-
-    $('subjList').innerHTML = t.subjects.length ? t.subjects.map(s => {
-      const ss = (map[s.id] && map[s.id].seconds) || 0;
-      const on = activeSubjectId() === s.id;
-      return `<li class="subj-row${on ? ' on' : ''}">
-        <button class="subj-pick" data-pick-subject="${s.id}">
-          <b>${escapeHTML(s.name)}</b>
-          <span>오늘 ${fmtShort(ss)}${on ? ' · 선택됨' : ''}</span>
-        </button>
-        <button class="subj-del" data-del-subject="${s.id}" title="과목 삭제">×</button>
-      </li>`;
-    }).join('') : '<li class="subj-empty">아직 과목이 없어요 — 아래에서 추가해 보세요</li>';
 
     const list = termList().slice().sort((a, b) => (a.created || 0) - (b.created || 0));
     $('termList').innerHTML = list.map(x => {
@@ -725,16 +835,16 @@
   function selectSubject(id) {
     const t = term();
     if (id !== SUBJECT_ALL && !subjectById(id)) return;
-    if (t.activeSubject === id) { renderTerm(); return; }
+    if (t.activeSubject === id) { renderSubjectTab(true); return; }
     t.activeSubject = id;
     save(true);
     renderHero();
-    renderSubjects(true);
     renderTerm();
     const s = subjectById(id);
+    const label = s ? s.name : '자유공부';
     toast(S.timer.running
-      ? `${s ? s.name : '전체'}로 바꿨어요 · 지금부터 여기에 쌓여요`
-      : `${s ? s.name : '전체(자유공부)'} 선택`);
+      ? `${label}(으)로 바꿨어요 · 지금부터 여기에 쌓여요`
+      : `${label} 선택`);
   }
 
   function addSubject(name) {
@@ -742,12 +852,12 @@
     if (!v) return false;
     const t = term();
     if (t.subjects.some(s => s.name === v)) { toast('이미 있는 과목이에요'); return false; }
-    const s = { id: uid(), name: v, created: Date.now() };
+    const s = { id: uid(), name: v, created: Date.now(), todos: [] };
     t.subjects.push(s);
     t.activeSubject = s.id;
     save(true);
-    renderHero(); renderSubjects(true); renderTerm();
-    toast(`‘${v}’ 과목을 추가했어요`);
+    renderHero(); renderTerm();
+    toast(`‘${v}’ 과목을 추가했어요 · 할 일도 적어 보세요`);
     return true;
   }
 
@@ -756,13 +866,17 @@
     const s = subjectById(id);
     if (!s) return;
     const used = Object.keys(t.days || {}).reduce((n, k) => n + ((((t.days[k] || {}).subjects || {})[id] || {}).seconds || 0), 0);
-    const msg = `‘${s.name}’ 과목을 목록에서 지울까요?\n\n이 과목으로 공부한 ${fmtShort(used)} 기록은 달력과 날짜별 내역에 그대로 남아요.`;
+    const todoCount = subjectTodos(s).length;
+    const msg = `‘${s.name}’ 과목을 목록에서 지울까요?\n\n`
+      + `이 과목으로 공부한 ${fmtShort(used)} 기록은 달력과 날짜별 내역에 그대로 남아요.`
+      + (todoCount ? `\n이 과목의 할 일 ${todoCount}개는 함께 지워져요.` : '');
     if (!confirm(msg)) return;
     t.subjects = t.subjects.filter(x => x.id !== id);
     if (t.activeSubject === id) t.activeSubject = SUBJECT_ALL;
+    collapsedCards.delete(id);
     save(true);
-    renderHero(); renderSubjects(true); renderTerm(); renderCalendar();
-    toast(`‘${s.name}’을(를) 지웠어요 · 기록은 그대로예요`);
+    renderHero(); renderTerm(); renderCalendar();
+    toast(`‘${s.name}’을(를) 지웠어요 · 공부 기록은 그대로예요`);
   }
 
   function switchTerm(id) {
@@ -770,10 +884,11 @@
     if (!t || id === S.activeTerm) return;
     if (S.timer.running) setRunning(false);
     S.activeTerm = id;
-    subjSig = '';
+    scardSig = '';
+    collapsedCards.clear();
     currentStudyKey = studyKey();
     save(true);
-    renderHero(); renderSubjects(true); renderTerm(); renderCalendar(); renderGoals();
+    renderHero(); renderTerm(); renderCalendar(); renderGoals();
     toast(`${t.name}로 전환 · 이 학기의 과목과 기록만 보여요`);
   }
 
@@ -786,10 +901,11 @@
     S.terms[t.id] = t;
     if (S.timer.running) setRunning(false);
     S.activeTerm = t.id;
-    subjSig = '';
+    scardSig = '';
+    collapsedCards.clear();
     currentStudyKey = studyKey();
     save(true);
-    renderHero(); renderSubjects(true); renderTerm(); renderCalendar();
+    renderHero(); renderTerm(); renderCalendar();
     toast(`${name} 학기를 열었어요 · 과목을 추가해 보세요`);
   }
 
@@ -815,10 +931,11 @@
     const gone = t.name;
     delete S.terms[id];
     if (S.activeTerm === id) S.activeTerm = Object.keys(S.terms)[0];
-    subjSig = '';
+    scardSig = '';
+    collapsedCards.clear();
     currentStudyKey = studyKey();
     save(true);
-    renderHero(); renderSubjects(true); renderTerm(); renderCalendar(); renderGoals();
+    renderHero(); renderTerm(); renderCalendar(); renderGoals();
     toast(`${gone} 학기를 지웠어요`);
   }
 
@@ -1016,12 +1133,12 @@
     activeTab = tab;
     lastCalRender = Date.now();
     [...$('tabs').querySelectorAll('button')].forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-    ['cal', 'memo', 'todo', 'goal'].forEach(t => $('panel-' + t).classList.toggle('on', t === tab));
-    const idx = ['cal', 'memo', 'todo', 'goal'].indexOf(tab);
+    ['cal', 'memo', 'subject', 'goal'].forEach(t => $('panel-' + t).classList.toggle('on', t === tab));
+    const idx = ['cal', 'memo', 'subject', 'goal'].indexOf(tab);
     $('tabInk').style.left = idx * 25 + '%';
     if (tab === 'cal') renderCalendar();
     if (tab === 'memo') renderMemos();
-    if (tab === 'todo') renderTodos();
+    if (tab === 'subject') renderSubjectTab(true);
     if (tab === 'goal') renderGoals();
   }
 
@@ -1132,21 +1249,6 @@
     return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
-  /* ─────────────── 할 일 ─────────────── */
-  function renderTodos() {
-    if (!S.todos.length) {
-      $('todoList').innerHTML = '<li class="empty">오늘 할 일을 적어보세요 ✏️</li>';
-    } else {
-      $('todoList').innerHTML = S.todos.map(t => `
-        <li class="${t.done ? 'done' : ''}" data-todo="${t.id}">
-          <button class="box" data-toggle-todo="${t.id}">✓</button>
-          <span class="txt">${escapeHTML(t.text)}</span>
-          <button class="del" data-del-todo="${t.id}">×</button>
-        </li>`).join('');
-    }
-    const left = S.todos.filter(t => !t.done).length;
-    $('todoHint').textContent = S.todos.length ? `남은 일 ${left}개 · 완료 ${S.todos.length - left}개` : '남은 일 0개';
-  }
 
   /* ─────────────── 목표 ─────────────── */
   function renderGoals() {
@@ -1250,26 +1352,51 @@
 
     // 과목 · 학기
     $('termBtn').addEventListener('click', () => openSheet('term'));
-    $('subjStrip').addEventListener('click', (e) => {
-      const add = e.target.closest('#subjAdd');
-      if (add) {
-        openSheet('term');
-        setTimeout(() => { try { $('subjInput').focus(); } catch (err) {} }, 320);
-        return;
-      }
-      const b = e.target.closest('[data-subj]');
-      if (b) selectSubject(b.dataset.subj);
-    });
+    $('subjNow').addEventListener('click', () => switchTab('subject'));
+    $('termToSubjects').addEventListener('click', () => { closeSheets(); switchTab('subject'); });
     $('subjForm').addEventListener('submit', (e) => {
       e.preventDefault();
       if (addSubject($('subjInput').value)) $('subjInput').value = '';
       $('subjInput').focus();
     });
-    $('subjList').addEventListener('click', (e) => {
-      const del = e.target.closest('[data-del-subject]');
-      if (del) { deleteSubject(del.dataset.delSubject); return; }
+
+    /* 과목 카드: 과목 선택 · 삭제 · 접기 · 하위 할 일 체크·삭제·추가 */
+    const cardList = $('scardList');
+    cardList.addEventListener('click', (e) => {
+      const fold = e.target.closest('[data-fold]');
+      if (fold) {
+        const sid = fold.dataset.fold;
+        if (collapsedCards.has(sid)) collapsedCards.delete(sid); else collapsedCards.add(sid);
+        renderSubjectTab(true);
+        return;
+      }
+      const delSubj = e.target.closest('[data-del-subject]');
+      if (delSubj) { deleteSubject(delSubj.dataset.delSubject); return; }
       const pick = e.target.closest('[data-pick-subject]');
-      if (pick) selectSubject(pick.dataset.pickSubject);
+      if (pick) { selectSubject(pick.dataset.pickSubject); return; }
+      const tog = e.target.closest('[data-toggle-stodo]');
+      if (tog) {
+        const [sid, tid] = tog.dataset.toggleStodo.split('|');
+        toggleTodo(sid, tid);
+        return;
+      }
+      const del = e.target.closest('[data-del-stodo]');
+      if (del) {
+        const [sid, tid] = del.dataset.delStodo.split('|');
+        deleteTodo(sid, tid);
+      }
+    });
+    /* 할 일 추가 폼은 카드마다 새로 그려지므로 목록에 위임해서 받는다 */
+    cardList.addEventListener('submit', (e) => {
+      const form = e.target.closest('[data-add-stodo]');
+      if (!form) return;
+      e.preventDefault();
+      const sid = form.dataset.addStodo;
+      const input = form.querySelector('input');
+      if (addTodo(sid, input ? input.value : '')) {
+        const again = cardList.querySelector(`[data-add-stodo="${sid}"] input`);
+        if (again) again.focus();
+      }
     });
     $('termList').addEventListener('click', (e) => {
       const del = e.target.closest('[data-del-term]');
@@ -1400,29 +1527,6 @@
       save(true);
     }, true);
 
-    // 할 일
-    $('todoForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const v = $('todoInput').value.trim();
-      if (!v) return;
-      S.todos.push({ id: uid(), text: v, done: false, ts: Date.now() });
-      $('todoInput').value = '';
-      save(true); renderTodos();
-    });
-    $('todoList').addEventListener('click', (e) => {
-      const tog = e.target.closest('[data-toggle-todo]');
-      if (tog) {
-        const t = S.todos.find(x => x.id === tog.dataset.toggleTodo);
-        if (t) { t.done = !t.done; save(true); renderTodos(); }
-        return;
-      }
-      const del = e.target.closest('[data-del-todo]');
-      if (del) {
-        S.todos = S.todos.filter(x => x.id !== del.dataset.delTodo);
-        save(true); renderTodos();
-      }
-    });
-
     // 목표
     $('goalForm').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1511,9 +1615,10 @@
         if (!incoming.settings || (!incoming.terms && !incoming.days)) throw new Error('bad');
         if (!confirm('백업 파일로 지금 기록을 덮어쓸까요?')) return;
         S = merge(incoming);
-        subjSig = '';
+        scardSig = '';
+        collapsedCards.clear();
         applyTheme(); applyCharacter(); save(true);
-        renderHero(); renderCalendar(); renderMemos(); renderTodos(); renderGoals();
+        renderHero(); renderCalendar(); renderMemos(); renderSubjectTab(true); renderGoals();
         toast('기록을 복원했어요');
       } catch (err) {
         toast('복원할 수 없는 파일이에요');
@@ -1535,8 +1640,10 @@
       const theme = S.settings.theme;
       S = DEFAULT();
       S.settings.theme = theme;
+      scardSig = '';
+      collapsedCards.clear();
       applyTheme(); applyCharacter(); save(true);
-      renderHero(); renderCalendar(); renderMemos(); renderTodos(); renderGoals(); renderSettings();
+      renderHero(); renderCalendar(); renderMemos(); renderSubjectTab(true); renderGoals(); renderSettings();
       toast('처음 상태로 돌아갔어요');
     });
 
@@ -1604,7 +1711,7 @@
     renderHero();
     renderCalendar();
     renderMemos();
-    renderTodos();
+    renderSubjectTab(true);
     renderGoals();
     switchTab('cal');
     save(true);   // 첫 실행·이전 버전 마이그레이션 결과를 바로 남긴다

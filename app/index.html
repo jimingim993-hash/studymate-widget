@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-theme="light" data-app-version="1.2.0">
+<html lang="ko" data-theme="light" data-app-version="1.3.0">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=400, initial-scale=1, viewport-fit=cover">
@@ -31,9 +31,11 @@
 
       <section class="hero" id="hero">
         <div class="hero-head">
-          <span class="eyebrow" id="eyebrow">오늘 공부 시간</span>
+          <button class="subjnow" id="subjNow" title="지금 재는 과목 · 눌러서 바꾸기">
+            <span class="dot"></span><b id="subjNowName">자유공부</b><i>▾</i>
+          </button>
           <span class="head-right">
-            <button class="termchip" id="termBtn" title="학기 전환 · 과목 관리"><span id="termName">2026-2학기</span><i>▾</i></button>
+            <button class="termchip" id="termBtn" title="학기 전환 · 이름 바꾸기"><span id="termName">2026-2학기</span><i>▾</i></button>
             <span class="goalchip" id="goalChip">3시간</span>
           </span>
         </div>
@@ -70,10 +72,6 @@
         </div>
       </section>
 
-      <div class="subjects">
-        <div class="subj-strip" id="subjStrip"></div>
-      </div>
-
       <div class="controls">
         <button class="btn-play" id="playBtn"><span class="ico" id="playIco">▶</span><span id="playLabel">시작</span></button>
         <button class="btn-ghost" id="saveBtn">오늘 저장</button>
@@ -95,7 +93,7 @@
       <nav class="tabs" id="tabs">
         <button data-tab="cal" class="on">캘린더</button>
         <button data-tab="memo">메모</button>
-        <button data-tab="todo">할 일</button>
+        <button data-tab="subject">과목</button>
         <button data-tab="goal">목표</button>
         <span class="tab-ink" id="tabInk"></span>
       </nav>
@@ -130,13 +128,17 @@
         <p class="note">메모는 이 PC에 자동 저장돼요.</p>
       </section>
 
-      <section class="panel" id="panel-todo">
-        <form class="quick" id="todoForm">
-          <input id="todoInput" maxlength="80" placeholder="오늘 할 일 추가">
-          <button class="send" aria-label="추가">＋</button>
+      <section class="panel" id="panel-subject">
+        <div class="subj-top">
+          <b id="subjTermName">2026-2학기</b>
+          <span id="subjSum">과목 0개</span>
+        </div>
+        <form class="quick" id="subjForm">
+          <input id="subjInput" maxlength="20" placeholder="과목 추가 (예: 청소년문제론)">
+          <button class="send" aria-label="과목 추가">＋</button>
         </form>
-        <ul class="list todos" id="todoList"></ul>
-        <p class="note" id="todoHint">남은 일 0개</p>
+        <ul class="scards" id="scardList"></ul>
+        <p class="note">과목 카드마다 할 일을 적어 두면 그 과목으로 공부할 때 체크하며 볼 수 있어요. 과목을 지워도 달력에 쌓인 공부 기록은 그대로 남아요.</p>
       </section>
 
       <section class="panel" id="panel-goal">
@@ -156,7 +158,7 @@
     </main>
 
     <section class="sheet" id="sheet-term">
-      <div class="sheet-head"><button class="back" data-close="1">‹</button><b>학기 · 과목</b><span class="spacer"></span></div>
+      <div class="sheet-head"><button class="back" data-close="1">‹</button><b>학기</b><span class="spacer"></span></div>
       <div class="sheet-body">
         <h4>지금 학기</h4>
         <div class="term-now">
@@ -165,13 +167,10 @@
         </div>
         <p class="hint" id="termHint">이 학기의 과목과 공부 기록이 따로 저장돼요.</p>
 
-        <h4>과목 <span id="subjCount" class="cnt">0</span></h4>
-        <ul class="subj-list" id="subjList"></ul>
-        <form class="quick subj-add" id="subjForm">
-          <input id="subjInput" maxlength="20" placeholder="과목 추가 (예: 청소년문제론)">
-          <button class="send" aria-label="과목 추가">＋</button>
-        </form>
-        <p class="hint">과목을 지워도 그동안 달력에 쌓인 공부 기록은 그대로 남아요.</p>
+        <div class="divider"></div>
+        <h4>과목 · 할 일</h4>
+        <p class="hint">과목 추가와 과목별 할 일은 홈 아래 <b>과목</b> 탭에서 해요.</p>
+        <button class="btn-ghost sm wide" id="termToSubjects">과목 탭 열기 →</button>
 
         <div class="divider"></div>
         <h4>학기 목록</h4>
@@ -241,8 +240,10 @@
       <div class="sheet-body guide">
         <ol>
           <li><b>시작</b>을 누르면 공부 시간이 초 단위로 올라가고, 1초마다 시급만큼 돈이 쌓여요.</li>
-          <li>과목(<b>청소년문제론</b> 등)을 추가하고 골라 두면 그 과목 몫으로 따로 쌓여요. 위쪽 <b>과목 칩</b>으로 바로 바꿀 수 있어요.</li>
-          <li>상단 <b>2026-2학기</b>를 누르면 학기를 바꾸거나 새로 열 수 있어요. 학기마다 과목과 공부 기록이 따로 저장돼요.</li>
+          <li>아래 <b>과목</b> 탭에서 과목(<b>청소년문제론</b> 등)을 추가해요. 카드의 <b>이 과목으로 공부하기</b>를 누르면 그 과목 몫으로 따로 쌓여요.</li>
+          <li>과목 카드마다 <b>할 일</b>을 적고 체크할 수 있어요. <b>5장 요약 읽기</b>, <b>기출 1회독</b>처럼 그 과목에 속한 일을 모아 두세요. 과목 없이 공부할 때를 위한 <b>자유공부</b> 카드에도 할 일을 적을 수 있어요.</li>
+          <li>지금 어느 과목으로 재고 있는지는 왼쪽 위 과목 이름을 눌러 바꿀 수 있어요.</li>
+          <li>상단 <b>2026-2학기</b>를 누르면 학기를 바꾸거나 새로 열 수 있어요. 학기마다 과목·과목별 할 일·공부 기록이 따로 저장돼요.</li>
           <li>과목을 지워도 달력에 쌓인 그동안의 기록은 그대로 남아요.</li>
           <li>목표 시간 없이 자유롭게 공부하고, 트랙은 <b>1시간마다 한 바퀴</b>씩 채워져요.</li>
           <li>공부 시간은 <b>아침 7시</b>에 새로 시작해요. 새벽 공부는 전날 몫으로 이어지고, 7시가 지나면 어제 기록이 자동으로 정산돼요.</li>
@@ -255,7 +256,7 @@
           <li>기록은 자동 저장되고, 설정에서 JSON으로 백업·복원할 수 있어요.</li>
         </ol>
         <p class="keys">단축키 · Space 시작/일시정지 · D 다크 · F 접기</p>
-        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.2.0</p>
+        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.3.0</p>
       </div>
     </section>
 
