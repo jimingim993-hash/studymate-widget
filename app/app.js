@@ -1730,12 +1730,13 @@
       const input = form.querySelector('input');
       /* 한글 조합 중 엔터로 일부 글자만 담기는 것 방지 */
       if (composing || (input && input.dataset.ime === '1')) { if (input) input.focus(); return; }
-      if (addTodo(sid, input ? input.value : '')) {
-        const again = cardList.querySelector(`[data-add-stodo="${sid}"] input`);
-        if (again) again.focus({ preventScroll: true });
-      } else if (input) {
-        input.focus({ preventScroll: true });
-      }
+      /* 추가된 글자가 다시 그린 입력칸에 남아 있지 않도록 먼저 비운다 (안 들어가면 되돌림) */
+      const typed = input ? input.value : '';
+      if (input) input.value = '';
+      if (!addTodo(sid, typed) && input) input.value = typed;
+      const again = cardList.querySelector(`[data-add-stodo="${sid}"] input`);
+      if (again) again.focus({ preventScroll: true });
+      else if (input) input.focus({ preventScroll: true });
     });
     /* 할 일 입력칸: 클릭·엔터 모두 포커스를 유지하면서 추가 */
     cardList.addEventListener('keydown', (e) => {
@@ -1746,12 +1747,12 @@
       const form = input.closest('[data-add-stodo]');
       if (!form) return;
       const sid = form.dataset.addStodo;
-      if (addTodo(sid, input.value)) {
-        const again = cardList.querySelector(`[data-add-stodo="${sid}"] input`);
-        if (again) again.focus({ preventScroll: true });
-      } else {
-        input.focus({ preventScroll: true });
-      }
+      const typed = input.value;
+      input.value = '';
+      if (!addTodo(sid, typed)) input.value = typed;
+      const again = cardList.querySelector(`[data-add-stodo="${sid}"] input`);
+      if (again) again.focus({ preventScroll: true });
+      else input.focus({ preventScroll: true });
     });
     cardList.addEventListener('click', (e) => {
       const input = e.target.closest && e.target.closest('[data-add-stodo] input');
