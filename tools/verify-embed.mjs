@@ -37,6 +37,19 @@ need(quoteCount === 366, `app/app.js 의 공부 명언이 ${quoteCount}개예요
 need(/const QUOTE_STEP = 137;/.test(js), 'QUOTE_STEP 이 137(366과 서로소)이 아니에요');
 need(js.includes('APP_VERSION'), 'app/app.js 에 버전 표시가 없어요');
 need(js.includes('dayStart: 7,'), 'app/app.js DEFAULT().settings 에 dayStart: 7 이 없어요');
+/* v1.4.0 — 모바일 앱(PWA) · 기기 간 자동 동기화 화면이 exe 안에도 들어가는지 */
+const sw = read('app/sw.js');
+need(html.includes('id="syncCode"') && html.includes('id="syncBox"'),
+  'app/index.html 에 기기 간 동기화 칸(#syncBox/#syncCode)이 없어요');
+need(html.includes('기기 간 자동 동기화'), 'app/index.html 에 ☁️ 기기 간 자동 동기화 섹션이 없어요');
+need(html.includes('id="installBtn2"'), 'app/index.html 에 📲 앱으로 설치하기 버튼(#installBtn2)이 없어요');
+need(js.includes("'beforeinstallprompt'"), 'app/app.js 가 beforeinstallprompt 를 잡지 않아요');
+need(js.includes('studymate_push') && js.includes('studymate_pull'),
+  'app/app.js 에 동기화 RPC(studymate_push/studymate_pull)가 없어요');
+need(js.includes('SYNC_PULL_EVERY'), 'app/app.js 에 자동 내려받기 주기(SYNC_PULL_EVERY)가 없어요');
+need(js.includes('unionStates'), 'app/app.js 에 기기 간 합치기(unionStates)가 없어요');
+need(/const CACHE = 'studymate-v8';/.test(sw), 'app/sw.js 캐시가 studymate-v8 이 아니에요');
+need(read('app/manifest.webmanifest').includes('"standalone"'), 'manifest 의 display 가 standalone 이 아니에요');
 need(/function syncCalendarDate\(\)\s*\{\s*const k = studyKey\(\);/.test(js),
   'syncCalendarDate 가 todayKey 기준이에요 (새벽에 달력이 하루 먼저 넘어가는 회귀)');
 need(/function rollover\(\)[\s\S]{0,700}?selectedKey = key;/.test(js),

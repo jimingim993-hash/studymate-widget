@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.3.3';
+  const APP_VERSION = '1.4.0';
   window.STUDYMATE_VERSION = APP_VERSION;
   const WAGE_DEFAULT = 10320;
   const KEY = 'studymate.v1';
@@ -553,6 +553,7 @@
     const seed = makeTerm(TERM_DEFAULT, SUBJECT_SEED);
     return {
       version: 2,
+      updatedAt: Date.now(),   // 마지막으로 내용이 바뀐 시각 (기기 간 동기화 충돌 판단용)
       settings: {
         wage: WAGE_DEFAULT,
         goalHours: 0,   // 0 = 자유 스톳워치
@@ -711,6 +712,8 @@
   function merge(raw) {
     const base = DEFAULT();
     if (!raw || typeof raw !== 'object') return base;
+    base.updatedAt = (Number.isFinite(Number(raw.updatedAt)) && Number(raw.updatedAt) > 0)
+      ? Number(raw.updatedAt) : 0;
     base.settings = Object.assign(base.settings, raw.settings || {});
     base.memos = Array.isArray(raw.memos) ? raw.memos : [];
     base.todos = Array.isArray(raw.todos) ? raw.todos : [];
@@ -765,10 +768,28 @@
   }
 
   /* ─────────────── 저장 ─────────────── */
+  let lastContentSig = '';   // updatedAt 을 뻐 저장된 본문 서명 (실제 변경 여부 판단)
+
+  /* updatedAt 만 뺀 상태 서명 — 타이머가 초를 쌓아도 이 값이 같으면 '바뀐 내용 없음' */
+  function sigOf(state) {
+    const keep = state.updatedAt;
+    state.updatedAt = 0;
+    let sig = '';
+    try { sig = JSON.stringify(state); } catch (e) { sig = ''; }
+    state.updatedAt = keep;
+    return sig;
+  }
+
   function save(force) {
     const now = Date.now();
     if (!force && now - lastSavedAt < 400) return;
     lastSavedAt = now;
+    const sig = sigOf(S);
+    if (sig !== lastContentSig) {
+      lastContentSig = sig;
+      S.updatedAt = now;
+      scheduleSyncPush();
+    }
     const json = JSON.stringify(S);
     try { localStorage.setItem(KEY, json); } catch (e) {}
     if (window.studymate && window.studymate.save) {
@@ -1627,6 +1648,7 @@
     $('savePath').textContent = window.studymate
       ? `PC 앱 저장소(userData)에 자동 저장돼요 · v${APP_VERSION}`
       : `이 브라우저에 자동 저장돼요 · v${APP_VERSION}`;
+    renderSync();
   }
 
   /* ─────────────── 시트 ─────────────── */
@@ -2041,9 +2063,49 @@
       else if (e.key === 'f' || e.key === 'F') { toggleCollapse(); }
     });
 
+    // 기기 간 동기화 · 앱 설치
+    $('syncConnect').addEventListener('click', connectSync);
+    $('syncCode').addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.isComposing || composing) return;
+      e.preventDefault();
+      connectSync();
+    });
+    $('syncNow').addEventListener('click', async () => {
+      if (!syncOn()) { toast('먼저 동기화 코드를 정해 [연결]을 눌러 주세요'); return; }
+      toast('지금 맞춰 보는 중…');
+      const r = await syncPull({ force: true });
+      if (r === 'none') {
+        await syncPush({ force: true });
+        toast('맞췄어요 · 여기가 가장 최신이에요');
+      }
+      renderSync();
+    });
+    $('syncRandom').addEventListener('click', randomSyncCode);
+    $('syncOff').addEventListener('click', disconnectSync);
+    $('installBtn2').addEventListener('click', doInstall);
+    $('installGo').addEventListener('click', doInstall);
+    $('installHide').addEventListener('click', () => {
+      hideInstall();
+      try { localStorage.setItem(INSTALL_HIDE_KEY, '1'); } catch (e) {}
+    });
+
     // 저장 시점
-    window.addEventListener('beforeunload', () => { save(true); });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
+    window.addEventListener('beforeunload', () => { save(true); syncPush({ force: true, keepalive: true }); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        save(true);
+        syncPush({ force: true, keepalive: true });
+      } else {
+        /* 다른 기기에서 바뀐 것이 있으면 떠 있는 동안 바로 맞춘다 */
+        if (syncOn()) syncPull({ force: true });
+        renderSync();
+      }
+    });
+    window.addEventListener('online', () => {
+      if (!syncOn()) return;
+      toast('다시 연결됐어요 · 동기화하는 중');
+      syncPull({ force: true }).then(r => { if (r === 'none') syncPush({ force: true }); });
+    });
   }
 
   function toggleCollapse() {
@@ -2056,8 +2118,492 @@
     }
   }
 
+  /* ─────────────── 기기 간 자동 동기화 (v1.4.0) ───────────────
+     노트북(.exe)·폰·패드가 같은 '동기화 코드'로 Supabase 파일 한 줄을 함께 쓴다.
+       · 저장할 때마다 2초 더바운스로 올리고(타이머 중에는 15초에 한 번),
+       · 앱 시작·탭 복귀·18초마다 내려와 더 새로운 쪽을 반영한다.
+       · 이 기기에서 타이머가 도는 중이면 내려온 자료가 '오늘 시간'을 줄이지 못한다.
+     동기화 코드는 기기마다 다를 수 있으므로 이 기기(localStorage)에만 둔다. */
+  const SYNC_URL = 'https://vvepmaiqhahiwyqlefow.supabase.co';
+  const SYNC_KEY = 'sb_publishable_4R8yyKDUkFrqwtbTilHNCw_kc80HI4y';
+  const SYNC_CFG_KEY = 'studymate.sync.v1';
+  const SYNC_PUSH_DELAY = 2000;      // 손이 멈춘 뒤 2초
+  const SYNC_PUSH_RUNNING = 15000;   // 타이머가 도는 동안에는 15초에 한 번
+  const SYNC_PULL_EVERY = 18000;     // 18초마다 내려받기
+  const SYNC_MIN_CODE = 4;
+
+  let syncCfg = { code: '', lastOkAt: 0 };
+  let syncPushTimer = 0, syncPulling = false, syncBusy = false, syncState = 'off';
+  let lastCloudAt = 0;   // 마지막으로 받아 본 클라우드 버전 시가
+
+  const syncOn = () => !!(syncCfg.code && syncCfg.code.length >= SYNC_MIN_CODE);
+
+  function loadSyncCfg() {
+    try {
+      const raw = localStorage.getItem(SYNC_CFG_KEY);
+      if (!raw) return;
+      const o = JSON.parse(raw) || {};
+      if (typeof o.code === 'string') syncCfg.code = o.code.slice(0, 64);
+      if (Number.isFinite(Number(o.lastOkAt))) syncCfg.lastOkAt = Number(o.lastOkAt);
+    } catch (e) {}
+    syncState = syncOn() ? 'idle' : 'off';
+  }
+  function saveSyncCfg() {
+    try {
+      localStorage.setItem(SYNC_CFG_KEY, JSON.stringify({ code: syncCfg.code, lastOkAt: syncCfg.lastOkAt }));
+    } catch (e) {}
+  }
+  function normSyncCode(v) {
+    return String(v == null ? '' : v).trim().toLowerCase().replace(/\s+/g, '-').slice(0, 64);
+  }
+
+  /* Supabase RPC — apikey(공개 키) + 코드. 코드를 아는 기기만 자기 줄을 읽고 쓴다. */
+  async function rpc(fn, body, opts) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const res = await fetch(SYNC_URL + '/rest/v1/rpc/' + fn, {
+        method: 'POST',
+        headers: {
+          'apikey': SYNC_KEY,
+          'Authorization': 'Bearer ' + SYNC_KEY,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(body),
+        signal: ctrl.signal,
+        keepalive: !!(opts && opts.keepalive)
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const text = await res.text();
+      return text ? JSON.parse(text) : null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /* 공부 기록·과목·메모가 하나라도 들어 있는가 (반짝 빈 자료와 구분) */
+  function hasStudyData(st) {
+    if (!st || typeof st !== 'object') return false;
+    const terms = st.terms || {};
+    const inTerms = Object.keys(terms).some(id => {
+      const t = terms[id] || {};
+      if (Array.isArray(t.subjects) && t.subjects.length) return true;
+      if (Array.isArray(t.freeTodos) && t.freeTodos.length) return true;
+      const d = t.days || {};
+      return Object.keys(d).some(k => (Number((d[k] || {}).seconds) || 0) > 0);
+    });
+    if (inTerms) return true;
+    return (Array.isArray(st.memos) && st.memos.length > 0) || (Array.isArray(st.goals) && st.goals.length > 0);
+  }
+
+  /* 내려온 자료를 반영하되, 이 기기에서 돌고 있는 타이머의 오늘 시간은 줄이지 않는다 */
+  function absorbRemote(remote) {
+    const mine = S;
+    const running = !!(mine.timer && mine.timer.running);
+    const next = merge(unionStates(remote, mine));   // 상대(새 것) 기준 + 이 기기 것 합치기
+    /* 타이머는 이 기기 것만 따른다 — 시작/정지가 기기 사이를 오가면 시간이 두 번 쌓인다 */
+    next.timer = running ? { running: true, lastAt: Date.now() } : { running: false, lastAt: null };
+    next.updatedAt = Math.max(Number(remote && remote.updatedAt) || 0, Number(mine.updatedAt) || 0);
+    lastCloudAt = Math.max(lastCloudAt, Number(remote && remote.updatedAt) || 0);
+    S = next;
+    lastContentSig = sigOf(S);   // 받은 것을 그대로 되올리지 않는다 (기기끼리 핑퐁 방지)
+    save(true);                  // 받은 자료를 이 기기에 바로 남긴다 (앱을 꺼도 유지)
+    refreshAll();
+  }
+
+  /* 두 상태를 합친다 — 기준(base)에 다른 쪽의 과목·할 일·일정·메모를 더하고,
+     공부 시간은 큰 쪽을 남긴다. 올리기 직전에도 써서 다른 기기가 방금 올린 것을 덮어쓰지 않는다. */
+  function unionList(mine, theirs, sortFn) {
+    const out = (mine || []).filter(Boolean).map(x => Object.assign({}, x));
+    const ids = new Set(out.map(x => x.id).filter(Boolean));
+    (theirs || []).forEach(x => {
+      if (!x || !x.id || ids.has(x.id)) return;
+      out.push(Object.assign({}, x));
+      ids.add(x.id);
+    });
+    if (sortFn) out.sort(sortFn);
+    return out;
+  }
+  function unionTodos(mine, theirs) {
+    const out = (mine || []).filter(Boolean).map(t => Object.assign({}, t));
+    const byId = new Map(out.map(t => [t.id, t]));
+    (theirs || []).forEach(t => {
+      if (!t || !t.id) return;
+      const hit = byId.get(t.id);
+      if (!hit) { out.push(Object.assign({}, t)); byId.set(t.id, t); return; }
+      if (t.done) hit.done = true;   // 한쪽에서 체크했으면 체크된 것으로
+    });
+    return out;
+  }
+  /* 기기끼리 항목 id 가 다를 수 있다(학기·과목은 기기마다 따로 만들어짐) →
+     id 가 다르면 같은 이름을 같은 항목으로 본다. 그래야 같은 과목이 두 줄로 늘어나지 않는다. */
+  function unionStates(base, other) {
+    let out;
+    try { out = JSON.parse(JSON.stringify(base || {})); } catch (e) { out = {}; }
+    if (!other || typeof other !== 'object') return out;
+    out.terms = out.terms || {};
+    const oterms = other.terms || {};
+    const termByName = new Map();
+    Object.keys(out.terms).forEach(id => {
+      const n = (out.terms[id] || {}).name;
+      if (n) termByName.set(n, id);
+    });
+    Object.keys(oterms).forEach(id => {
+      const ot = oterms[id] || {};
+      let tid = out.terms[id] ? id : (ot.name && termByName.get(ot.name)) || '';
+      if (!tid) {
+        out.terms[id] = JSON.parse(JSON.stringify(ot));
+        if (ot.name) termByName.set(ot.name, id);
+        return;
+      }
+      const lt = out.terms[tid];
+      lt.subjects = lt.subjects || [];
+      const byId = new Map(lt.subjects.map(s => [s.id, s]));
+      const byName = new Map(lt.subjects.filter(s => s.name).map(s => [s.name, s]));
+      (ot.subjects || []).forEach(os => {
+        const ls = byId.get(os.id) || byName.get(os.name);
+        if (!ls) {
+          const copy = JSON.parse(JSON.stringify(os));
+          lt.subjects.push(copy);
+          byId.set(copy.id, copy);
+          if (copy.name) byName.set(copy.name, copy);
+          return;
+        }
+        ls.todos = unionTodos(ls.todos, os.todos);
+      });
+      lt.freeTodos = unionTodos(lt.freeTodos, ot.freeTodos);
+      lt.days = lt.days || {};
+      Object.keys(ot.days || {}).forEach(k => {
+        const od = ot.days[k] || {};
+        const ld = lt.days[k];
+        if (!ld) { lt.days[k] = JSON.parse(JSON.stringify(od)); return; }
+        ld.seconds = Math.max(Number(ld.seconds) || 0, Number(od.seconds) || 0);
+        ld.earned = Math.max(Number(ld.earned) || 0, Number(od.earned) || 0);
+        if (!ld.firstStart) ld.firstStart = od.firstStart || '';
+        if (!ld.memo) ld.memo = od.memo || '';
+        if (od.closed) ld.closed = true;
+        if (od.closedAt && !ld.closedAt) ld.closedAt = od.closedAt;
+        ld.events = unionList(ld.events, od.events);
+        const os2 = od.subjects || {};
+        const ls2 = ld.subjects || (ld.subjects = {});
+        const subKeyByName = {};
+        Object.keys(ls2).forEach(kk => { const r = ls2[kk]; if (r && r.name) subKeyByName[r.name] = kk; });
+        Object.keys(os2).forEach(sid => {
+          const b = os2[sid] || {};
+          const key = ls2[sid] ? sid : (b.name && subKeyByName[b.name]) || '';
+          if (!key) { ls2[sid] = JSON.parse(JSON.stringify(b)); return; }
+          const a = ls2[key];
+          a.seconds = Math.max(Number(a.seconds) || 0, Number(b.seconds) || 0);
+          a.earned = Math.max(Number(a.earned) || 0, Number(b.earned) || 0);
+          if (!a.name) a.name = b.name;
+        });
+      });
+      const ltot = lt.total || (lt.total = { seconds: 0, earned: 0 });
+      const otot = ot.total || {};
+      ltot.seconds = Math.max(Number(ltot.seconds) || 0, Number(otot.seconds) || 0);
+      ltot.earned = Math.max(Number(ltot.earned) || 0, Number(otot.earned) || 0);
+    });
+    out.memos = unionList(out.memos, other.memos, (a, b) => (b.ts || 0) - (a.ts || 0));
+    out.goals = unionList(out.goals, other.goals);
+    out.updatedAt = Math.max(Number(out.updatedAt) || 0, Number(other.updatedAt) || 0);
+    return out;
+  }
+
+  function refreshAll() {
+    applyTheme();
+    applyCharacter();
+    scardSig = '';
+    renderHero();
+    syncCalendarDate();
+    renderCalendar();
+    renderMemos();
+    renderSubjectTab(true);
+    renderGoals();
+    renderSettings();
+  }
+
+  async function syncPush(opts) {
+    if (!syncOn() || (typeof navigator !== 'undefined' && navigator.onLine === false)) return false;
+    if (syncBusy && !(opts && opts.force)) return false;
+    syncBusy = true;
+    setSyncState('syncing');
+    try {
+      /* 올리기 전에 클라우드를 한 번 읽어 다른 기기 것이 있으면 합친다 —
+         타이머가 돌며 15초마다 올리는 사이에 폰에서 더한 과목이 지워지지 않게. */
+      if (!(opts && opts.noMerge)) {
+        try {
+          const remote = await rpc('studymate_pull', { p_code: syncCfg.code });
+          if (remote) {
+            const rAt = Number(remote.updatedAt) || 0;
+            const running = !!(S.timer && S.timer.running);
+            const merged = merge(unionStates(S, remote));
+            merged.timer = running ? { running: true, lastAt: Date.now() } : { running: false, lastAt: null };
+            merged.updatedAt = Math.max(Number(S.updatedAt) || 0, rAt);
+            if (sigOf(merged) !== sigOf(S)) {
+              S = merged;
+              lastContentSig = sigOf(S);
+              save(true);
+              refreshAll();
+            } else {
+              S.updatedAt = Math.max(Number(S.updatedAt) || 0, rAt);
+            }
+            lastCloudAt = Math.max(lastCloudAt, rAt);
+          }
+        } catch (e) { /* 합치기 확인만 실패 — 올리기는 그대로 진행 */ }
+      }
+      /* 올리는 자료에도 시각이 박혀 있어야 다른 기기가 '누가 새것인지' 판단할 수 있다 */
+      if (!Number(S.updatedAt)) {
+        S.updatedAt = Date.now();
+        lastContentSig = sigOf(S);
+        save(true);
+      }
+      const at = Number(S.updatedAt);
+      await rpc('studymate_push', { p_code: syncCfg.code, p_data: S, p_updated_at: at }, opts);
+      lastCloudAt = Math.max(lastCloudAt, at);
+      syncCfg.lastOkAt = Date.now();
+      saveSyncCfg();
+      setSyncState('ok');
+      return true;
+    } catch (e) {
+      setSyncState('error');
+      return false;
+    } finally {
+      syncBusy = false;
+    }
+  }
+
+  /* 내려받기 → 더 새롭거나 이 기기가 빽 비었으면 반영, 클라우드가 빈 채면 이 기기 것을 올린다 */
+  async function syncPull(opts) {
+    if (!syncOn() || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 'none';
+    if (syncPulling) return 'none';
+    if (syncBusy && !(opts && opts.force)) return 'none';
+    syncPulling = true;
+    let out = 'none';
+    try {
+      setSyncState('syncing');
+      const remote = await rpc('studymate_pull', { p_code: syncCfg.code });
+      syncCfg.lastOkAt = Date.now();
+      saveSyncCfg();
+      const rAt = Number(remote && remote.updatedAt) || 0;
+      const lAt = Number(S.updatedAt) || 0;
+      if (remote && !hasStudyData(remote) && hasStudyData(S)) {
+        await syncPush({ force: true });
+        out = 'pushed';
+      } else if (remote && rAt > lAt + 200) {
+        absorbRemote(remote);
+        out = 'adopted';
+        toast('다른 기기의 공부 기록을 받았어요');
+      } else if (!remote && hasStudyData(S)) {
+        lastCloudAt = 0;
+        await syncPush({ force: true, noMerge: true });
+        out = 'pushed';
+      } else if (remote) {
+        lastCloudAt = Math.max(lastCloudAt, rAt);
+      }
+      setSyncState('ok');
+    } catch (e) {
+      setSyncState('error');
+    } finally {
+      syncPulling = false;
+    }
+    return out;
+  }
+
+  function scheduleSyncPush() {
+    if (!syncOn() || syncPushTimer) return;
+    const delay = (S.timer && S.timer.running) ? SYNC_PUSH_RUNNING : SYNC_PUSH_DELAY;
+    syncPushTimer = setTimeout(() => {
+      syncPushTimer = 0;
+      syncPush();
+    }, delay);
+  }
+
+  function setSyncState(st) {
+    syncState = st;
+    renderSync();
+  }
+
+  function agoText(ms) {
+    if (!ms) return '';
+    const d = Math.max(0, Date.now() - Number(ms));
+    if (d < 20000) return '방금 동기화됨';
+    if (d < 60000) return Math.round(d / 1000) + '초 전 동기화';
+    if (d < 3600000) return Math.round(d / 60000) + '분 전 동기화';
+    if (d < 86400000) return Math.round(d / 3600000) + '시간 전 동기화';
+    return Math.round(d / 86400000) + '일 전 동기화';
+  }
+
+  function renderSync() {
+    const badge = $('syncBadge');
+    if (!badge) return;
+    const on = syncOn();
+    let text = '미연결', cls = '';
+    if (on) {
+      if (syncState === 'syncing') { text = '동기화 중…'; cls = 'busy'; }
+      else if (syncState === 'error') { text = '연결 안 됨'; cls = 'warn'; }
+      else { text = '연결됨'; cls = 'on'; }
+    }
+    badge.textContent = text;
+    badge.className = 'badge' + (cls ? ' ' + cls : '');
+    const when = $('syncWhen');
+    if (when) {
+      if (!on) when.textContent = '';
+      else if (syncState === 'syncing') when.textContent = '· 잠시만요';
+      else if (syncState === 'error') when.textContent = '· 네트워크를 확인해 주세요';
+      else when.textContent = syncCfg.lastOkAt ? '· ' + agoText(syncCfg.lastOkAt) : '· 기다리는 중';
+    }
+    const nowBtn = $('syncNow');
+    if (nowBtn) { nowBtn.disabled = !on; nowBtn.classList.toggle('off', !on); }
+    const offBtn = $('syncOff');
+    if (offBtn) offBtn.disabled = !on;
+    const input = $('syncCode');
+    if (input && document.activeElement !== input) input.value = syncCfg.code;
+    const hint = $('syncHint');
+    if (hint) {
+      hint.textContent = on
+        ? '코드는 이 기기에만 저장돼요. 같은 코드를 넣은 기기끼리만 자료를 주고받아요.'
+        : '코드는 이 기기에만 저장돼요. 폰·패드·노트북에 같은 코드를 넣으면 15초 안에 맞춰져요.';
+    }
+  }
+
+  async function connectSync() {
+    const code = normSyncCode($('syncCode') ? $('syncCode').value : '');
+    if (code.length < SYNC_MIN_CODE) {
+      toast('동기화 코드를 ' + SYNC_MIN_CODE + '글자 이상으로 정해 주세요');
+      if ($('syncCode')) $('syncCode').focus();
+      return;
+    }
+    const changed = code !== syncCfg.code;
+    syncCfg.code = code;
+    if (changed) syncCfg.lastOkAt = 0;
+    saveSyncCfg();
+    if ($('syncCode')) $('syncCode').value = code;
+    syncState = 'syncing';
+    renderSync();
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      toast('오프라인이에요 · 연결되면 자동으로 맞춰져요');
+      setSyncState('error');
+      return;
+    }
+    const r = await syncPull({ force: true });
+    if (r === 'none') {
+      const ok = await syncPush({ force: true });
+      toast(ok ? '이 기기 기록을 올렸어요 · 다른 기기에 같은 코드를 넣어 보세요' : '연결하지 못했어요 · 잠시 뒤 다시 해 주세요');
+    } else if (r === 'pushed') {
+      toast('이 기기 기록을 올렸어요 · 다른 기기에 같은 코드를 넣어 보세요');
+    } else if (r === 'adopted') {
+      toast('연결됐어요 · 다른 기기의 기록을 받았어요');
+    } else {
+      toast('연결됐어요 · 이제 자동으로 맞춰져요');
+    }
+    renderSync();
+  }
+
+  function disconnectSync() {
+    if (!syncOn()) { toast('아직 연결된 동기화가 없어요'); return; }
+    if (!confirm('기기 간 동기화를 끊을까요?\n(이 기기의 기록은 그대로 남고, 클라우드 저장본은 지우지 않아요)')) return;
+    syncCfg.code = '';
+    syncCfg.lastOkAt = 0;
+    saveSyncCfg();
+    clearTimeout(syncPushTimer); syncPushTimer = 0;
+    if ($('syncCode')) $('syncCode').value = '';
+    setSyncState('off');
+    toast('기기 간 동기화를 끊었어요 · 기록은 이 기기에 그대로 있어요');
+  }
+
+  function randomSyncCode() {
+    const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+    let s = '';
+    for (let i = 0; i < 6; i++) s += alphabet[Math.floor(Math.random() * alphabet.length)];
+    const code = 'study-' + s;
+    if ($('syncCode')) { $('syncCode').value = code; $('syncCode').focus(); }
+    toast('코드를 만들었어요 · [연결]을 누르면 시작해요');
+    return code;
+  }
+
+  /* ─────────────── 앱 설치(PWA) ─────────────── */
+  let installEvt = null;
+  let installHintText = '';
+  const INSTALL_HIDE_KEY = 'studymate.install.hide';
+
+  const inStandalone = () => {
+    try {
+      if (window.studymate) return true;   // PC 앱(.exe)은 이미 설치형
+      if (window.matchMedia('(display-mode: standalone)').matches) return true;
+      if (window.navigator.standalone === true) return true;
+    } catch (e) {}
+    return false;
+  };
+
+  function installHidden() {
+    try { return localStorage.getItem(INSTALL_HIDE_KEY) === '1'; } catch (e) { return false; }
+  }
+
+  function showInstall(hint) {
+    if (inStandalone() || installHidden()) return;
+    installHintText = hint || '';
+    const banner = $('installBanner');
+    if (banner) {
+      banner.hidden = false;
+      if ($('installText') && hint) $('installText').textContent = '📲 ' + hint;
+    }
+    const box = $('installBox');
+    if (box) box.hidden = false;
+    if ($('installHint')) $('installHint').textContent = hint || '';
+  }
+
+  function hideInstall() {
+    const banner = $('installBanner');
+    if (banner) banner.hidden = true;
+    const box = $('installBox');
+    if (box) box.hidden = true;
+  }
+
+  async function doInstall() {
+    if (installEvt) {
+      try {
+        installEvt.prompt();
+        const ch = await installEvt.userChoice;
+        if (ch && ch.outcome === 'accepted') { installEvt = null; hideInstall(); toast('설치하고 있어요 · 홈 화면에서 열어 보세요'); }
+        else toast('설치를 취소했어요 · 설정에서 다시 할 수 있어요');
+      } catch (e) {
+        toast('지금은 설치를 띄울 수 없어요 · 브라우저 메뉴에서 설치해 주세요');
+      }
+      return;
+    }
+    toast(installHintText || '브라우저 메뉴 → 앱 설치 / 홈 화면에 추가를 눌러 주세요');
+  }
+
+  function setupInstall() {
+    if (inStandalone()) { hideInstall(); return; }
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      installEvt = e;
+      showInstall('앱으로 설치하면 주소창 없이 전체 화면으로 열려요');
+    });
+    window.addEventListener('appinstalled', () => {
+      installEvt = null;
+      hideInstall();
+      toast('공부메이트를 설치했어요');
+    });
+    const ua = navigator.userAgent || '';
+    const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const touch = (() => {
+      try { return window.matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints || 0) > 0; }
+      catch (e) { return false; }
+    })();
+    if (ios) {
+      showInstall('Safari 공유 버튼 → 홈 화면에 추가');
+    } else if (touch) {
+      /* 안드로이드 크롬·삼성 인터넷은 이벤트가 조금 늦게 온다 — 3초 뒤에도 없으면 메뉴 안내 */
+      setTimeout(() => { if (!installEvt) showInstall('브라우저 메뉴 → 앱 설치 / 홈 화면에 추가'); }, 3000);
+    }
+  }
+
   /* ─────────────── 부팅 ─────────────── */
   async function boot() {
+    document.documentElement.classList.toggle('has-bridge', !!window.studymate);
+    loadSyncCfg();
     let raw = null;
     if (window.studymate && window.studymate.load) {
       try { raw = await window.studymate.load(); } catch (e) {}
@@ -2066,9 +2612,19 @@
       try { raw = localStorage.getItem(KEY); } catch (e) {}
     }
     if (raw) {
-      try { S = merge(JSON.parse(raw)); } catch (e) { S = DEFAULT(); }
+      let parsed = null;
+      try { parsed = JSON.parse(raw); } catch (e) { parsed = null; }
+      S = parsed ? merge(parsed) : DEFAULT();
+      if (parsed && typeof parsed.updatedAt === 'number') S.updatedAt = Math.max(0, parsed.updatedAt);
+      /* v1.4.0 이전 기록에는 updatedAt 이 없다 — 이 기기 것이 바탕본이므로 지금 시각으로 둔다 */
+      else if (!S.updatedAt) S.updatedAt = Date.now();
+    } else {
+      /* 이 기기에서 처음 켠다 — 클라우드에 자료가 있으면 그쪽을 따라간다 */
+      S.updatedAt = 0;
     }
-
+    /* 방금 읽어 온 본문을 '저장된 것'으로 두다 — 첫 save() 가 시각을 올려
+       새 기기가 '더 최신' 행세를 하지 않게 한다 (v1.4.0) */
+    lastContentSig = sigOf(S);
     // 닫혀 있던 동안의 시간은 적립하지 않아요
     if (S.timer.running && (!S.timer.lastAt || Date.now() - S.timer.lastAt > 120000)) {
       S.timer.running = false;
@@ -2101,6 +2657,16 @@
     renderSubjectTab(true);
     renderGoals();
     switchTab('cal');
+
+    setupInstall();
+    renderSync();
+    if (syncOn()) {
+      /* 켜질 때 한 번 맞춘다 — 이 기기가 새로 깔렸으면 클라우드 자료를 먼저 받는다 */
+      await syncPull();
+    }
+    /* 렌더링이 오늘 칸을 비우는 것은 '변경'이 아니다 — 여기서 기준을 잡아야
+       새 기기가 자기 빽 자료를 더 새롭다고 올리지 않는다 */
+    if (!S.updatedAt) lastContentSig = sigOf(S);
     save(true);   // 첫 실행·이전 버전 마이그레이션 결과를 바로 남긴다
 
     if (window.studymate && window.studymate.onCollapsed) {
@@ -2116,6 +2682,12 @@
 
     setInterval(loop, 250);
     setInterval(() => { if (!S.timer.running) renderHero(); }, 30000);
+
+    /* 기기 간 자동 동기화 — 18초마다, 타이머가 돌 때도 시간이 뒤로 가지 않게 absorbRemote 가 지킨다 */
+    if (syncOn()) {
+      setInterval(() => { syncPull(); }, SYNC_PULL_EVERY);
+    }
+    setInterval(() => { if (syncOn() && !syncBusy && !syncPulling) renderSync(); }, 5000);
 
     // PWA
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

@@ -726,3 +726,112 @@ html[data-theme="dark"] .toast{background:rgba(244,236,225,.95);color:#2A241E}
   .controls{margin-top:8px}
   .tabs{margin-top:9px}
 }
+
+/* ── 기기 간 자동 동기화 · 앱 설치 (v1.4.0) ───────────────── */
+.sync-box h4:first-child{margin-top:0}
+.sync-row{display:flex;gap:6px;align-items:center;margin-top:8px}
+.sync-row .text{flex:1 1 auto;min-width:0;margin-top:0;height:34px;font-size:10.5px}
+.sync-status{display:flex;align-items:center;gap:6px;margin-top:8px}
+.sync-status .spacer{flex:1}
+.badge{
+  display:inline-flex;align-items:center;gap:4px;
+  font-size:9px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;
+  padding:4px 8px;border-radius:99px;
+  background:rgba(160,140,110,.12);color:var(--mute);
+}
+.badge.on{background:var(--accent-soft);color:var(--accent-deep)}
+.badge.busy{background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent-deep)}
+.badge.warn{background:#F6E3DC;color:#A4634F}
+html[data-theme="dark"] .badge.warn{background:#46302A;color:#E7A78F}
+.sync-when{font-size:8.5px;color:var(--mute);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sync-tools{margin-top:9px}
+.sync-tools .btn-ghost:disabled,#syncNow:disabled{opacity:.42}
+.install-box{margin-top:10px}
+.install-banner{
+  flex:0 0 auto;display:flex;align-items:center;gap:8px;
+  margin:6px 16px 0;padding:8px 10px;border-radius:12px;
+  background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent);
+}
+.install-banner[hidden]{display:none}
+.install-banner .ib-txt{flex:1;min-width:0;font-size:9.5px;color:var(--accent-deep);line-height:1.35}
+.install-banner .ib-go{flex:0 0 auto;height:26px;padding:0 10px;border-radius:8px;background:var(--accent);color:#fff;font-size:9.5px;font-weight:700}
+.install-banner .ib-x{flex:0 0 auto;font-size:13px;color:var(--accent-deep);opacity:.6;padding:0 2px}
+
+/* PC 앱(Electron)이 아니면 위젯 전용 버튼은 감춘다 —
+   웹·폰에서 상단 메뉴가 두 줄로 깨지지 않게 (고정·접기·×·📌) */
+html:not(.has-bridge) #pinBtn,
+html:not(.has-bridge) #foldBtn,
+html:not(.has-bridge) #closeBtn,
+html:not(.has-bridge) #pinBtnHome{display:none}
+
+/* ── 모바일 앱(PWA) 반응형 ────────────────────────────────
+   손가락(pointer: coarse)으로 쓰는 폰·패드에서만 적용한다.
+   PC 위젯(.exe) 창도 폭이 400px 이므로, 폭만으로 판단하면 PC 화면까지 바뀐다. */
+@media (max-width: 520px) and (pointer: coarse){
+  body{-webkit-text-size-adjust:100%}
+  .shell{height:100vh;height:100dvh;padding:0}
+  .card{height:100vh;height:100dvh;border-radius:0;border:0;box-shadow:none}
+  .topbar{height:auto;min-height:44px;padding:calc(env(safe-area-inset-top) + 2px) 8px 2px}
+  .menu{gap:2px;flex-wrap:nowrap}
+  .menu button{min-height:36px;padding:0 10px;font-size:11.5px;border-radius:10px}
+  .menu .close{font-size:16px;padding:0 8px}
+  .hero{padding:0 14px}
+  .subjnow{height:30px}
+  .hero-body{gap:8px}
+  .money{margin:9px 14px 0;padding:12px 15px 11px}
+  .controls{margin:9px 14px 0;gap:8px}
+  .controls .btn-play{height:46px;font-size:13.5px}
+  .controls .btn-ghost{height:46px;padding:0 14px;font-size:11.5px}
+  .quote{margin:10px 14px 0;padding:12px 14px 13px}
+  .q-text{font-size:11.5px}
+  .tabs{margin:10px 12px 0}
+  .tabs button{min-height:42px;font-size:12px}
+  .panel{padding:10px 14px calc(14px + env(safe-area-inset-bottom))}
+  .cell{height:34px}
+  .cbtn{width:34px;height:34px;font-size:16px}
+  /* 입력할 때 화면이 확대되지 않도록 16px (iOS·Android) */
+  input,textarea,select{font-size:16px !important}
+  .quick input{height:44px;border-radius:13px}
+  .quick .send{width:44px;height:44px;font-size:17px;border-radius:13px}
+  .dd-add input{height:42px}
+  .dd-add button{height:42px;padding:0 12px;font-size:11.5px;border-radius:10px}
+  .goal-add input{height:42px}
+  .goal-add button{height:42px;font-size:11.5px}
+  .field{padding:12px 0}
+  .field label{font-size:12px}
+  .field input{height:38px;width:92px}
+  .field input.wide{width:150px}
+  .sel{height:38px;font-size:12px}
+  .seg button{padding:7px 12px;font-size:11px}
+  .text{height:40px;margin-top:0}
+  .btn-ghost.sm{height:40px;padding:0 12px;font-size:11px}
+  .row-btns .btn-ghost{height:44px;font-size:12px}
+  .sheet-head{height:48px;padding:env(safe-area-inset-top) 14px 0}
+  .sheet-head .back{font-size:22px;padding:0 8px}
+  .sheet-body{padding:14px 16px calc(30px + env(safe-area-inset-bottom))}
+  .sheet-body h4{font-size:10.5px}
+  .hint{font-size:10px}
+  .install-banner{margin:6px 14px 0;padding:10px 12px}
+  .install-banner .ib-txt{font-size:10.5px}
+  .install-banner .ib-go{height:32px;font-size:10.5px}
+  .sync-row .text{height:42px}
+  .sync-when{font-size:9.5px}
+  .chips button{padding:8px 12px;font-size:10.5px}
+  .note{font-size:10px}
+  .guide li{font-size:12px}
+  .toast{bottom:calc(20px + env(safe-area-inset-bottom));font-size:11.5px}
+  .mini{width:64px}
+}
+
+/* 홈 화면에 설치해 연 앱(standalone) — 주소창 없이 꽉 차게 */
+@media (display-mode: standalone){
+  body{background:var(--bg2)}
+  .shell{max-width:none;padding:0}
+  .card{max-height:none;border-radius:0;border:0;box-shadow:none}
+  .topbar{height:auto;min-height:44px;padding-top:calc(env(safe-area-inset-top) + 2px)}
+  .tabs button{min-height:42px}
+}
+@media (display-mode: standalone) and (min-width: 521px){
+  .shell{max-width:520px;margin:0 auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  .card{height:calc(100dvh - 8px);border-radius:22px}
+}

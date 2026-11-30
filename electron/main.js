@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, screen, nativeImage, Notificati
 const path = require('node:path');
 const fs = require('node:fs');
 
-const APP_VERSION = '1.3.3';
+const APP_VERSION = '1.4.0';
 
 const WIN_W = 400;
 const WIN_H = 740;
@@ -186,7 +186,7 @@ function createWindow() {
   });
 
   /* 웹 화면을 받아 왔을 때: preload 브리지와 버전 표시를 확인한다.
-     하나라도 어긋나면 내장 v1.3.3 화면으로 되돌린다 (예전 캐시·예전 배포 방지). */
+     하나라도 어긋나면 내장 v1.4.0 화면으로 되돌린다 (예전 캐시·예전 배포 방지). */
   win.webContents.on('did-finish-load', async () => {
     if (!win || win.isDestroyed()) return;
     /* 화면이 뜬 직후 키보드 입력을 바로 받을 수 있게 포커스를 다시 잡는다 */
@@ -458,7 +458,7 @@ if (!gotLock) {
   app.on('second-instance', () => showWindow());
 
   app.whenReady().then(() => {
-    if (process.platform === 'win32') app.setAppUserModelId('app.studymate.widget.v133');
+    if (process.platform === 'win32') app.setAppUserModelId('app.studymate.widget.v140');
     importLegacyData();
     bindIpc();
     createWindow();
