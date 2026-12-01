@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.13';
+  const APP_VERSION = '1.4.14';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -4237,6 +4237,14 @@
     if (!S.updatedAt) lastContentSig = sigOf(S);
     save(true);   // 첫 실행·이전 버전 마이그레이션 결과를 바로 남긴다
 
+    /* 접은 상자 모양 — 놓은 방향(오른쪽·왼쪽·위·아래·가운데)에 맞춘다 (v1.4.14) */
+    const applyDock = (d) => {
+      ['right', 'left', 'top', 'bottom', 'float'].forEach(k => document.body.classList.toggle('dock-' + k, k === d));
+    };
+    if (window.studymate && window.studymate.onMiniDock) {
+      window.studymate.onMiniDock(applyDock);
+      try { applyDock(await window.studymate.getMiniDock()); } catch (e) { applyDock('right'); }
+    }
     if (window.studymate && window.studymate.onCollapsed) {
       window.studymate.onCollapsed((v) => {
         document.body.classList.toggle('collapsed', !!v);

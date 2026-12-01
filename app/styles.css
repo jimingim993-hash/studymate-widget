@@ -1142,3 +1142,40 @@ html[data-theme="dark"] .set-group{background:var(--card)}
 /* 알림 허용 도움 (v1.4.12) */
 .noti-allow[hidden]{display:none}
 .noti-allow{margin-top:6px}
+
+/* ── 접은 상자 — 놓은 방향에 따라 모양 (v1.4.14) ───────────────────
+   오른쪽(기본) 세로 · 왼쪽 세로(반전) · 위/아래 가로 막대 · 가운데 떠 있는 카드 */
+body.dock-left .mini{
+  right:auto;left:0;border-radius:0 18px 18px 0;
+  border:1px solid var(--line);border-left:0;box-shadow:8px 0 24px rgba(74,56,36,.18);
+}
+body.dock-left .mini::before{left:auto;right:0;border-radius:3px 0 0 3px}
+body.dock-left .mini .mini-open{transform:scaleX(-1)}
+body.dock-float .mini{
+  right:3px;border-radius:18px;border:1px solid var(--line);
+  box-shadow:0 8px 22px rgba(74,56,36,.2);
+}
+body.dock-float .mini::before{top:auto;bottom:6px;left:50%;width:22px;height:3px;transform:translateX(-50%);border-radius:3px}
+body.dock-top .mini,
+body.dock-bottom .mini{
+  flex-direction:row;width:auto;height:58px;padding:6px 10px 6px 14px;gap:10px;
+  top:auto;bottom:auto;right:auto;left:50%;transform:translateX(-50%);
+  border:1px solid var(--line);
+}
+body.dock-top .mini{top:0;border-top:0;border-radius:0 0 18px 18px;box-shadow:0 8px 24px rgba(74,56,36,.18)}
+body.dock-bottom .mini{bottom:0;border-bottom:0;border-radius:18px 18px 0 0;box-shadow:0 -8px 24px rgba(74,56,36,.18)}
+body.dock-top .mini::before,
+body.dock-bottom .mini::before{left:16px;right:16px;top:0;bottom:auto;width:auto;height:3px;border-radius:0 0 3px 3px}
+body.dock-bottom .mini::before{top:auto;bottom:0;border-radius:3px 3px 0 0}
+body.dock-top .mini .mini-char,
+body.dock-bottom .mini .mini-char{width:36px;height:36px;flex:0 0 auto}
+body.dock-top .mini b,
+body.dock-bottom .mini b{font-size:13px}
+body.dock-top .mini .mini-open,
+body.dock-bottom .mini .mini-open{width:30px;height:30px;flex:0 0 auto}
+body.dock-top .mini .mini-open{transform:rotate(-90deg)}
+body.dock-bottom .mini .mini-open{transform:rotate(90deg)}
+html[data-theme="dark"] body.dock-left .mini,
+html[data-theme="dark"] body.dock-float .mini,
+html[data-theme="dark"] body.dock-top .mini,
+html[data-theme="dark"] body.dock-bottom .mini{box-shadow:0 6px 20px rgba(0,0,0,.45)}

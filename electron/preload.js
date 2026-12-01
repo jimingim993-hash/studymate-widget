@@ -22,6 +22,9 @@ contextBridge.exposeInMainWorld('studymate', {
   setCollapsed: (v) => ipcRenderer.send('win:collapse', !!v),
   isCollapsed: () => ipcRenderer.invoke('win:isCollapsed'),
   onCollapsed: (cb) => ipcRenderer.on('collapsed', (_e, v) => cb(!!v)),
+  /* 접은 상자 모양 (v1.4.14) — right / left / top / bottom / float */
+  getMiniDock: () => ipcRenderer.invoke('win:miniDock'),
+  onMiniDock: (cb) => ipcRenderer.on('mini-dock', (_e, v) => cb(String(v || 'right'))),
 
   togglePin: () => ipcRenderer.invoke('win:togglePin'),
   isPinned: () => ipcRenderer.invoke('win:isPinned'),

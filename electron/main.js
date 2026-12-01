@@ -4,12 +4,13 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, screen, nativeImage, Notificati
 const path = require('node:path');
 const fs = require('node:fs');
 
-const APP_VERSION = '1.4.13';
+const APP_VERSION = '1.4.14';
 
 const WIN_W = 400;
 const WIN_H = 740;
 const MINI_W = 64;
 const MINI_H = 246;
+const MINI_HW = 172;              // 위·아래에 붙인 가로 막대의 폭 (v1.4.14)
 
 /* ── 데이터 폴더 세대 분리 (v1.2.0) ─────────────────────────────
    구버전(1.0.x·1.1.x)은 %APPDATA%\StudyMate 를 썼다. 같은 폴더를 그대로 쓰면
@@ -52,6 +53,9 @@ let pinned = false;
 let miniOnTop = null;
 const miniTopOn = () => miniOnTop !== false;
 let normalBounds = null;
+/* 접은 상자를 놓은 자리·모양 (v1.4.14) — right / left / top / bottom / float */
+let miniDock = 'right';
+let miniPos = null;               // { x, y, dock } — 다시 접을 때 그 자리·모양으로
 let usingLocalBuild = false;      // 내장 버전으로 실행 중인지
 let loadedRemoteVersion = '';     // 웹 화면으로 실행 중이면 그 버전 (같은 버전으로 또 새로고침하지 않게)
 let checkingRemote = false;       // 웹 버전 확인이 진행 중인지 (5분 주기·F5가 겹치지 않게)
@@ -193,7 +197,7 @@ function resolveBounds(st) {
 function saveState() {
   if (!win) return;
   const b = collapsed ? (normalBounds || defaultBounds()) : win.getBounds();
-  writeJSON(STATE_FILE, { bounds: b, pinned, collapsed, miniOnTop, versionSeen: APP_VERSION });
+  writeJSON(STATE_FILE, { bounds: b, pinned, collapsed, miniOnTop, mini: miniPos, versionSeen: APP_VERSION });
 }
 
 /* ── 창 ───────────────────────────────────── */
@@ -202,6 +206,7 @@ function createWindow() {
   const b = resolveBounds(st);
   pinned = !!st.pinned;
   miniOnTop = typeof st.miniOnTop === 'boolean' ? st.miniOnTop : null;
+  miniPos = st.mini && Number.isFinite(st.mini.x) && Number.isFinite(st.mini.y) && MINI_DOCKS.includes(st.mini.dock) ? st.mini : null;
   collapsed = false;
 
   win = new BrowserWindow({
@@ -372,11 +377,53 @@ function fitMiniBounds(b) {
   if (area.y + area.height - (y + h) <= SNAP_PX) y = area.y + area.height - h;
   return { x, y, width: w, height: h };
 }
+/* ── 놓는 방향에 따라 모양 바꾸기 (v1.4.14) ──
+   오른쪽·왼쪽 가장자리 → 세로 막대(붙은 쪽은 각지게), 위·아래 가장자리 → 가로 막대,
+   가장자리에 안 붙으면 네 모서리가 둥근 떠 있는 카드. 모서리(두 변에 붙음)에서는 지금 모양을 유지하는 쪽. */
+const MINI_DOCKS = ['right', 'left', 'top', 'bottom', 'float'];
+function miniSizeFor(dock) {
+  /* 가로 막대는 내용(캐릭터·시간·돈·펼치기) 폭에 맞춰 — 남는 투명 칸이 뒤 창 클릭을 막지 않게 */
+  return dock === 'top' || dock === 'bottom' ? { width: MINI_HW, height: MINI_W } : { width: MINI_W, height: MINI_H };
+}
+function dockOf(b, area, horizontalNow) {
+  const L = b.x <= area.x, R = b.x + b.width >= area.x + area.width;
+  const T = b.y <= area.y, B = b.y + b.height >= area.y + area.height;
+  const side = L ? 'left' : R ? 'right' : '';
+  const tb = T ? 'top' : B ? 'bottom' : '';
+  if (side && tb) return horizontalNow ? tb : side;
+  return side || tb || 'float';
+}
+/* 놓인 자리(b)를 보고 모양을 정해, 그 모양 크기로 가장자리에 맞춘 자리를 돌려준다 */
+function placeMini(b, prefer) {
+  const center = { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) };
+  let area;
+  try { area = screen.getDisplayNearestPoint(center).workArea; } catch { area = null; }
+  if (!area) return { bounds: b, dock: prefer || miniDock };
+  const fitted = fitMiniBounds(b);
+  const dock = prefer || dockOf(fitted, area, b.width > b.height);
+  const sz = miniSizeFor(dock);
+  const clampX = (x) => Math.min(Math.max(x, area.x), area.x + area.width - sz.width);
+  const clampY = (y) => Math.min(Math.max(y, area.y), area.y + area.height - sz.height);
+  let x = clampX(Math.round(center.x - sz.width / 2)), y = clampY(Math.round(center.y - sz.height / 2));
+  if (dock === 'left') x = area.x;
+  if (dock === 'right') x = area.x + area.width - sz.width;
+  if (dock === 'top') y = area.y;
+  if (dock === 'bottom') y = area.y + area.height - sz.height;
+  return { bounds: { x, y, width: sz.width, height: sz.height }, dock };
+}
+function setMiniDock(dock) {
+  miniDock = dock;
+  if (win && !win.isDestroyed() && win.webContents) win.webContents.send('mini-dock', dock);
+}
 function keepMiniOnScreen() {
   if (!win || win.isDestroyed() || !collapsed) return;
   const b = win.getBounds();
-  const f = fitMiniBounds(b);
+  const p = placeMini(b);
+  const f = p.bounds;
   if (f.x !== b.x || f.y !== b.y || f.width !== b.width || f.height !== b.height) win.setBounds(f);
+  if (p.dock !== miniDock) setMiniDock(p.dock);
+  miniPos = { x: f.x, y: f.y, dock: p.dock };
+  saveState();
 }
 
 function setCollapsed(next) {
@@ -384,12 +431,16 @@ function setCollapsed(next) {
   if (next) {
     normalBounds = win.getBounds();
     const d = screen.getDisplayMatching(normalBounds).workArea;
-    win.setBounds({
-      x: d.x + d.width - MINI_W,
-      y: Math.round(d.y + d.height / 2 - MINI_H / 2),
-      width: MINI_W,
-      height: MINI_H
-    });
+    /* 마지막에 놓았던 자리·모양이 아직 화면 안이면 거기로, 아니면 오른쪽 가운데 */
+    let placed = null;
+    if (miniPos) {
+      const sz = miniSizeFor(miniPos.dock);
+      const cand = { x: miniPos.x, y: miniPos.y, width: sz.width, height: sz.height };
+      if (isBoundsVisible(cand)) placed = placeMini(cand, miniPos.dock);
+    }
+    if (!placed) placed = { bounds: { x: d.x + d.width - MINI_W, y: Math.round(d.y + d.height / 2 - MINI_H / 2), width: MINI_W, height: MINI_H }, dock: 'right' };
+    win.setBounds(placed.bounds);
+    setMiniDock(placed.dock);
   } else {
     const b = normalBounds || defaultBounds();
     win.setBounds(b);
@@ -740,6 +791,7 @@ function bindIpc() {
   ipcMain.handle('win:isCollapsed', () => collapsed);
   ipcMain.handle('win:togglePin', () => { setPinned(!pinned); return pinned; });
   ipcMain.handle('win:isPinned', () => pinned);
+  ipcMain.handle('win:miniDock', () => miniDock);
   /* 접었을 때 항상 위에 — null(아직 안 고름) / true / false */
   ipcMain.handle('win:getMiniOnTop', () => miniOnTop);
   ipcMain.handle('win:setMiniOnTop', (_e, v) => {
