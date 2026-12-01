@@ -11,6 +11,10 @@ contextBridge.exposeInMainWorld('studymate', {
   save: (json) => ipcRenderer.send('data:save', json),
   dataPath: () => ipcRenderer.invoke('app:dataPath'),
 
+  /* 동기화 코드 (userData/sync-config.json) — 내장·웹 화면이 함께 쓴다 (v1.4.4) */
+  loadSync: () => ipcRenderer.invoke('sync:load'),
+  saveSync: (v) => ipcRenderer.send('sync:save', v),
+
   /* 창 제어 */
   setCollapsed: (v) => ipcRenderer.send('win:collapse', !!v),
   isCollapsed: () => ipcRenderer.invoke('win:isCollapsed'),

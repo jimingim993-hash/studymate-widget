@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.3';
+  const APP_VERSION = '1.4.4';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -2354,6 +2354,31 @@
     try {
       localStorage.setItem(SYNC_CFG_KEY, JSON.stringify({ code: syncCfg.code, lastOkAt: syncCfg.lastOkAt }));
     } catch (e) {}
+    /* PC 앱: 내장 화면·웹 화면이 같은 코드를 보도록 앱 데이터 폴더에도 적는다 (v1.4.4) */
+    try {
+      if (window.studymate && window.studymate.saveSync) {
+        window.studymate.saveSync({ code: syncCfg.code, lastOkAt: syncCfg.lastOkAt });
+      }
+    } catch (e) {}
+  }
+  /* PC 앱의 공용 동기화 코드 파일을 읽어 이 화면에 맞춘다 (v1.4.4)
+     - 파일에 코드가 있으면 그쪽이 기준(다른 출처 화면에서 연결·해제한 것도 따른다)
+     - 파일이 비어 있고 이 화면에만 코드가 있으면 파일로 올려 둔다 */
+  async function loadDesktopSyncCfg() {
+    if (!(window.studymate && window.studymate.loadSync)) return;
+    let f = null;
+    try { f = await window.studymate.loadSync(); } catch (e) { f = null; }
+    if (f && typeof f.code === 'string') {
+      const code = normSyncCode(f.code);
+      if (code !== syncCfg.code) {
+        syncCfg.code = code;
+        syncCfg.lastOkAt = Math.max(Number(f.lastOkAt) || 0, code ? syncCfg.lastOkAt : 0);
+        try { localStorage.setItem(SYNC_CFG_KEY, JSON.stringify({ code: syncCfg.code, lastOkAt: syncCfg.lastOkAt })); } catch (e) {}
+      }
+    } else if (syncCfg.code) {
+      saveSyncCfg();
+    }
+    syncState = syncOn() ? 'idle' : 'off';
   }
   function normSyncCode(v) {
     return String(v == null ? '' : v).trim().toLowerCase().replace(/\s+/g, '-').slice(0, 64);
@@ -3004,6 +3029,7 @@
   async function boot() {
     document.documentElement.classList.toggle('has-bridge', !!window.studymate);
     loadSyncCfg();
+    await loadDesktopSyncCfg();
     let raw = null;
     if (window.studymate && window.studymate.load) {
       try { raw = await window.studymate.load(); } catch (e) {}

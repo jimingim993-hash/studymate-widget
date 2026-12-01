@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, screen, nativeImage, Notificati
 const path = require('node:path');
 const fs = require('node:fs');
 
-const APP_VERSION = '1.4.3';
+const APP_VERSION = '1.4.4';
 
 const WIN_W = 400;
 const WIN_H = 740;
@@ -24,6 +24,9 @@ app.setPath('userData', DATA_DIR);
 
 const DATA_FILE = path.join(DATA_DIR, 'studymate-data.json');
 const STATE_FILE = path.join(DATA_DIR, 'window-state.json');
+/* 동기화 코드 (v1.4.4) — 화면의 localStorage 는 출처마다 따로라(내장 file:// ↔ 웹 https://)
+   한쪽에서 연결한 코드가 다른 쪽에서는 '미연결'로 보였다. PC 앱에서는 이 파일 하나를 함께 쓴다. */
+const SYNC_FILE = path.join(DATA_DIR, 'sync-config.json');
 
 /* 구버전이 기록을 두던 자리들 (productName/name 어느 쪽을 따라도 잡히게) */
 const LEGACY_DATA_FILES = [
@@ -86,6 +89,33 @@ function importLegacyData() {
     }
   }
   return false;
+}
+
+/* 1.4.3 이하에서 웹 화면(https)으로 연결해 둔 동기화 코드를 한 번만 찾아 온다.
+   그 코드는 웹 출처의 localStorage(LevelDB)에만 있어 내장 화면에서는 읽을 수 없으므로,
+   sync-config.json 이 아직 없을 때만 LevelDB 파일에서 가장 최근 값을 골라 옮긴다.
+   (연결 해제 후에는 파일이 이미 있으므로 되살아나지 않는다) */
+function migrateSyncCode() {
+  if (fs.existsSync(SYNC_FILE)) return readJSON(SYNC_FILE, null);
+  let best = null;
+  try {
+    const dir = path.join(DATA_DIR, 'Local Storage', 'leveldb');
+    const files = fs.readdirSync(dir).filter((f) => /\.(log|ldb)$/i.test(f));
+    const re = /\{"code":"([a-z0-9가-힣._-]{4,64})","lastOkAt":(\d{1,16})\}/g;
+    for (const f of files) {
+      const text = fs.readFileSync(path.join(dir, f)).toString('latin1');
+      let m;
+      while ((m = re.exec(text))) {
+        const at = Number(m[2]) || 0;
+        if (!best || at > best.lastOkAt) best = { code: m[1], lastOkAt: at };
+      }
+    }
+  } catch (err) { /* 예전 저장소가 없으면 새로 연결하면 된다 */ }
+  if (best) {
+    writeJSON(SYNC_FILE, { code: best.code, lastOkAt: best.lastOkAt, savedAt: Date.now() });
+    console.log('[studymate] 예전 웹 화면의 동기화 코드를 가져옴');
+  }
+  return best;
 }
 
 /* 버전 비교: 1.2.0 < 1.2.1 < 1.3.0 < 1.3.1 */
@@ -299,6 +329,14 @@ function createWindow() {
   });
   win.on('show', () => { focusWindow(); });
 
+  /* 접힌 위젯은 다른 창으로 넘어가도 사라지지 않게 (v1.4.4)
+     — 전체 화면 앱이 켜지며 맨 위 순서를 가져가면 다시 올리고, 최소화(Win+D 등)되면 되살린다 */
+  win.on('blur', () => { if (collapsed) setTimeout(applyOnTop, 150); });
+  win.on('minimize', () => {
+    if (!collapsed) return;
+    setTimeout(() => { if (win && !win.isDestroyed()) { win.restore(); applyOnTop(); } }, 50);
+  });
+
   win.on('moved', () => { if (!collapsed) saveState(); });
 
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -324,13 +362,30 @@ function setCollapsed(next) {
     win.setBounds(b);
   }
   collapsed = next;
+  applyOnTop();
   if (win.webContents) win.webContents.send('collapsed', collapsed);
   saveState();
 }
 
+/* 맨 위에 두기 (v1.4.4)
+   - 접힌 상태: '고정'과 상관없이 항상 맨 위 — 다른 창·전체 화면 앱으로 넘어가도 오른쪽 끝에 계속 보인다.
+     'screen-saver' 레벨이라 작업 표시줄·전체 화면 창보다도 위에 뜬다.
+   - 펼친 상태: 사용자가 고른 '고정' 그대로 */
+function applyOnTop() {
+  if (!win || win.isDestroyed()) return;
+  if (collapsed) {
+    win.setAlwaysOnTop(true, 'screen-saver');
+    try { win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch (err) { /* Windows 에선 효과 없음 */ }
+    win.moveTop();
+  } else {
+    try { win.setVisibleOnAllWorkspaces(false); } catch (err) { /* 무시 */ }
+    win.setAlwaysOnTop(pinned, 'floating');
+  }
+}
+
 function setPinned(next) {
   pinned = !!next;
-  if (win) win.setAlwaysOnTop(pinned, 'floating');
+  applyOnTop();
   if (win && win.webContents) win.webContents.send('pin-changed', pinned);
   saveState();
   refreshTrayMenu();
@@ -541,6 +596,20 @@ function createTray() {
 /* ── IPC ──────────────────────────────────── */
 function bindIpc() {
   ipcMain.handle('data:load', () => readText(DATA_FILE));
+
+  /* 동기화 코드 — 내장·웹 화면이 함께 쓰는 파일 (v1.4.4). 없으면 null */
+  ipcMain.handle('sync:load', () => {
+    const v = migrateSyncCode();
+    return v && typeof v.code === 'string' ? { code: v.code.slice(0, 64), lastOkAt: Number(v.lastOkAt) || 0 } : null;
+  });
+  ipcMain.on('sync:save', (_e, v) => {
+    if (!v || typeof v !== 'object') return;
+    writeJSON(SYNC_FILE, {
+      code: typeof v.code === 'string' ? v.code.slice(0, 64) : '',
+      lastOkAt: Number(v.lastOkAt) || 0,
+      savedAt: Date.now()
+    });
+  });
 
   ipcMain.on('data:save', (_e, json) => {
     pendingData = json;
