@@ -128,6 +128,9 @@ need(js.includes("rpc('bug_submit'"), 'app/app.js 가 bug_submit RPC 로 제보�
 need(/function bugCodeMasked\(\)[\s\S]{0,200}?c\.slice\(0, 2\)[\s\S]{0,40}?c\.slice\(-2\)/.test(js), '동기화 코드는 앞 2·뒤 2글자만 보내야 해요');
 need(/\.bug-in\{[^}]*font-size:16px/.test(css), '오류 제보 입력칸 글자 크기가 16px 이상이 아니에요');
 
+/* v1.4.10 — app.js 가 문법 오류 없이 읽히는지 (한 글자 실수로 앱 전체가 멈추지 않게) */
+try { new Function(js); } catch (e) { errors.push('app/app.js 에 문법 오류가 있어요: ' + e.message); }
+
 if (errors.length) {
   console.error('빌드 중단 — 내장 app/ 이 최신 버전이 아니에요:');
   errors.forEach((e) => console.error('  · ' + e));

@@ -3090,6 +3090,7 @@
     if (!row) return;
     const sup = notiSupported();
     row.hidden = !sup; if (hint) hint.hidden = !sup;
+    if ($('notiDiagRow')) $('notiDiagRow').hidden = !sup;
     if (!sup) return;
     const pref = notiPref();
     const perm = Notification.permission;
@@ -3100,6 +3101,51 @@
       : on ? '켬 — 공부하는 동안 알림창에 오늘 시간·번 돈이 떠요. 일시정지하면 사라져요.'
            : '끔 — 켜면 다른 앱을 써도 알림창에서 공부 시간을 볼 수 있어요.';
   }
+  /* 🔍 알림 점검 (v1.4.10) — 폰에서 어디서 막히는지 한눈에 보이게, 시험 알림까지 띄워 본다 */
+  async function runNotiDiag() {
+    const out = $('notiDiag');
+    if (!out) return;
+    const ua = navigator.userAgent || '';
+    const lines = [];
+    const add = (k, v) => { lines.push(`${k}: ${v}`); out.textContent = lines.join('\n'); };
+    out.hidden = false;
+    add('앱 버전', 'v' + APP_VERSION);
+    let standalone = false;
+    try { standalone = window.matchMedia('(display-mode: standalone)').matches || !!navigator.standalone; } catch (e) {}
+    add('실행', standalone ? '홈 화면에 설치한 앱' : '브라우저 탭');
+    const sb = /SamsungBrowser\/([\d.]+)/.exec(ua), ch = /Chrome\/(\d+)/.exec(ua), an = /Android ([\d.]+)/.exec(ua);
+    const br = sb ? '삼성 인터넷 ' + sb[1]
+      : ch ? '크롬 ' + ch[1]
+      : /Safari/.test(ua) ? '사파리' : '기타';
+    add('브라우저', br + (an ? ' · 안드로이드 ' + an[1] : ''));
+    add('알림 지원', typeof Notification !== 'undefined' ? '예' : '아니요');
+    if (typeof Notification === 'undefined') return;
+    const permKo = { granted: '허용됨', denied: '거부됨(폰·브라우저 설정에서 막힘)', default: '아직 안 물음' };
+    add('알림 권한', permKo[Notification.permission] || Notification.permission);
+    add('이 기기 설정', notiPref() === 'on' ? '켬' : notiPref() === 'off' ? '끔' : '아직 안 고름');
+    let reg = null;
+    try {
+      reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, rj) => setTimeout(() => rj(new Error('5초 안에 준비 안 됨')), 5000))]);
+      add('서비스워커', reg && reg.active ? '준비됨' : '없음');
+    } catch (e) { add('서비스워커', '문제 — ' + ((e && e.message) || e)); }
+    if (Notification.permission === 'default') {
+      add('권한 요청', '요청하는 중…');
+      const r = await askNotiPermission();
+      lines.pop(); add('권한 요청 결과', permKo[r] || r);
+    }
+    if (Notification.permission !== 'granted') { add('결론', '알림 권한이 허용되지 않았어요 — 위 안내대로 폰 설정에서 허용해 주세요'); return; }
+    if (!reg || !reg.showNotification) { add('결론', '서비스워커가 없어 알림을 띄울 수 없어요 — 앱을 완전히 닫았다 다시 열어 주세요'); return; }
+    try {
+      await reg.showNotification('🔍 공부메이트 알림 점검', { body: '이 알림이 보이면 정상이에요', tag: 'studymate-test', silent: false, icon: 'icons/icon-192.png' });
+      const shown = await reg.getNotifications({ tag: 'studymate-test' });
+      add('시험 알림', shown.length ? '띄움 ✓ (알림창을 확인해 보세요)' : '띄웠지만 목록에 없음 — 폰의 앱 알림 채널이 꺼져 있을 수 있어요');
+      add('결론', shown.length ? '알림이 동작해요 — [켬]을 눌러 두면 공부할 때 시간이 떠요' : '폰 설정 → 앱 → 공부메이트(또는 크롬) → 알림의 세부 항목도 모두 켜 주세요');
+    } catch (e) {
+      add('시험 알림', '실패 — ' + ((e && (e.name + ': ' + e.message)) || e));
+      add('결론', '알림을 띄우지 못했어요 — 이 화면을 캡처해 알려 주세요');
+    }
+  }
+
   /* 처음 시작을 누를 때 한 번 묻는다 */
   function maybeAskNoti() {
     if (!notiSupported() || notiPref() !== null || Notification.permission === 'denied') return;
@@ -3120,6 +3166,12 @@
       box.hidden = true;
       if (b.dataset.askNoti === 'on') await enableNoti();
       else { setNotiPref('off'); renderNotiSeg(); toast('설정에서 언제든 켤 수 있어요'); }
+    });
+    if ($('notiDiagBtn')) $('notiDiagBtn').addEventListener('click', (e) => { e.preventDefault(); runNotiDiag(); });
+    if ($('notiDiagCopy')) $('notiDiagCopy').addEventListener('click', async (e) => {
+      e.preventDefault();
+      const t = ($('notiDiag') || {}).textContent || '';
+      toast(t && await copyText(t) ? '점검 결과를 복사했어요' : '먼저 [알림 점검]을 눌러 주세요');
     });
     /* 다른 앱으로 넘어가는 순간 최신 숫자로 한 번 더 */
     document.addEventListener('visibilitychange', () => {

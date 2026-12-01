@@ -1059,3 +1059,13 @@ html[data-theme="dark"] .sync-warn{border-color:#6A4A35;background:color-mix(in 
   .pl-h{font-size:10px;line-height:18px}
   .pl-legend{font-size:11px}
 }
+
+/* ── 알림 점검 (v1.4.10) ── */
+.noti-diag{margin-top:6px}
+.noti-diag[hidden],.noti-diag-out[hidden]{display:none}
+.noti-diag-out{
+  margin:0;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);
+  font:9.5px/1.6 ui-monospace,Menlo,Consolas,monospace;color:var(--ink2);white-space:pre-wrap;word-break:break-all;
+  user-select:text;-webkit-user-select:text;
+}
+@media (max-width: 520px) and (pointer: coarse){ .noti-diag-out{font-size:11.5px} }
