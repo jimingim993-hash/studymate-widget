@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, screen, nativeImage, Notificati
 const path = require('node:path');
 const fs = require('node:fs');
 
-const APP_VERSION = '1.4.9';
+const APP_VERSION = '1.4.10';
 
 const WIN_W = 400;
 const WIN_H = 740;
@@ -701,7 +701,7 @@ function bindIpc() {
       if (pick.canceled || !pick.filePath) return { saved: false };
       pdfWin = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
       await pdfWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(String(html || '')));
-      const pdf = await pdfWin.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { marginType: 'default' } });
+      const pdf = await pdfWin.webContents.printToPDF({ pageSize: 'A4', landscape: true, preferCSSPageSize: true, printBackground: true });
       fs.writeFileSync(pick.filePath, pdf);
       shell.showItemInFolder(pick.filePath);
       return { saved: true, path: pick.filePath };

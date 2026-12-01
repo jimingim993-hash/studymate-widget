@@ -1042,3 +1042,20 @@ html[data-theme="dark"] .sync-warn{border-color:#6A4A35;background:color-mix(in 
 @media (display-mode: standalone){
   html,body{background:linear-gradient(180deg,var(--bg1) 0%,var(--bg2) 100%) fixed;background-color:var(--bg2)}
 }
+
+/* ── 10분 플래너 (v1.4.10) — 한 줄 1시간, 10분 칸 6개 ─────────── */
+.pl{display:flex;flex-direction:column;border-top:1px solid var(--line);margin-top:4px}
+.pl-row{display:grid;grid-template-columns:22px repeat(6,1fr);height:15px;border-bottom:1px solid var(--line)}
+.pl-h{font-size:8.5px;font-weight:600;color:var(--mute);line-height:15px;text-align:center;font-variant-numeric:tabular-nums;border-right:1px solid var(--line2)}
+.pl-c{display:block;border-right:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.pl-c.on{border-right-color:rgba(255,255,255,.35)}
+.pl-legend{display:flex;flex-wrap:wrap;gap:3px 9px;margin-top:5px;font-size:9px;color:var(--ink2)}
+.pl-lg{display:inline-flex;align-items:center;gap:4px}
+.pl-lg i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.tl-plan{margin:6px 0 0;max-height:260px;overflow-y:auto}
+.dd-plan{margin-top:2px}
+@media (max-width: 520px) and (pointer: coarse){
+  .pl-row{height:18px}
+  .pl-h{font-size:10px;line-height:18px}
+  .pl-legend{font-size:11px}
+}

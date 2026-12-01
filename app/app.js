@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.9';
+  const APP_VERSION = '1.4.10';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -1472,10 +1472,14 @@
     const out = [];
     for (const x of all) {
       const last = out[out.length - 1];
-      /* 겹치거나(두 기기가 함께 셈) 같은 과목으로 바로 이어지면 하나로 */
-      if (last && (x.s <= last.e || (x.sid === last.sid && x.s - last.e <= SESSION_GAP_MS))) {
-        if (x.e > last.e) last.e = x.e;
-        continue;
+      if (last) {
+        /* 같은 과목이 겹치거나(두 기기가 함께 셈) 90초 안에 이어지면 하나로 */
+        if (x.sid === last.sid && x.s - last.e <= SESSION_GAP_MS) { if (x.e > last.e) last.e = x.e; continue; }
+        /* 다른 과목이 겹치면 겹친 앞부분만 잘라 낸다 (바로 이어지는 다른 과목은 그대로 따로) */
+        if (x.s < last.e) {
+          if (x.e <= last.e) continue;
+          x.s = last.e;
+        }
       }
       out.push(x);
     }
@@ -1759,7 +1763,7 @@
     if (ddSes) {
       const list = sessionsOf(key);
       ddSes.innerHTML = list.length
-        ? `<div class="dd-tl">${timelineSvg(list, { h: 16 })}</div><div class="dd-ses">${list.map(r => `<span><b>${hm(r.s)}~${hm(r.e)}</b>${escapeHTML(r.n || '자유공부')}</span>`).join('')}</div>`
+        ? `<div class="dd-plan">${plannerHtml(key, { compact: true, list })}</div><div class="pl-legend">${plannerLegend(list)}</div><div class="dd-ses">${list.map(r => `<span><b>${hm(r.s)}~${hm(r.e)}</b>${escapeHTML(r.n || '자유공부')}</span>`).join('')}</div>`
         : '';
       ddSes.hidden = !list.length;
     }
@@ -2436,10 +2440,10 @@
     });
     const hint = $('tlHint');
     if (hint) hint.textContent = m === 'off'
-      ? '끔 — 공부 기록(몇 시부터 몇 시까지)은 그대로 남고 리포트에도 나와요.'
+      ? '끔 — 공부한 시간대는 그대로 기록돼 달력 아래 플래너와 PDF 리포트에 나와요.'
       : m === 'timeline'
-        ? '타임라인 — [일시정지]를 누르면 이번 공부를 몇 시부터 몇 시까지·얼마나 했는지 보여 줘요.'
-        : '+카메라 — 공부하는 동안 5초마다 한 장씩 찍어 빨리 감기 영상을 만들어요. 사진·영상은 이 기기에만 있어요.';
+        ? '플래너 — [일시정지]를 누르면 오늘 공부한 10분 칸을 과목 색으로 칠한 플래너를 보여 줘요.'
+        : '플래너+카메라 — 플래너와 함께, 공부하는 동안 5초마다 한 장씩 찍어 빨리 감기 영상도 만들어요. 사진·영상은 이 기기에만 있어요.';
   }
 
   /* ── 카메라 ── */
@@ -2603,7 +2607,8 @@
       <p class="tl-kicker">이번 공부</p>
       <p class="tl-range">${range || '방금 공부'}</p>
       <p class="tl-sum"><b>${fmtDur(sesSec)}</b> · ${won(sesWon)}</p>
-      <div class="tl-line">${timelineSvg(info.list)}</div>
+      <div class="tl-plan">${plannerHtml(info.key, { compact: true, list: info.list })}</div>
+      <div class="pl-legend">${plannerLegend(info.list)}</div>
       <p class="tl-today">오늘 합계 <b>${fmtDur(info.totalSec)}</b> · ${won(info.earned)} · 공부 구간 ${info.list.length}개</p>
       ${rows ? `<ul class="tl-list">${rows}</ul>` : ''}
       <div class="tl-video" id="tlVideoBox" ${withVideo ? '' : 'hidden'}>
@@ -2655,6 +2660,80 @@
     toast('타임랩스 영상을 저장했어요');
   }
 
+  /* ── 10분 플래너 (v1.4.10) — 한 줄에 1시간, 10분 칸 6개를 과목 색으로 칠한다 ──
+     한 칸(10분) 안에서 3분 이상 공부했으면 칠하고, 여러 과목이면 가장 오래 한 과목 색 */
+  const PL_COLORS = ['#7FAF8F', '#E3A27A', '#8EA7D9', '#D98FA8', '#C9B25C', '#9C8AD0', '#6FB7B7', '#D97F6F', '#A3B86C', '#E0A3C9'];
+  const PL_MIN_FILL = 180 * 1000;
+  function subjectColor(name) {
+    const n = String(name || '자유공부');
+    if (n === '자유공부') return '#B9AE9F';
+    const t = term();
+    const idx = (t.subjects || []).findIndex(s => s.name === n);
+    if (idx >= 0) return PL_COLORS[idx % PL_COLORS.length];
+    let h = 0;
+    for (let i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0;
+    return PL_COLORS[h % PL_COLORS.length];
+  }
+  function dayStartMs(key) { return new Date(key + 'T00:00:00').getTime(); }
+  /* 그 공부일의 칸 색: { 'h:c': {color, name} } · h 는 그날 0시 기준 시(24 이상이면 다음날 새벽) */
+  function plannerCells(key, list) {
+    const base = dayStartMs(key);
+    const cells = {};
+    list.forEach(r => {
+      const name = r.n || '자유공부';
+      let t = Math.floor((r.s - base) / 600000) * 600000 + base;
+      for (; t < r.e; t += 600000) {
+        const ov = Math.min(r.e, t + 600000) - Math.max(r.s, t);
+        if (ov <= 0) continue;
+        const slot = Math.round((t - base) / 600000);
+        const k = Math.floor(slot / 6) + ':' + (slot % 6);
+        const c = cells[k] || (cells[k] = { by: {} });
+        c.by[name] = (c.by[name] || 0) + ov;
+      }
+    });
+    Object.keys(cells).forEach(k => {
+      const by = cells[k].by;
+      const top = Object.keys(by).sort((a, b) => by[b] - by[a])[0];
+      const sum = Object.values(by).reduce((n, v) => n + v, 0);
+      if (sum >= PL_MIN_FILL) { cells[k].name = top; cells[k].color = subjectColor(top); }
+      else delete cells[k];
+    });
+    return cells;
+  }
+  /* 보여 줄 시간 범위 — 공부한 시간을 다 담고, 기본은 6시~24시 (compact 는 공부한 시간대만) */
+  function plannerRange(key, list, compact) {
+    const base = dayStartMs(key);
+    if (!list.length) return compact ? null : { from: 6, to: 24 };
+    const first = Math.floor((list[0].s - base) / 3600000);
+    const last = Math.ceil((list[list.length - 1].e - base) / 3600000);
+    if (compact) return { from: Math.max(0, first), to: Math.max(first + 2, Math.min(last, first + 30)) };
+    return { from: Math.max(0, Math.min(6, first)), to: Math.min(31, Math.max(24, last)) };
+  }
+  /* 플래너 표 (앱·PDF 공용 마크업) */
+  function plannerHtml(key, opts) {
+    const o = Object.assign({ compact: false, range: null, list: null }, opts || {});
+    const list = o.list || sessionsOf(key);
+    const rg = o.range || plannerRange(key, list, o.compact);
+    if (!rg) return '';
+    const cells = plannerCells(key, list);
+    let rows = '';
+    for (let h = rg.from; h < rg.to; h++) {
+      let cs = '';
+      for (let c = 0; c < 6; c++) {
+        const cell = cells[h + ':' + c];
+        cs += cell ? `<i class="pl-c on" style="background:${cell.color}" title="${pad(h % 24)}:${c}0 ${escapeHTML(cell.name)}"></i>` : '<i class="pl-c"></i>';
+      }
+      rows += `<div class="pl-row"><b class="pl-h">${pad(h % 24)}</b>${cs}</div>`;
+    }
+    return `<div class="pl">${rows}</div>`;
+  }
+  function plannerLegend(list) {
+    const by = {};
+    list.forEach(r => { const n = r.n || '자유공부'; by[n] = (by[n] || 0) + (r.e - r.s); });
+    return Object.keys(by).sort((a, b) => by[b] - by[a]).map(n =>
+      `<span class="pl-lg"><i style="background:${subjectColor(n)}"></i>${escapeHTML(n)} ${fmtDur(by[n] / 1000)}</span>`).join('');
+  }
+
   /* ── PDF 리포트 ── */
   function reportRange(kind) {
     const base = new Date(studyKey() + 'T12:00:00');
@@ -2704,90 +2783,137 @@
     const best = days.reduce((b, d) => (d.seconds > (b ? b.seconds : 0) ? d : b), null);
     const subj = {};
     days.forEach(d => Object.keys(d.subjects).forEach(n => {
-      const o = subj[n] || (subj[n] = { seconds: 0, earned: 0 });
-      o.seconds += d.subjects[n].seconds; o.earned += d.subjects[n].earned;
+      const o = subj[n] || (subj[n] = { seconds: 0 });
+      o.seconds += d.subjects[n].seconds;
     }));
-    const subjRows = Object.keys(subj).map(n => Object.assign({ n }, subj[n])).filter(r => r.seconds >= 60).sort((a, b) => b.seconds - a.seconds);
-    const maxDay = Math.max(1, ...days.map(d => d.seconds));
-    const maxSubj = Math.max(1, ...subjRows.map(r => r.seconds));
-    const dlabel = (k) => { const d = new Date(k + 'T12:00:00'); return `${d.getMonth() + 1}/${d.getDate()}(${WEEKDAYS[d.getDay()]})`; };
+    const subjRows = Object.keys(subj).map(n => ({ n, seconds: subj[n].seconds })).filter(r => r.seconds >= 60).sort((a, b) => b.seconds - a.seconds);
     const esc = escapeHTML;
-    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#8fb39b';
+    const dlabel = (k) => { const d = new Date(k + 'T12:00:00'); return `${d.getMonth() + 1}/${d.getDate()}`; };
+    const wlabel = (k) => WEEKDAYS[new Date(k + 'T12:00:00').getDay()];
+    const legend = subjRows.length
+      ? subjRows.map(r => `<span class="lg"><i style="background:${subjectColor(r.n)}"></i>${esc(r.n)} <b>${fmtDur(r.seconds)}</b> <em>${total ? Math.round(r.seconds / total * 100) : 0}%</em></span>`).join('')
+      : '<span class="lg">과목별 기록이 없어요</span>';
 
-    /* 날짜별 막대 */
-    const bw = R.monthly ? 18 : 60, gap = R.monthly ? 4 : 14, chH = 120;
-    const chW = days.length * (bw + gap);
-    const bars = days.map((d, i) => {
-      const h = Math.round(d.seconds / maxDay * (chH - 20));
-      const x = i * (bw + gap);
-      const dd = new Date(d.key + 'T12:00:00');
-      const lab = R.monthly ? String(dd.getDate()) : dlabel(d.key);
-      const val = d.seconds >= 60 ? (R.monthly ? (Math.round(d.seconds / 360) / 10) + 'h' : fmtDur(d.seconds)) : '';
-      return `<g><rect x="${x}" y="${chH - h}" width="${bw}" height="${h}" rx="3" fill="${accent}"/>`
-        + (val ? `<text x="${x + bw / 2}" y="${chH - h - 4}" font-size="${R.monthly ? 7 : 10}" text-anchor="middle" fill="#5d554c">${val}</text>` : '')
-        + `<text x="${x + bw / 2}" y="${chH + 13}" font-size="${R.monthly ? 8 : 10}" text-anchor="middle" fill="#8a8178">${lab}</text></g>`;
-    }).join('');
-
-    const subjHtml = subjRows.length ? subjRows.map(r => `
-      <tr><td class="sn">${esc(r.n)}</td><td class="bar"><i style="width:${(r.seconds / maxSubj * 100).toFixed(1)}%"></i></td>
-      <td class="num">${fmtDur(r.seconds)}</td><td class="num">${total ? Math.round(r.seconds / total * 100) : 0}%</td></tr>`).join('')
-      : '<tr><td colspan="4" class="empty">과목별 기록이 없어요</td></tr>';
-
-    const dayRows = days.filter(d => d.seconds >= 60 || d.memo || d.sessions.length).map(d => `
-      <tr><td class="dk">${dlabel(d.key)}</td>
-        <td class="tl">${d.sessions.length ? timelineSvg(d.sessions, { w: 260, h: 14, color: accent, bg: '#eee6da', labels: false }) : ''}
-          ${d.sessions.length ? `<div class="ses">${d.sessions.map(r => `${hm(r.s)}~${hm(r.e)} ${esc(r.n || '')}`).join(' · ')}</div>` : ''}
-          ${d.memo ? `<div class="memo">“${esc(d.memo)}”</div>` : ''}</td>
-        <td class="num">${fmtDur(d.seconds)}</td><td class="num">${won(d.earned)}</td></tr>`).join('')
-      || '<tr><td colspan="4" class="empty">이 기간에는 공부 기록이 없어요</td></tr>';
+    let body = '';
+    if (!R.monthly) {
+      /* ── 주간 플래너: 월~일 7칸, 한 줄에 1시간 · 10분 칸 6개 ── */
+      let from = 6, to = 24;
+      days.forEach(d => { const rg = plannerRange(d.key, d.sessions, false); if (rg) { from = Math.min(from, rg.from); to = Math.max(to, rg.to); } });
+      const cellsByDay = days.map(d => plannerCells(d.key, d.sessions));
+      let grid = '<div class="wk"><div class="wk-hcol"><div class="wk-head"></div>';
+      for (let h = from; h < to; h++) grid += `<div class="wk-h">${pad(h % 24)}</div>`;
+      grid += '<div class="wk-foot">합계</div><div class="wk-memo-h">한 줄 메모</div></div>';
+      days.forEach((d, i) => {
+        const today0 = d.key === studyKey();
+        grid += `<div class="wk-col${today0 ? ' today' : ''}"><div class="wk-head"><b>${wlabel(d.key)}</b> ${dlabel(d.key)}</div>`;
+        for (let h = from; h < to; h++) {
+          let cs = '';
+          for (let c = 0; c < 6; c++) {
+            const cell = cellsByDay[i][h + ':' + c];
+            cs += cell ? `<i style="background:${cell.color}"></i>` : '<i></i>';
+          }
+          grid += `<div class="wk-r">${cs}</div>`;
+        }
+        grid += `<div class="wk-foot">${d.seconds >= 60 ? fmtDur(d.seconds) : '—'}</div>`;
+        grid += `<div class="wk-memo">${d.memo ? esc(d.memo) : ''}</div></div>`;
+      });
+      grid += '</div>';
+      body = grid;
+    } else {
+      /* ── 월간 플래너: 달력 칸마다 공부 시간 · 24시간 막대(과목 색) · 한 줄 메모 ── */
+      const first = new Date(R.from + 'T12:00:00');
+      const lead = (first.getDay() + 6) % 7;     // 월요일 시작
+      const maxSec = Math.max(1, ...days.map(d => d.seconds));
+      let cal = '<div class="mo"><div class="mo-w">월</div><div class="mo-w">화</div><div class="mo-w">수</div><div class="mo-w">목</div><div class="mo-w">금</div><div class="mo-w sat">토</div><div class="mo-w sun">일</div>';
+      for (let i = 0; i < lead; i++) cal += '<div class="mo-d blank"></div>';
+      days.forEach(d => {
+        const dd = new Date(d.key + 'T12:00:00');
+        const cells = plannerCells(d.key, d.sessions);
+        let strip = '';
+        for (let h = 6; h < 30; h++) {
+          let best = null, cnt = {};
+          for (let c = 0; c < 6; c++) { const x = cells[h + ':' + c]; if (x) cnt[x.name] = (cnt[x.name] || 0) + 1; }
+          const top = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
+          if (top) best = subjectColor(top);
+          const fill = top ? Math.min(1, Object.values(cnt).reduce((n, v) => n + v, 0) / 6) : 0;
+          strip += best ? `<i style="background:${best};opacity:${(0.35 + fill * 0.65).toFixed(2)}"></i>` : '<i></i>';
+        }
+        const lv = d.seconds >= 60 ? Math.ceil(d.seconds / maxSec * 4) : 0;
+        cal += `<div class="mo-d lv${lv}${d.key === studyKey() ? ' today' : ''}">
+          <div class="mo-top"><b class="${dd.getDay() === 0 ? 'sun' : dd.getDay() === 6 ? 'sat' : ''}">${dd.getDate()}</b><span>${d.seconds >= 60 ? fmtDur(d.seconds) : ''}</span></div>
+          <div class="mo-strip">${strip}</div>
+          ${d.memo ? `<div class="mo-memo">${esc(d.memo)}</div>` : ''}
+        </div>`;
+      });
+      cal += '</div><p class="hint">막대 = 그날 6시~다음날 6시, 한 칸 1시간 · 진할수록 그 시간에 오래 공부했어요</p>';
+      body = cal;
+    }
 
     const n = new Date();
     return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(R.title)} ${R.from}~${R.to}</title>
 <style>
-  @page{size:A4;margin:14mm 12mm}
+  @page{size:A4 landscape;margin:10mm 10mm}
   *{box-sizing:border-box}
   body{font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;color:#2f2a25;margin:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .wrap{max-width:780px;margin:0 auto;padding:18px}
-  h1{font-size:22px;margin:0 0 2px;letter-spacing:-.02em}
-  .sub{color:#8a8178;font-size:12px;margin:0 0 16px}
-  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
-  .kpi{border:1px solid #eee6da;border-radius:12px;padding:10px 12px;background:#fdfaf5}
-  .kpi span{display:block;font-size:10.5px;color:#8a8178}
-  .kpi b{font-size:17px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-  h2{font-size:13px;margin:18px 0 8px;color:#5d554c}
-  table{width:100%;border-collapse:collapse;font-size:11.5px}
-  td{padding:6px 4px;border-bottom:1px solid #f1ebe2;vertical-align:top}
-  .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;width:76px}
-  .sn{width:120px;font-weight:600}
-  .bar i{display:block;height:9px;border-radius:5px;background:${accent};margin-top:3px}
-  .dk{width:76px;white-space:nowrap;font-weight:600}
-  .tl svg{display:block;height:14px}
-  .ses{font-size:10px;color:#8a8178;margin-top:3px;line-height:1.45}
-  .memo{font-size:10.5px;color:#5d554c;margin-top:2px}
-  .empty{color:#a39a90;text-align:center;padding:14px}
-  .foot{margin-top:20px;font-size:9.5px;color:#a39a90;text-align:center}
-  .print{position:fixed;right:14px;bottom:14px;border:0;border-radius:12px;padding:12px 16px;font-size:14px;font-weight:700;background:${accent};color:#fff;box-shadow:0 6px 16px rgba(0,0,0,.18)}
-  tr{break-inside:avoid}
+  .wrap{max-width:1100px;margin:0 auto;padding:16px}
+  .top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:10px}
+  h1{font-size:20px;margin:0;letter-spacing:-.02em}
+  .sub{color:#8a8178;font-size:11px;margin:2px 0 0}
+  .kpis{display:flex;gap:6px}
+  .kpi{border:1px solid #eee6da;border-radius:10px;padding:6px 10px;background:#fdfaf5;min-width:92px}
+  .kpi span{display:block;font-size:9.5px;color:#8a8178}
+  .kpi b{font-size:14px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 10px;font-size:10.5px}
+  .lg{display:inline-flex;align-items:center;gap:4px}
+  .lg i{width:10px;height:10px;border-radius:3px;display:inline-block}
+  .lg em{font-style:normal;color:#a39a90}
+  /* 주간 플래너 */
+  .wk{display:grid;grid-template-columns:26px repeat(7,1fr);gap:0 6px;font-variant-numeric:tabular-nums}
+  .wk-hcol,.wk-col{display:flex;flex-direction:column}
+  .wk-head{height:20px;font-size:10.5px;text-align:center;color:#5d554c;white-space:nowrap}
+  .wk-col.today .wk-head{color:#2f2a25;font-weight:700}
+  .wk-h{height:17px;font-size:8.5px;color:#a39a90;text-align:right;padding-right:3px;line-height:17px}
+  .wk-r{height:17px;display:grid;grid-template-columns:repeat(6,1fr);border-top:1px solid #efe7db;border-left:1px solid #efe7db}
+  .wk-r i{border-right:1px solid #f4eee5;display:block}
+  .wk-col .wk-r:last-of-type{border-bottom:1px solid #efe7db}
+  .wk-foot{height:20px;line-height:20px;font-size:10px;text-align:center;font-weight:700;color:#5d554c}
+  .wk-hcol .wk-foot{font-weight:400;color:#a39a90;font-size:8.5px;text-align:right;padding-right:3px}
+  .wk-memo-h{font-size:8.5px;color:#a39a90;text-align:right;padding-right:3px}
+  .wk-memo{min-height:42px;font-size:9.5px;line-height:1.4;color:#5d554c;border:1px dashed #e8dfd2;border-radius:6px;padding:4px 5px;word-break:keep-all;overflow-wrap:anywhere}
+  /* 월간 플래너 */
+  .mo{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+  .mo-w{font-size:10px;text-align:center;color:#8a8178;padding:2px 0}
+  .mo-w.sat,.mo-top .sat{color:#6F8FC9}.mo-w.sun,.mo-top .sun{color:#C9705F}
+  .mo-d{border:1px solid #eee6da;border-radius:8px;padding:4px 5px;min-height:74px;display:flex;flex-direction:column;gap:3px;background:#fff}
+  .mo-d.blank{border:0;background:none}
+  .mo-d.lv1{background:#fbf8f2}.mo-d.lv2{background:#f6f1e7}.mo-d.lv3{background:#f0e9db}.mo-d.lv4{background:#eae1cf}
+  .mo-d.today{outline:2px solid #2f2a25}
+  .mo-top{display:flex;justify-content:space-between;align-items:baseline;font-size:10px}
+  .mo-top b{font-size:11px}
+  .mo-top span{font-weight:700;color:#5d554c;font-variant-numeric:tabular-nums}
+  .mo-strip{display:grid;grid-template-columns:repeat(24,1fr);height:7px;border-radius:2px;overflow:hidden;background:#f1ebe2}
+  .mo-strip i{display:block}
+  .mo-memo{font-size:9px;line-height:1.35;color:#5d554c;word-break:keep-all;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .hint{font-size:9px;color:#a39a90;margin:6px 0 0}
+  .foot{margin-top:10px;font-size:9px;color:#a39a90;text-align:right}
+  .print{position:fixed;right:14px;bottom:14px;border:0;border-radius:12px;padding:12px 16px;font-size:14px;font-weight:700;background:#2f2a25;color:#fff;box-shadow:0 6px 16px rgba(0,0,0,.18)}
   @media print{.print{display:none}.wrap{padding:0}}
-  @media (max-width:520px){.kpis{grid-template-columns:repeat(2,1fr)}}
+  @media (max-width:760px){.top{flex-direction:column;align-items:flex-start}.kpis{flex-wrap:wrap}.wk{min-width:720px}.wrap{overflow-x:auto}}
 </style></head><body><div class="wrap">
-  <h1>📚 ${esc(R.title)}</h1>
-  <p class="sub">${R.from.replace(/-/g, '.')} ~ ${R.to.replace(/-/g, '.')} · 시급 ${won(S.settings.wage)} · 공부메이트 v${APP_VERSION}</p>
-  <div class="kpis">
-    <div class="kpi"><span>총 공부 시간</span><b>${fmtDur(total)}</b></div>
-    <div class="kpi"><span>번 돈</span><b>${won(earned)}</b></div>
-    <div class="kpi"><span>공부한 날</span><b>${studied.length}일 / ${days.length}일</b></div>
-    <div class="kpi"><span>공부한 날 평균</span><b>${studied.length ? fmtDur(total / studied.length) : '0분'}</b></div>
+  <div class="top">
+    <div><h1>📚 ${esc(R.title)}</h1>
+      <p class="sub">${R.from.replace(/-/g, '.')} ~ ${R.to.replace(/-/g, '.')} · 시급 ${won(S.settings.wage)}${best && best.seconds >= 60 ? ` · 가장 많이 한 날 ${dlabel(best.key)}(${wlabel(best.key)}) ${fmtDur(best.seconds)}` : ''}</p></div>
+    <div class="kpis">
+      <div class="kpi"><span>총 공부 시간</span><b>${fmtDur(total)}</b></div>
+      <div class="kpi"><span>번 돈</span><b>${won(earned)}</b></div>
+      <div class="kpi"><span>공부한 날</span><b>${studied.length}/${days.length}일</b></div>
+      <div class="kpi"><span>하루 평균</span><b>${studied.length ? fmtDur(total / studied.length) : '0분'}</b></div>
+    </div>
   </div>
-  ${best && best.seconds >= 60 ? `<p class="sub">가장 많이 한 날 <b>${dlabel(best.key)}</b> · ${fmtDur(best.seconds)}</p>` : ''}
-  <h2>날짜별 공부 시간</h2>
-  <svg viewBox="-4 -4 ${chW + 8} ${chH + 22}" width="100%" role="img" aria-label="날짜별 공부 시간">${bars}</svg>
-  <h2>과목별</h2>
-  <table>${subjHtml}</table>
-  <h2>${R.monthly ? '날짜별 기록' : '날짜별 공부한 시간대 · 한 줄 메모'}</h2>
-  <table>${dayRows}</table>
-  <p class="foot">${keyOf(n)} ${hm(n.getTime())} 에 만든 리포트 · 공부메이트 StudyMate</p>
+  <div class="legend">${legend}</div>
+  ${body}
+  <p class="foot">${keyOf(n)} ${hm(n.getTime())} · 공부메이트 StudyMate v${APP_VERSION}</p>
 </div>
 <button class="print" onclick="window.print()">PDF로 저장</button>
 </body></html>`;
@@ -2825,7 +2951,7 @@
       const b = e.target.closest('[data-tl]');
       if (!b) return;
       setTlMode(b.dataset.tl);
-      toast(b.dataset.tl === 'off' ? '타임랩스를 껐어요' : b.dataset.tl === 'timeline' ? '공부를 멈추면 이번 공부 요약이 떠요' : '다음에 시작하면 카메라로 타임랩스를 찍어요');
+      toast(b.dataset.tl === 'off' ? '공부 플래너 카드를 껐어요' : b.dataset.tl === 'timeline' ? '공부를 멈추면 오늘 공부 플래너가 떠요' : '다음에 시작하면 플래너와 함께 카메라 타임랩스도 찍어요');
       if (b.dataset.tl !== 'camera' && tlStream) tlStopCamera();
       if (b.dataset.tl === 'camera' && S.timer.running) tlStartCamera();
     });
