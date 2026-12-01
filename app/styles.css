@@ -1138,3 +1138,7 @@ html[data-theme="dark"] .set-group{background:var(--card)}
   .set-fold-body .set-sub{font-size:11px;margin:14px 0 7px}
   .set-ver{font-size:9.5px;margin-top:12px}
 }
+
+/* 알림 허용 도움 (v1.4.12) */
+.noti-allow[hidden]{display:none}
+.noti-allow{margin-top:6px}

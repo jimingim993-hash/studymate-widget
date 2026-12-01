@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-theme="light" data-app-version="1.4.11">
+<html lang="ko" data-theme="light" data-app-version="1.4.12">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" id="viewport" content="width=400, initial-scale=1, viewport-fit=cover">
@@ -245,6 +245,10 @@
           <p class="hint desk-only" id="miniTopHint">켜면 접은 위젯이 다른 창·전체 화면 위에도 계속 보여요.</p>
           <div class="field" id="notiRow" hidden><label>알림에 공부 시간 띄우기</label><div class="seg"><button data-noti="on">켬</button><button data-noti="off">끔</button></div></div>
           <p class="hint" id="notiHint" hidden>켜면 다른 앱을 써도 알림창에서 공부 시간을 볼 수 있어요.</p>
+          <div class="noti-allow" id="notiAllowHelp" hidden>
+            <p class="hint">이 앱(삼성 인터넷으로 설치)에서는 알림 허용 창이 뜨지 않아요. 아래 버튼으로 <b>브라우저에서 한 번만 허용</b>하면 이 앱에도 그대로 적용돼요. 허용한 뒤 이 앱으로 돌아와 [켬]을 눌러 주세요.</p>
+            <button class="btn-ghost sm wide" id="notiAllowBtn">🌐 브라우저에서 허용하기</button>
+          </div>
           <div class="noti-diag" id="notiDiagRow" hidden>
             <div class="row-btns"><button class="btn-ghost" id="notiDiagBtn">🔍 알림 점검</button><button class="btn-ghost" id="notiDiagCopy">결과 복사</button></div>
             <pre class="noti-diag-out" id="notiDiag" hidden></pre>
@@ -333,7 +337,7 @@
 
             <h4 class="set-sub">도움 · 정보</h4>
             <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
-            <p class="set-ver" id="setVersion">공부메이트 StudyMate · v1.4.11</p>
+            <p class="set-ver" id="setVersion">공부메이트 StudyMate · v1.4.12</p>
           </div>
         </div>
       </div>
@@ -390,7 +394,7 @@
         </ol>
         <p class="keys">단축키 · Space 시작/일시정지 · D 다크 · F 접기 · Esc 화면 닫기</p>
         <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
-        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.4.11</p>
+        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.4.12</p>
       </div>
     </section>
 

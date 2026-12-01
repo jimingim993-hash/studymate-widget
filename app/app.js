@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.11';
+  const APP_VERSION = '1.4.12';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -3084,13 +3084,29 @@
   }
   /* 알림 켜기 — 권한 요청은 반드시 버튼 클릭 안에서 */
   /* 권한 요청 — 예전 브라우저(콜백 방식)도 받는다 */
+  /* 5초 안에 답이 없으면 'timeout' — 삼성 인터넷으로 설치한 앱은 허용 창을 띄우지 않고 멈춘다 (v1.4.12) */
   function askNotiPermission() {
     return new Promise((resolve) => {
+      let done = false;
+      const fin = (r) => { if (!done) { done = true; resolve(r); } };
+      setTimeout(() => fin(Notification.permission === 'default' ? 'timeout' : Notification.permission), 5000);
       try {
-        const p = Notification.requestPermission((r) => resolve(r));
-        if (p && typeof p.then === 'function') p.then(resolve, () => resolve(Notification.permission));
-      } catch (e) { resolve(Notification.permission); }
+        const p = Notification.requestPermission((r) => fin(r));
+        if (p && typeof p.then === 'function') p.then(fin, () => fin(Notification.permission));
+      } catch (e) { fin(Notification.permission); }
     });
+  }
+  const inStandaloneApp = () => { try { return window.matchMedia('(display-mode: standalone)').matches || !!navigator.standalone; } catch (e) { return false; } };
+  /* 설치한 앱에서 허용 창이 안 뜰 때 — 같은 주소를 브라우저 탭으로 열어 거기서 허용 (권한은 주소마다라 앱에도 적용) */
+  function openAllowInBrowser() {
+    const url = location.origin + location.pathname + '?allowNoti=1';
+    let w = null;
+    try { w = window.open(url, '_blank'); } catch (e) { w = null; }
+    if (!w) { try { location.href = url; } catch (e) {} }
+  }
+  function showAllowHelp(show) {
+    const box = $('notiAllowHelp');
+    if (box) box.hidden = !show;
   }
   async function enableNoti() {
     if (!notiSupported()) { toast('이 브라우저는 알림을 지원하지 않아요'); return false; }
@@ -3100,12 +3116,18 @@
     if (perm !== 'granted') {
       setNotiPref('off');
       renderNotiSeg();
+      if (perm === 'timeout') {
+        showAllowHelp(true);
+        toast(inStandaloneApp() ? '이 앱에서는 허용 창이 안 떠요 · [브라우저에서 허용하기]를 눌러 주세요' : '허용 창이 뜨지 않았어요 · 아래 안내를 봐 주세요');
+        return false;
+      }
       toast(perm === 'denied'
         ? '알림이 꺼져 있어요 · 아래 안내대로 폰 설정에서 알림을 허용해 주세요'
         : '알림 허용 창이 닫혔어요 · [켬]을 다시 누르고 [허용]을 골라 주세요');
       return false;
     }
     setNotiPref('on');
+    showAllowHelp(false);
     renderNotiSeg();
     /* 켜진 걸 바로 확인할 수 있게 시험 알림 한 번 (공부 중이면 바로 공부 알림) */
     if (S.timer.running) showLiveNoti(true);
@@ -3182,7 +3204,8 @@
     if (Notification.permission === 'default') {
       add('권한 요청', '요청하는 중…');
       const r = await askNotiPermission();
-      lines.pop(); add('권한 요청 결과', permKo[r] || r);
+      lines.pop(); add('권한 요청 결과', r === 'timeout' ? '허용 창이 뜨지 않음 (5초 무응답)' : (permKo[r] || r));
+      if (r === 'timeout') { showAllowHelp(true); add('결론', '이 앱에서는 허용 창이 안 떠요 — 아래 [브라우저에서 허용하기]를 눌러 브라우저에서 한 번 허용해 주세요'); return; }
     }
     if (Notification.permission !== 'granted') { add('결론', '알림 권한이 허용되지 않았어요 — 위 안내대로 폰 설정에서 허용해 주세요'); return; }
     if (!reg || !reg.showNotification) { add('결론', '서비스워커가 없어 알림을 띄울 수 없어요 — 앱을 완전히 닫았다 다시 열어 주세요'); return; }
@@ -3204,6 +3227,21 @@
     if (box) box.hidden = false;
   }
   function bindNoti() {
+    if ($('notiAllowBtn')) $('notiAllowBtn').addEventListener('click', (e) => { e.preventDefault(); openAllowInBrowser(); });
+    /* 브라우저 탭에서 ?allowNoti=1 로 열렸으면: 허용 안내 창을 바로 띄운다 (버튼을 눌러야 허용 창이 뜬다) */
+    try {
+      if (new URLSearchParams(location.search).get('allowNoti') === '1' && notiSupported() && Notification.permission !== 'granted') {
+        const box = $('askNoti');
+        if (box) {
+          const t = box.querySelector('#askNotiTitle'); if (t) t.textContent = '여기서 알림을 허용해 주세요';
+          box.hidden = false;
+        }
+      }
+      if (new URLSearchParams(location.search).get('allowNoti') === '1' && notiSupported() && Notification.permission === 'granted') {
+        setNotiPref('on');
+        setTimeout(() => toast('알림이 허용돼 있어요 · 홈 화면의 공부메이트 앱으로 돌아가면 돼요'), 600);
+      }
+    } catch (e) {}
     const row = $('notiRow');
     if (row) row.addEventListener('click', (e) => {
       const b = e.target.closest('[data-noti]');
