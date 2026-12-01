@@ -1042,3 +1042,72 @@ html[data-theme="dark"] .sync-warn{border-color:#6A4A35;background:color-mix(in 
 @media (display-mode: standalone){
   html,body{background:linear-gradient(180deg,var(--bg1) 0%,var(--bg2) 100%) fixed;background-color:var(--bg2)}
 }
+
+/* ── 설정 창 정리 (v1.4.10) ────────────────────────────────────
+   설정 항목이 15개를 넘어 한 화면에 다 보이지 않아 복잡해 보였다는 피드백.
+   · 기본 설정(테마·화면·알림·목표·시급·D-day)은 그대로 펼쳐 두고
+   · 기록·부가 기능 / 동기화·백업 은 접었다 펴는 상자로 묶는다.
+   항목 자체(id·동작)는 하나도 지우지 않고 자리만 다시 묶었다. */
+.sheet-body.settings{padding-top:12px}
+.set-group{
+  border:1px solid var(--line);border-radius:15px;background:var(--card2);
+  padding:10px 12px 6px;
+}
+.set-group .set-h{margin:0 0 2px;font-size:10px;color:var(--accent-deep);font-weight:700;letter-spacing:.02em}
+.set-group .field{padding:8px 0}
+.set-group .field:last-child{border-bottom:0}
+.set-group .hint{margin:4px 0 6px}
+.set-split{height:1px;background:var(--line);margin:8px -4px}
+
+.set-fold{
+  margin-top:8px;border:1px solid var(--line);border-radius:15px;
+  background:var(--card);overflow:hidden;
+  transition:border-color .18s,background .18s;
+}
+.set-fold.open{border-color:var(--line2);background:var(--card)}
+.set-fold-head{
+  display:flex;align-items:center;gap:9px;width:100%;
+  padding:11px 12px;text-align:left;border-radius:15px;
+  -webkit-app-region:no-drag !important;
+  transition:background .18s;
+}
+.set-fold-head:hover{background:var(--card2)}
+.set-fold-head:active{background:var(--accent-soft)}
+.set-fold-head .sf-emo{font-size:13px;line-height:1;flex:0 0 auto;opacity:.9}
+.set-fold-head .sf-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.set-fold-head .sf-main b{font-size:10.5px;font-weight:700;letter-spacing:-.01em;color:var(--ink)}
+.set-fold-head .sf-main i{
+  font-style:normal;font-size:8.5px;color:var(--mute);line-height:1.3;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.set-fold-head .sf-arrow{flex:0 0 auto;font-size:10px;color:var(--mute);transition:transform .22s ease}
+.set-fold.open .set-fold-head .sf-arrow{transform:rotate(180deg)}
+.set-fold.open .set-fold-head{background:var(--card2);border-radius:15px 15px 0 0}
+.set-fold-body{padding:2px 12px 12px;border-top:1px solid var(--line)}
+.set-fold-body[hidden]{display:none}
+.set-fold-body .set-sub{margin:12px 0 6px;font-size:9.5px;color:var(--ink2);font-weight:700}
+.set-fold-body .set-sub:first-child{margin-top:10px}
+.set-fold-body .hint{margin:5px 0 8px}
+.set-fold-body .row-btns{margin-bottom:6px}
+.set-fold-body .sync-box{padding:0;border:0;background:none;border-radius:0}
+.set-fold-body .sync-row{margin-top:6px}
+.set-ver{
+  margin:10px 0 0;font-size:8.5px;color:var(--mute);text-align:center;
+  letter-spacing:-.01em;font-variant-numeric:tabular-nums;
+}
+html[data-theme="dark"] .set-group{background:var(--card)}
+
+@media (max-width: 520px) and (pointer: coarse){
+  .set-group{padding:12px 14px 8px;border-radius:17px}
+  .set-group .set-h{font-size:11.5px}
+  .set-group .field{padding:11px 0}
+  .set-group .hint{margin:5px 0 8px}
+  .set-fold-head{padding:14px 14px;gap:10px}
+  .set-fold-head .sf-emo{font-size:16px}
+  .set-fold-head .sf-main b{font-size:12.5px}
+  .set-fold-head .sf-main i{font-size:10px}
+  .set-fold-head .sf-arrow{font-size:12px}
+  .set-fold-body{padding:2px 14px 16px}
+  .set-fold-body .set-sub{font-size:11px;margin:14px 0 7px}
+  .set-ver{font-size:9.5px;margin-top:12px}
+}
