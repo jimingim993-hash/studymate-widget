@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.12';
+  const APP_VERSION = '1.4.13';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -37,7 +37,22 @@
     sky:      { name: '하늘',   main: '#86AFCB', deep: '#4E7F9F' },
     gold:     { name: '골드',   main: '#D9A441', deep: '#98701F' }
   };
-  const BADGE_PRESETS = ['오늘도 화이팅', '기말 D-8', '오늘도 화이팅', '집중 모드', '한 걸음씩', '스스로에게 선물', '조용히 쌓이는 중'];
+  /* 배지 문구 — 'D-day'는 고정 글자가 아니라 설정의 D-day 날짜로 매일 계산한다 (v1.4.13)
+     (예전 프리셋 '기말 D-8' 은 날짜가 지나도 그대로라 아래 '오늘 번 돈'의 D-day 와 어긋났다) */
+  const BADGE_DDAY = '__dday__';
+  const BADGE_PRESETS = ['오늘도 화이팅', BADGE_DDAY, '집중 모드', '한 걸음씩', '스스로에게 선물', '조용히 쌓이는 중'];
+  /* '기말 D-8'·'자격증 D-12'·'시험 D-DAY' 처럼 날짜를 박아 둔 배지는 자동 D-day 로 바꾼다 */
+  const FIXED_DDAY_RE = /(^|\s)D[-+]\d+$|D-DAY$/i;
+  function badgeText() {
+    const b = S.settings.badge || '오늘도 화이팅';
+    if (b === BADGE_DDAY) return ddayText() || 'D-day를 설정해 주세요';
+    return b;
+  }
+  function badgeLabel(b) {
+    if (b !== BADGE_DDAY) return b;
+    const t = ddayText();
+    return t ? `📅 D-day 자동 (${t})` : '📅 D-day 자동';
+  }
 
   /* ─────────────── 오늘의 공부 명언 ───────────────
      공부·집중·노력·실행·도전에 관한 명언 366개를 1년 366일 매일 다르게 보여 준다.
@@ -760,6 +775,8 @@
     base.settings = Object.assign(base.settings, raw.settings || {});
     /* 설정을 마지막으로 바꾼 시각 (v1.4.8) — 동기화 때 더 나중에 바꾼 기기의 설정을 쓴다 */
     base.settingsAt = Number(raw.settingsAt) || 0;
+    /* v1.4.13 — 날짜를 박아 둔 배지('기말 D-8')는 자동 D-day 로 */
+    if (typeof base.settings.badge === 'string' && FIXED_DDAY_RE.test(base.settings.badge.trim())) base.settings.badge = BADGE_DDAY;
     base.memos = Array.isArray(raw.memos) ? raw.memos : [];
     base.todos = Array.isArray(raw.todos) ? raw.todos : [];
     base.goals = Array.isArray(raw.goals) ? raw.goals : [];
@@ -882,7 +899,7 @@
     $('miniChar').innerHTML = charMarkup(key);
     if ($('decoPreview')) {
       $('decoPreview').innerHTML = `<div style="width:44px;height:44px">${charMarkup(key)}</div>
-        <div class="pv"><b>${escapeHTML(S.settings.badge || '오늘도 화이팅')}</b>
+        <div class="pv"><b>${escapeHTML(badgeText())}</b>
         <span>시급 ${won(S.settings.wage)} · 하루 ${fmtHours(S.settings.goalHours)}</span></div>`;
       const sv = $('decoPreview').querySelector('svg');
       if (sv) { sv.style.width = '44px'; sv.style.height = '44px'; }
@@ -897,8 +914,9 @@
     const chips = $('badgeList');
     const all = [...new Set([...BADGE_PRESETS, S.settings.badge].filter(Boolean))];
     chips.innerHTML = all.map(b =>
-      `<button data-badge="${escapeAttr(b)}" class="${b === S.settings.badge ? 'on' : ''}">${escapeHTML(b)}</button>`).join('');
+      `<button data-badge="${escapeAttr(b)}" class="${b === S.settings.badge ? 'on' : ''}">${escapeHTML(badgeLabel(b))}</button>`).join('');
     $('badgeCustom').value = BADGE_PRESETS.includes(S.settings.badge) ? '' : S.settings.badge;
+    if ($('badgeCustom')) $('badgeCustom').placeholder = '직접 쓰기 (날짜는 📅 D-day 자동을 골라 주세요)';
     $('colorList').innerHTML = Object.keys(ACCENTS).map(k =>
       `<button data-accent="${k}" class="${k === S.settings.accent ? 'on' : ''}"
         style="background:${ACCENTS[k].main}" title="${ACCENTS[k].name}"></button>`).join('');
@@ -950,7 +968,7 @@
     $('subjNow').classList.toggle('free', !selSubject);
     $('termName').textContent = term().name;
     $('clock').innerHTML = `<b>${h}</b><i>시간</i><b>${pad(m)}</b><i>분</i><em>${pad(sec)}초</em>`;
-    $('goalChip').textContent = S.settings.badge || '오늘도 화이팅';
+    $('goalChip').textContent = badgeText();
     $('pctText').textContent = pctText;
     $('leftText').textContent = leftText;
     $('lapBadge').textContent = lapBadge;
@@ -2276,7 +2294,8 @@
     });
     $('badgeCustom').addEventListener('input', (e) => {
       const v = e.target.value.trim();
-      S.settings.badge = v || '오늘도 화이팅';
+      /* 'D-8' 같은 날짜를 직접 쓰면 매일 바뀌는 자동 D-day 로 */
+      S.settings.badge = v ? (FIXED_DDAY_RE.test(v) ? BADGE_DDAY : v) : '오늘도 화이팅';
       save(); applyCharacter(); renderHero();
       [...$('badgeList').children].forEach(c => c.classList.toggle('on', c.dataset.badge === S.settings.badge));
     });
