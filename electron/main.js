@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, screen, nativeImage, Notificati
 const path = require('node:path');
 const fs = require('node:fs');
 
-const APP_VERSION = '1.4.8';
+const APP_VERSION = '1.4.9';
 
 const WIN_W = 400;
 const WIN_H = 740;
@@ -686,6 +686,32 @@ function createTray() {
 /* ── IPC ──────────────────────────────────── */
 function bindIpc() {
   ipcMain.handle('data:load', () => readText(DATA_FILE));
+
+  /* 공부 리포트 → PDF 파일 (v1.4.9). 보이지 않는 창에 그려 printToPDF 로 만들고, 저장 위치를 묻는다 */
+  ipcMain.handle('report:pdf', async (_e, html, name) => {
+    const { dialog, shell } = require('electron');
+    let pdfWin = null;
+    try {
+      const safe = String(name || '공부메이트-리포트.pdf').replace(/[\\/:*?"<>|]/g, '_');
+      const pick = await dialog.showSaveDialog(win && !win.isDestroyed() ? win : undefined, {
+        title: '공부 리포트 저장',
+        defaultPath: path.join(app.getPath('documents'), safe),
+        filters: [{ name: 'PDF', extensions: ['pdf'] }]
+      });
+      if (pick.canceled || !pick.filePath) return { saved: false };
+      pdfWin = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
+      await pdfWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(String(html || '')));
+      const pdf = await pdfWin.webContents.printToPDF({ pageSize: 'A4', printBackground: true, margins: { marginType: 'default' } });
+      fs.writeFileSync(pick.filePath, pdf);
+      shell.showItemInFolder(pick.filePath);
+      return { saved: true, path: pick.filePath };
+    } catch (err) {
+      console.error('[studymate] PDF 만들기 실패', err);
+      return { saved: false, error: String((err && err.message) || err) };
+    } finally {
+      if (pdfWin && !pdfWin.isDestroyed()) pdfWin.destroy();
+    }
+  });
 
   /* 동기화 코드 — 내장·웹 화면이 함께 쓰는 파일 (v1.4.4). 없으면 null */
   ipcMain.handle('sync:load', () => {

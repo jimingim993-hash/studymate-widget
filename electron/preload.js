@@ -11,6 +11,9 @@ contextBridge.exposeInMainWorld('studymate', {
   save: (json) => ipcRenderer.send('data:save', json),
   dataPath: () => ipcRenderer.invoke('app:dataPath'),
 
+  /* 공부 리포트 PDF 저장 (v1.4.9) */
+  exportPdf: (html, name) => ipcRenderer.invoke('report:pdf', String(html || ''), String(name || '')),
+
   /* 동기화 코드 (userData/sync-config.json) — 내장·웹 화면이 함께 쓴다 (v1.4.4) */
   loadSync: () => ipcRenderer.invoke('sync:load'),
   saveSync: (v) => ipcRenderer.send('sync:save', v),

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-theme="light" data-app-version="1.4.8">
+<html lang="ko" data-theme="light" data-app-version="1.4.9">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" id="viewport" content="width=400, initial-scale=1, viewport-fit=cover">
@@ -60,6 +60,7 @@
           <span class="head-right">
             <button class="termchip" id="termBtn" title="학기 전환 · 이름 바꾸기"><span id="termName">2026-2학기</span><i>▾</i></button>
             <span class="goalchip" id="goalChip">3시간</span>
+            <span class="tl-rec" id="tlRec" hidden title="공부 타임랩스 촬영 중">● 타임랩스</span>
           </span>
         </div>
         <div class="hero-body">
@@ -133,6 +134,7 @@
         <div class="day-detail">
           <div class="dd-head"><b id="ddTitle">11월 30일 (월)</b><span id="ddStat">0분 · ₩0</span></div>
           <div class="dd-subj" id="ddSubj"></div>
+          <div class="dd-sessions" id="ddSessions" hidden></div>
           <div class="dd-events" id="ddEvents"></div>
           <form class="dd-add" id="ddAddForm">
             <input id="ddEventInput" maxlength="30" placeholder="일정 추가 (예: 기말 12/8)">
@@ -289,6 +291,14 @@
         <p class="hint" id="notiHint" hidden>켜면 다른 앱을 써도 알림창에서 공부 시간을 볼 수 있어요.</p>
         <p class="hint desk-only" id="miniTopHint">켜면 접은 위젯이 다른 창·전체 화면 위에도 계속 보여요.</p>
         <div class="divider"></div>
+        <h4>🎞️ 공부 타임랩스</h4>
+        <div class="seg tl-seg" id="tlSeg"><button data-tl="off">끔</button><button data-tl="timeline">타임라인</button><button data-tl="camera">+카메라</button></div>
+        <p class="hint" id="tlHint">끔 — 공부 기록(몇 시부터 몇 시까지)은 그대로 남고 리포트에도 나와요.</p>
+        <h4>📄 공부 리포트 (PDF)</h4>
+        <div class="row-btns"><button class="btn-ghost" data-report="week">이번 주</button><button class="btn-ghost" data-report="lastweek">지난 주</button></div>
+        <div class="row-btns"><button class="btn-ghost" data-report="month">이번 달</button><button class="btn-ghost" data-report="lastmonth">지난 달</button></div>
+        <p class="hint">총 공부 시간·번 돈·날짜별 막대·과목별·몇 시부터 몇 시까지·한 줄 메모를 담아요. PC 앱은 바로 PDF로, 웹·폰은 리포트를 열어 [PDF로 저장]을 누르면 돼요.</p>
+        <div class="divider"></div>
         <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
       </div>
     </section>
@@ -344,9 +354,18 @@
         </ol>
         <p class="keys">단축키 · Space 시작/일시정지 · D 다크 · F 접기 · Esc 화면 닫기</p>
         <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
-        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.4.8</p>
+        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.4.9</p>
       </div>
     </section>
+
+    <!-- 공부 끝 요약 · 타임랩스 영상 (v1.4.9) -->
+    <div class="ask tl-card" id="tlCard" hidden role="dialog" aria-modal="true" aria-label="이번 공부 요약">
+      <div class="ask-card">
+        <div class="tl-head"><b>수고했어요 👏</b><button class="tl-x" data-tl-close="1" aria-label="닫기">✕</button></div>
+        <div class="tl-body"></div>
+        <button class="ask-no btn-ghost" data-tl-close="1">닫기</button>
+      </div>
+    </div>
 
     <!-- 웹·폰에서 처음 시작할 때 한 번 묻는다 (v1.4.7) — 설정에서 언제든 바꿀 수 있다 -->
     <div class="ask" id="askNoti" hidden role="dialog" aria-modal="true" aria-labelledby="askNotiTitle">
