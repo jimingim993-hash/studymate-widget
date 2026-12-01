@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-theme="light" data-app-version="1.4.5">
+<html lang="ko" data-theme="light" data-app-version="1.4.6">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" id="viewport" content="width=400, initial-scale=1, viewport-fit=cover">
@@ -280,6 +280,8 @@
         <p class="hint" id="savePath">이 브라우저에 자동 저장돼요.</p>
         <div class="divider"></div>
         <div class="field"><label>테마</label><div class="seg" id="themeSeg"><button data-theme-set="light">라이트</button><button data-theme-set="dark">다크</button></div></div>
+        <div class="field desk-only"><label>접었을 때 항상 위에</label><div class="seg" id="miniTopSeg"><button data-mini-top="on">켬</button><button data-mini-top="off">끔</button></div></div>
+        <p class="hint desk-only" id="miniTopHint">켜면 접은 위젯이 다른 창·전체 화면 위에도 계속 보여요.</p>
         <div class="divider"></div>
         <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
       </div>
@@ -336,9 +338,22 @@
         </ol>
         <p class="keys">단축키 · Space 시작/일시정지 · D 다크 · F 접기 · Esc 화면 닫기</p>
         <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
-        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.4.5</p>
+        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.4.6</p>
       </div>
     </section>
+
+    <!-- 처음 접을 때 한 번 묻는다 (v1.4.6) — 설정에서 언제든 바꿀 수 있다 -->
+    <div class="ask" id="askTop" hidden role="dialog" aria-modal="true" aria-labelledby="askTopTitle">
+      <div class="ask-card">
+        <b id="askTopTitle">접었을 때 계속 띄울까요?</b>
+        <p>다른 창이나 전체 화면(영상·PPT)으로 넘어가도 오른쪽 끝의 작은 위젯이 계속 보여요.</p>
+        <div class="ask-btns">
+          <button class="ask-yes" data-ask-top="on">계속 띄우기</button>
+          <button class="ask-no btn-ghost" data-ask-top="off">다른 창에 가려져도 돼요</button>
+        </div>
+        <p class="ask-note">설정 → '접었을 때 항상 위에'에서 언제든 바꿀 수 있어요</p>
+      </div>
+    </div>
 
   </div>
 </div>

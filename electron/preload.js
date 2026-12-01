@@ -24,6 +24,10 @@ contextBridge.exposeInMainWorld('studymate', {
   isPinned: () => ipcRenderer.invoke('win:isPinned'),
   onPinChanged: (cb) => ipcRenderer.on('pin-changed', (_e, v) => cb(!!v)),
 
+  /* 접었을 때 항상 위에 (v1.4.6) — null 이면 아직 안 고름 */
+  getMiniOnTop: () => ipcRenderer.invoke('win:getMiniOnTop'),
+  setMiniOnTop: (v) => ipcRenderer.invoke('win:setMiniOnTop', !!v),
+
   hideToTray: () => ipcRenderer.send('win:hide'),
   quit: () => ipcRenderer.send('app:quit')
 });

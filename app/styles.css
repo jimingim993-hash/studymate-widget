@@ -947,3 +947,26 @@ html[data-theme="dark"] .sc-rn-ok{color:#1F1B17}
   .sc-rename input{height:40px}
   .sc-rename button{height:38px;padding:0 12px;font-size:12px}
 }
+
+/* ── 접었을 때 항상 위에 (v1.4.6) — PC 앱에서만 ─────────────── */
+html:not(.has-bridge) .desk-only{display:none !important}
+.ask{
+  position:absolute;inset:0;z-index:40;border-radius:24px;
+  display:flex;align-items:center;justify-content:center;padding:18px;
+  background:color-mix(in srgb,var(--ink) 28%,transparent);
+  -webkit-app-region:no-drag;
+}
+.ask[hidden]{display:none}
+.ask-card{
+  width:100%;max-width:320px;border-radius:18px;padding:16px 16px 12px;
+  background:var(--card);border:1px solid var(--line);box-shadow:0 14px 34px rgba(40,30,20,.22);
+  display:flex;flex-direction:column;gap:8px;
+}
+.ask-card b{font-size:13px;letter-spacing:-.01em;color:var(--ink)}
+.ask-card p{margin:0;font-size:10.5px;line-height:1.55;color:var(--ink2)}
+.ask-btns{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.ask-yes{height:38px;border-radius:12px;background:var(--accent);color:#fff;font-size:12px;font-weight:700}
+html[data-theme="dark"] .ask-yes{color:#1F1B17}
+.ask-no{height:36px;border-radius:12px;font-size:11px}
+.ask-card .ask-note{font-size:9px;color:var(--mute);text-align:center}
+.ask,.ask *{-webkit-app-region:no-drag !important}

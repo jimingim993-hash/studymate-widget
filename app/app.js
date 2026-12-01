@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.5';
+  const APP_VERSION = '1.4.6';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -1755,6 +1755,7 @@
 
   /* ─────────────── 설정 ─────────────── */
   function renderSettings() {
+    refreshMiniTopSeg();
     const free = !(S.settings.goalHours > 0);
     $('setGoal').value = free ? 3 : S.settings.goalHours;
     $('goalRow').style.display = free ? 'none' : 'flex';
@@ -2046,6 +2047,7 @@
       if (e.target.closest('[data-open-bug]')) { e.preventDefault(); openSheet('bug'); }
     });
     bindBugSheet();
+    bindMiniTop();
     // 머리줄의 빈 곳(왼쪽 여백·제목 옆)을 눌러도 닫힌다 — 창 이동용 .spacer 만 그대로 둔다
     ['deco', 'settings', 'guide', 'term', 'bug'].forEach(n => {
       const head = document.querySelector('#sheet-' + n + ' .sheet-head');
@@ -2254,6 +2256,7 @@
     document.addEventListener('keydown', (e) => {
       /* Escape — 열린 시트(학기·꾸미기·설정·사용법)를 닫는다. 입력칸에 커서가 있어도 닫힌다 */
       if (e.key === 'Escape' && !e.isComposing) {
+        if ($('askTop') && !$('askTop').hidden) { e.preventDefault(); closeAskTop(); return; }
         if (sheetsOpen()) { e.preventDefault(); closeSheets(); }
         return;
       }
@@ -2309,13 +2312,83 @@
     });
   }
 
-  function toggleCollapse() {
+  async function toggleCollapse() {
     if (window.studymate && window.studymate.setCollapsed) {
       const next = !document.body.classList.contains('collapsed');
+      /* 처음 접을 때 '계속 띄울지' 한 번 묻는다 (v1.4.6) — 고른 뒤에 접는다 */
+      if (next && window.studymate.getMiniOnTop) {
+        let v = null;
+        try { v = await window.studymate.getMiniOnTop(); } catch (e) { v = false; }
+        if (v === null || v === undefined) { askMiniOnTop(() => window.studymate.setCollapsed(true)); return; }
+      }
       window.studymate.setCollapsed(next);
     } else {
       document.body.classList.toggle('collapsed');
       toast(document.body.classList.contains('collapsed') ? '접었어요 · 다시 누르면 펼쳐져요' : '펼쳤어요');
+    }
+  }
+
+  /* ── 접었을 때 항상 위에 (v1.4.6) — PC 앱 전용, 이 기기 설정(동기화 안 함) ── */
+  let askTopDone = null;
+  function askMiniOnTop(after) {
+    const box = $('askTop');
+    if (!box) { if (after) after(); return; }
+    askTopDone = after || null;
+    box.hidden = false;
+    const yes = box.querySelector('[data-ask-top="on"]');
+    if (yes) yes.focus({ preventScroll: true });
+  }
+  function closeAskTop() {
+    const box = $('askTop');
+    if (box) box.hidden = true;
+    askTopDone = null;
+  }
+  async function setMiniOnTop(on, quiet) {
+    if (!(window.studymate && window.studymate.setMiniOnTop)) return;
+    try { await window.studymate.setMiniOnTop(!!on); } catch (e) {}
+    renderMiniTopSeg(!!on);
+    if (!quiet) toast(on ? '접으면 다른 창 위에도 계속 떠요' : '접은 위젯이 다른 창에 가려질 수 있어요');
+  }
+  function renderMiniTopSeg(v) {
+    const seg = $('miniTopSeg');
+    if (!seg) return;
+    seg.querySelectorAll('[data-mini-top]').forEach(b => b.classList.toggle('on', v !== null && (b.dataset.miniTop === 'on') === v));
+    const hint = $('miniTopHint');
+    if (hint) hint.textContent = v === null
+      ? '아직 고르지 않았어요 — 처음 접을 때 물어볼게요. (그 전까지는 켬)'
+      : (v ? '켬 — 접은 위젯이 다른 창·전체 화면 위에도 계속 보여요.'
+           : '끔 — 접은 위젯이 다른 창에 가려질 수 있어요. (고정을 켜면 고정대로)');
+  }
+  async function refreshMiniTopSeg() {
+    if (!(window.studymate && window.studymate.getMiniOnTop)) return;
+    let v = null;
+    try { v = await window.studymate.getMiniOnTop(); } catch (e) {}
+    renderMiniTopSeg(typeof v === 'boolean' ? v : null);
+  }
+  function bindMiniTop() {
+    const seg = $('miniTopSeg');
+    if (seg) seg.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-mini-top]');
+      if (b) setMiniOnTop(b.dataset.miniTop === 'on');
+    });
+    const box = $('askTop');
+    if (box) {
+      box.addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-ask-top]');
+        if (!b) {
+          /* 카드 밖(어두운 곳)을 누르면 고르지 않고 닫는다 — 접지도 않는다 */
+          if (e.target === box) closeAskTop();
+          return;
+        }
+        const after = askTopDone;
+        await setMiniOnTop(b.dataset.askTop === 'on', true);
+        closeAskTop();
+        toast('설정에서 언제든 바꿀 수 있어요');
+        if (after) after();
+      });
+      box.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAskTop(); }
+      });
     }
   }
 

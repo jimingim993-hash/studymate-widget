@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, screen, nativeImage, Notificati
 const path = require('node:path');
 const fs = require('node:fs');
 
-const APP_VERSION = '1.4.5';
+const APP_VERSION = '1.4.6';
 
 const WIN_W = 400;
 const WIN_H = 740;
@@ -47,6 +47,10 @@ let tray = null;
 let quitting = false;
 let collapsed = false;
 let pinned = false;
+/* 접었을 때 항상 맨 위 (v1.4.6) — true 켬 / false 끔 / null 아직 안 고름(처음 접을 때 화면에서 물어본다).
+   기기마다 다를 수 있어 동기화하지 않고 window-state.json 에만 둔다. 안 골랐으면 1.4.4 처럼 켬으로 동작. */
+let miniOnTop = null;
+const miniTopOn = () => miniOnTop !== false;
 let normalBounds = null;
 let usingLocalBuild = false;      // 내장 버전으로 실행 중인지
 let loadedRemoteVersion = '';     // 웹 화면으로 실행 중이면 그 버전 (같은 버전으로 또 새로고침하지 않게)
@@ -189,7 +193,7 @@ function resolveBounds(st) {
 function saveState() {
   if (!win) return;
   const b = collapsed ? (normalBounds || defaultBounds()) : win.getBounds();
-  writeJSON(STATE_FILE, { bounds: b, pinned, collapsed, versionSeen: APP_VERSION });
+  writeJSON(STATE_FILE, { bounds: b, pinned, collapsed, miniOnTop, versionSeen: APP_VERSION });
 }
 
 /* ── 창 ───────────────────────────────────── */
@@ -197,6 +201,7 @@ function createWindow() {
   const st = readJSON(STATE_FILE, {});
   const b = resolveBounds(st);
   pinned = !!st.pinned;
+  miniOnTop = typeof st.miniOnTop === 'boolean' ? st.miniOnTop : null;
   collapsed = false;
 
   win = new BrowserWindow({
@@ -331,9 +336,9 @@ function createWindow() {
 
   /* 접힌 위젯은 다른 창으로 넘어가도 사라지지 않게 (v1.4.4)
      — 전체 화면 앱이 켜지며 맨 위 순서를 가져가면 다시 올리고, 최소화(Win+D 등)되면 되살린다 */
-  win.on('blur', () => { if (collapsed) setTimeout(applyOnTop, 150); });
+  win.on('blur', () => { if (collapsed && miniTopOn()) setTimeout(applyOnTop, 150); });
   win.on('minimize', () => {
-    if (!collapsed) return;
+    if (!collapsed || !miniTopOn()) return;
     setTimeout(() => { if (win && !win.isDestroyed()) { win.restore(); applyOnTop(); } }, 50);
   });
 
@@ -367,13 +372,13 @@ function setCollapsed(next) {
   saveState();
 }
 
-/* 맨 위에 두기 (v1.4.4)
-   - 접힌 상태: '고정'과 상관없이 항상 맨 위 — 다른 창·전체 화면 앱으로 넘어가도 오른쪽 끝에 계속 보인다.
-     'screen-saver' 레벨이라 작업 표시줄·전체 화면 창보다도 위에 뜬다.
-   - 펼친 상태: 사용자가 고른 '고정' 그대로 */
+/* 맨 위에 두기 (v1.4.4 · v1.4.6 설정)
+   - 접힌 상태 + '접었을 때 항상 위에' 켬: '고정'과 상관없이 항상 맨 위 — 다른 창·전체 화면 앱으로
+     넘어가도 오른쪽 끝에 계속 보인다. 'screen-saver' 레벨이라 작업 표시줄·전체 화면 창보다도 위.
+   - 그 밖(펼친 상태, 또는 설정 끔): 사용자가 고른 '고정' 그대로 */
 function applyOnTop() {
   if (!win || win.isDestroyed()) return;
-  if (collapsed) {
+  if (collapsed && miniTopOn()) {
     win.setAlwaysOnTop(true, 'screen-saver');
     try { win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch (err) { /* Windows 에선 효과 없음 */ }
     win.moveTop();
@@ -624,6 +629,14 @@ function bindIpc() {
   ipcMain.handle('win:isCollapsed', () => collapsed);
   ipcMain.handle('win:togglePin', () => { setPinned(!pinned); return pinned; });
   ipcMain.handle('win:isPinned', () => pinned);
+  /* 접었을 때 항상 위에 — null(아직 안 고름) / true / false */
+  ipcMain.handle('win:getMiniOnTop', () => miniOnTop);
+  ipcMain.handle('win:setMiniOnTop', (_e, v) => {
+    miniOnTop = !!v;
+    applyOnTop();
+    saveState();
+    return miniOnTop;
+  });
   /* v1.4.2 — ×는 '트레이로 숨기기'가 아니라 완전 종료 */
   ipcMain.on('win:hide', () => quitApp());
   ipcMain.on('app:quit', () => quitApp());
