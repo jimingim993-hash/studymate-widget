@@ -1179,3 +1179,25 @@ html[data-theme="dark"] body.dock-left .mini,
 html[data-theme="dark"] body.dock-float .mini,
 html[data-theme="dark"] body.dock-top .mini,
 html[data-theme="dark"] body.dock-bottom .mini{box-shadow:0 6px 20px rgba(0,0,0,.45)}
+
+/* ── 접은 상자는 어느 방향이든 둥근 네모 (v1.4.14) ───────────────
+   가장자리에서 3px 띄워 네 모서리가 모두 둥글게 보이게 한다 */
+body.collapsed .mini,
+body.dock-right .mini,
+body.dock-left .mini,
+body.dock-float .mini,
+body.dock-top .mini,
+body.dock-bottom .mini{
+  border-radius:18px;border:1px solid var(--line);
+}
+body.dock-right .mini,body.collapsed:not(.dock-left):not(.dock-top):not(.dock-bottom):not(.dock-float) .mini{right:3px}
+body.dock-left .mini{left:3px}
+body.dock-top .mini{top:3px}
+body.dock-bottom .mini{bottom:3px}
+body.collapsed .mini::before{border-radius:3px}
+body.dock-right .mini::before,body.collapsed:not(.dock-left):not(.dock-top):not(.dock-bottom):not(.dock-float) .mini::before{left:3px}
+body.dock-left .mini::before{right:3px}
+body.dock-top .mini::before{top:3px}
+body.dock-bottom .mini::before{bottom:3px}
+body.collapsed .mini{box-shadow:0 6px 18px rgba(74,56,36,.2)}
+html[data-theme="dark"] body.collapsed .mini{box-shadow:0 6px 18px rgba(0,0,0,.45)}
