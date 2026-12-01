@@ -3,8 +3,26 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.2';
+  const APP_VERSION = '1.4.3';
   window.STUDYMATE_VERSION = APP_VERSION;
+
+  /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
+  const BUG_LOG_MAX = 20;
+  const bugLogs = [];
+  function pushBugLog(line) {
+    const t = new Date();
+    const hh = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0') + ':' + String(t.getSeconds()).padStart(2, '0');
+    bugLogs.push(hh + ' ' + String(line || '').replace(/\s+/g, ' ').slice(0, 300));
+    if (bugLogs.length > BUG_LOG_MAX) bugLogs.splice(0, bugLogs.length - BUG_LOG_MAX);
+  }
+  window.addEventListener('error', (e) => {
+    const where = e && e.filename ? ` @${String(e.filename).split('/').pop()}:${e.lineno || 0}:${e.colno || 0}` : '';
+    pushBugLog(`[error] ${(e && e.message) || 'unknown'}${where}`);
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    const r = e && e.reason;
+    pushBugLog(`[reject] ${(r && (r.stack || r.message)) || String(r)}`);
+  });
   const WAGE_DEFAULT = 10320;
   const KEY = 'studymate.v1';
   const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -677,8 +695,31 @@
       id: (x.id && String(x.id)) || uid(),
       text: String(x.text).trim().slice(0, 80),
       done: !!x.done,
-      created: x.created || Date.now()
+      created: x.created || Date.now(),
+      ...(typeof x.day === 'string' && x.day ? { day: x.day } : {})
     }));
+  }
+
+  /* 할 일은 '그 공부일' 몫이다 (v1.4.3) — 공부일(기본 오전 7시 경계)이 바뀌면 지난 할 일은 자동으로 비운다.
+     예전 할 일에는 day 가 없으므로 만든 시각으로 공부일을 계산한다. 앱이 꺼져 있던 동안 날짜가 지나도,
+     다른 기기 동기화로 어제 할 일이 다시 들어와도 여기서 걸러진다. */
+  function todoDay(x) {
+    return (x && typeof x.day === 'string' && x.day) ? x.day : studyKey(Number(x && x.created) || Date.now());
+  }
+  function purgeOldTodos() {
+    const k = studyKey();
+    let removed = 0;
+    const keep = (list) => {
+      if (!Array.isArray(list)) return [];
+      const out = list.filter(x => x && todoDay(x) === k);
+      removed += list.length - out.length;
+      return out;
+    };
+    termList().forEach(t => {
+      (t.subjects || []).forEach(s => { s.todos = keep(s.todos); });
+      t.freeTodos = keep(t.freeTodos);
+    });
+    return removed;
   }
 
   function normTerm(src, fallbackName) {
@@ -958,6 +999,7 @@
   let scardSig = '';
   let composing = false;             // 한글 IME 조합 중인가
   const collapsedCards = new Set();   // 접어 둔 과목 카드 (이번 실행 동안만 기억)
+  let editingSubject = null;          // 이름을 고치는 중인 과목 id (v1.4.3)
 
   /* 1시간 20분 / 45분 / 0분 */
   function fmtShort(sec) {
@@ -1015,15 +1057,22 @@
     const done = todos.filter(t => t.done).length;
     const pct = todos.length ? Math.round((done / todos.length) * 100) : 0;
     const closed = collapsedCards.has(sid);
-    return `<li class="scard${on ? ' on' : ''}${free ? ' free' : ''}${closed ? ' closed' : ''}">
-      <div class="sc-head">
-        <div class="sc-title">
+    const editing = !free && editingSubject === sid;
+    const head = editing
+      ? `<form class="sc-rename" data-rename-subject="${sid}" autocomplete="off">
+          <input type="text" maxlength="20" value="${escapeAttr(name)}" aria-label="과목 이름" spellcheck="false" autocomplete="off">
+          <button type="submit" class="sc-rn-ok">저장</button>
+          <button type="button" class="sc-rn-cancel" data-cancel-rename="1">취소</button>
+        </form>`
+      : `<div class="sc-title">
           <b>${escapeHTML(name)}</b>
           <span class="sc-time" data-time="${sid}">오늘 ${fmtShort(todaySubjectSeconds(sid))}</span>
         </div>
         <button class="sc-pick${on ? ' on' : ''}" data-pick-subject="${sid}" title="이 과목으로 공부 시간 재기">${on ? '선택중' : '이 과목으로 공부하기'}</button>
-        ${free ? '' : `<button class="sc-del" data-del-subject="${sid}" title="과목 삭제">×</button>`}
-      </div>
+        ${free ? '' : `<button class="sc-edit" data-edit-subject="${sid}" title="과목 이름 바꾸기" aria-label="과목 이름 바꾸기">✎</button>`}
+        ${free ? '' : `<button class="sc-del" data-del-subject="${sid}" title="과목 삭제">×</button>`}`;
+    return `<li class="scard${on ? ' on' : ''}${free ? ' free' : ''}${closed ? ' closed' : ''}${editing ? ' editing' : ''}">
+      <div class="sc-head">${head}</div>
       <div class="sc-meta">
         <span class="sc-count">${todos.length ? `할 일 ${done}/${todos.length}` : '할 일 0개'}</span>
         <div class="sc-bar"><i style="width:${pct}%"></i></div>
@@ -1042,13 +1091,16 @@
   function renderSubjectTab(force) {
     const list = $('scardList');
     if (!list) return;
+    /* 날짜가 지난 할 일은 그리기 전에 비운다 (동기화로 되돌아온 어제 할 일 포함) */
+    if (purgeOldTodos() > 0) { save(true); force = true; }
     const t = term();
     const sig = JSON.stringify([
       t.id,
       activeSubjectId(),
       t.subjects.map(s => [s.id, s.name, subjectTodos(s).map(x => [x.id, x.text, x.done])]),
       freeTodos().map(x => [x.id, x.text, x.done]),
-      [...collapsedCards]
+      [...collapsedCards],
+      editingSubject
     ]);
     if (!force && sig === scardSig) { paintSubjectTimes(); return; }
     /* 입력 중인 글을 날리지 않는다 — 타이머가 도는 동안 renderHero()가 1초에 몇 번씩
@@ -1125,7 +1177,7 @@
     const arr = todosOf(sid);
     if (!arr) return false;
     if (arr.some(t => !t.done && t.text === v)) { toast('이미 있는 할 일이에요'); return false; }
-    arr.push({ id: uid(), text: v, done: false, created: Date.now() });
+    arr.push({ id: uid(), text: v, done: false, created: Date.now(), day: studyKey() });
     save(true);
     renderSubjectTab(true);
     toast('할 일을 추가했어요');
@@ -1208,6 +1260,42 @@
     save(true);
     renderHero(); renderTerm(); renderSubjectTab(true);
     toast(`‘${v}’ 과목을 추가했어요 · 할 일도 적어 보세요`);
+    return true;
+  }
+
+  /* 과목 이름 바꾸기 (v1.4.3) — id 는 그대로라 공부 시간·할 일·선택 상태가 모두 이어진다.
+     날짜별 기록에 남겨 둔 과목 이름도 함께 바꿔 달력 내역이 새 이름으로 보이게 한다. */
+  function startRenameSubject(id) {
+    if (!subjectById(id)) return;
+    editingSubject = id;
+    collapsedCards.delete(id);
+    renderSubjectTab(true);
+    const input = document.querySelector(`[data-rename-subject="${id}"] input`);
+    if (input) { input.focus({ preventScroll: true }); input.select(); }
+  }
+  function cancelRenameSubject() {
+    if (!editingSubject) return;
+    editingSubject = null;
+    renderSubjectTab(true);
+  }
+  function renameSubject(id, name) {
+    const s = subjectById(id);
+    if (!s) { cancelRenameSubject(); return false; }
+    const v = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 20);
+    if (!v) { toast('과목 이름을 적어 주세요'); return false; }
+    if (v === s.name) { cancelRenameSubject(); return true; }
+    const t = term();
+    if (t.subjects.some(x => x.id !== id && x.name === v)) { toast('이미 있는 과목 이름이에요'); return false; }
+    const prev = s.name;
+    s.name = v;
+    Object.keys(t.days || {}).forEach(k => {
+      const rec = ((t.days[k] || {}).subjects || {})[id];
+      if (rec) rec.name = v;
+    });
+    editingSubject = null;
+    save(true);
+    renderHero(); renderTerm(); renderCalendar(); renderSubjectTab(true);
+    toast(`‘${prev}’ → ‘${v}’ 로 바꿨어요`);
     return true;
   }
 
@@ -1478,13 +1566,15 @@
     currentCalKey = key;
     currentTodayKey = todayKey();
 
+    const clearedTodos = purgeOldTodos();
     renderHero();
     renderCalendar();
+    renderSubjectTab(true);
     save(true);
 
     if (prev) {
       const hh = pad(dayStartHour());
-      toast(`공부일이 바뀌었어요 · 어제 기록 정산 완료 (${hh}:00부터 새로 시작)`);
+      toast(`공부일이 바뀌었어요 · 어제 기록 정산 완료${clearedTodos ? ' · 할 일 초기화' : ''} (${hh}:00부터 새로 시작)`);
     }
     return true;
   }
@@ -1678,19 +1768,20 @@
 
   /* ─────────────── 시트 ─────────────── */
   function openSheet(name) {
-    ['deco', 'settings', 'guide', 'term'].forEach(n => $('sheet-' + n).classList.toggle('open', n === name));
+    ['deco', 'settings', 'guide', 'term', 'bug'].forEach(n => $('sheet-' + n).classList.toggle('open', n === name));
     [...$('menu').querySelectorAll('[data-nav]')].forEach(b => b.classList.toggle('on', b.dataset.nav === name));
     if (name === 'deco') renderDeco();
     if (name === 'settings') renderSettings();
     if (name === 'term') renderTerm();
+    if (name === 'bug') renderBugInfo();
   }
   function closeSheets() {
-    ['deco', 'settings', 'guide', 'term'].forEach(n => $('sheet-' + n).classList.remove('open'));
+    ['deco', 'settings', 'guide', 'term', 'bug'].forEach(n => $('sheet-' + n).classList.remove('open'));
     [...$('menu').querySelectorAll('[data-nav]')].forEach(b => b.classList.toggle('on', b.dataset.nav === 'home'));
   }
   /* 지금 열려 있는 시트가 있는가 (Escape·머리줄 클릭 처리에 쓴다) */
   function sheetsOpen() {
-    return ['deco', 'settings', 'guide', 'term'].some(n => {
+    return ['deco', 'settings', 'guide', 'term', 'bug'].some(n => {
       const el = $('sheet-' + n);
       return !!(el && el.classList.contains('open'));
     });
@@ -1777,6 +1868,9 @@
         renderSubjectTab(true);
         return;
       }
+      const editSubj = e.target.closest('[data-edit-subject]');
+      if (editSubj) { startRenameSubject(editSubj.dataset.editSubject); return; }
+      if (e.target.closest('[data-cancel-rename]')) { cancelRenameSubject(); return; }
       const delSubj = e.target.closest('[data-del-subject]');
       if (delSubj) { deleteSubject(delSubj.dataset.delSubject); return; }
       const pick = e.target.closest('[data-pick-subject]');
@@ -1794,6 +1888,22 @@
       }
     });
     /* 할 일 추가 폼은 카드마다 새로 그려지므로 목록에 위임해서 받는다 */
+    /* 과목 이름 바꾸기 — 저장(엔터)·취소(Esc) */
+    cardList.addEventListener('submit', (e) => {
+      const form = e.target.closest('[data-rename-subject]');
+      if (!form) return;
+      e.preventDefault();
+      const input = form.querySelector('input');
+      if (composing || (input && input.dataset.ime === '1')) { if (input) input.focus(); return; }
+      if (!renameSubject(form.dataset.renameSubject, input ? input.value : '') && input) input.focus({ preventScroll: true });
+    });
+    cardList.addEventListener('keydown', (e) => {
+      const input = e.target.closest && e.target.closest('[data-rename-subject] input');
+      if (!input || e.key !== 'Escape' || e.isComposing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      cancelRenameSubject();
+    });
     cardList.addEventListener('submit', (e) => {
       const form = e.target.closest('[data-add-stodo]');
       if (!form) return;
@@ -1913,8 +2023,13 @@
       e.preventDefault();
       closeSheets();
     });
+    // 오류 제보 (v1.4.3) — 설정·사용법 맨 아래 버튼
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('[data-open-bug]')) { e.preventDefault(); openSheet('bug'); }
+    });
+    bindBugSheet();
     // 머리줄의 빈 곳(왼쪽 여백·제목 옆)을 눌러도 닫힌다 — 창 이동용 .spacer 만 그대로 둔다
-    ['deco', 'settings', 'guide', 'term'].forEach(n => {
+    ['deco', 'settings', 'guide', 'term', 'bug'].forEach(n => {
       const head = document.querySelector('#sheet-' + n + ' .sheet-head');
       if (!head) return;
       head.addEventListener('click', (e) => {
@@ -2266,6 +2381,160 @@
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  /* ─────────────── 오류 제보 (v1.4.3) ───────────────
+     같은 Supabase 의 bug_submit RPC 로 보낸다. 담기는 것은 버전·실행 환경·화면 크기·최근 오류 20줄(2KB)·
+     동기화 코드 앞뒤 2글자뿐 — 전체 코드·과목 이름·할 일·공부 기록은 절대 싣지 않는다.
+     보내기 실패(오프라인·서버 오류)면 내용을 클립보드에 복사하고 메일로 보내 달라고 안내한다. */
+  const BUG_FORM_URL = '';   // 예비 제보 폼 주소가 생기면 여기에 (없으면 열지 않는다)
+  const BUG_MAIL_TO = '';    // 제보 받을 메일 주소 (비워 두면 받는 사람 없이 메일 앱만 연다)
+  const BUG_DUP_MS = 30000;
+  const BUG_LOG_BYTES = 2048;
+  let bugLast = { sig: '', at: 0 };
+  let bugSending = false;
+
+  function bugRuntime() {
+    if (window.studymate) return 'electron-win';
+    try { if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return 'pwa'; } catch (e) {}
+    return 'web';
+  }
+  function bugScreen() {
+    const s = window.screen || {};
+    const dpr = Math.round((window.devicePixelRatio || 1) * 100) / 100;
+    return `${s.width || 0}x${s.height || 0} dpr${dpr} win${window.innerWidth || 0}x${window.innerHeight || 0}`;
+  }
+  function bugCodeMasked() {
+    const c = (syncCfg && syncCfg.code) || '';
+    if (c.length < SYNC_MIN_CODE) return '';
+    return c.slice(0, 2) + '…' + c.slice(-2);
+  }
+  /* 최근 오류 줄 — 혹시 동기화 코드가 섞여 있으면 가리고, 뒤에서부터 2KB 까지만 */
+  function bugLogText() {
+    const code = (syncCfg && syncCfg.code) || '';
+    let lines = bugLogs.slice(-BUG_LOG_MAX).map(l => (code.length >= SYNC_MIN_CODE ? l.split(code).join(bugCodeMasked()) : l));
+    const enc = (s) => new Blob([s]).size;
+    while (lines.length && enc(lines.join('\n')) > BUG_LOG_BYTES) lines.shift();
+    return lines.join('\n');
+  }
+  function bugPayload() {
+    return {
+      p_version: (typeof APP_VERSION === 'string' && APP_VERSION) || window.STUDYMATE_VERSION || '',
+      p_runtime: bugRuntime(),
+      p_screen: bugScreen(),
+      p_summary: String($('bugSummary').value || '').trim().slice(0, 100),
+      p_steps: String($('bugSteps').value || '').trim().slice(0, 2000),
+      p_logs: bugLogText(),
+      p_contact: String($('bugContact').value || '').trim().slice(0, 80),
+      p_code_masked: bugCodeMasked()
+    };
+  }
+  function bugText(p) {
+    return [
+      `[공부메이트 오류 제보]`,
+      `증상: ${p.p_summary}`,
+      p.p_steps ? `재현 방법:\n${p.p_steps}` : '',
+      p.p_contact ? `연락처: ${p.p_contact}` : '',
+      `---`,
+      `버전: v${p.p_version} · 환경: ${p.p_runtime}`,
+      `화면: ${p.p_screen}`,
+      p.p_code_masked ? `동기화 코드: ${p.p_code_masked}` : '',
+      p.p_logs ? `최근 오류:\n${p.p_logs}` : '최근 오류: 없음'
+    ].filter(Boolean).join('\n');
+  }
+
+  function renderBugInfo() {
+    if (!$('bugVer')) return;
+    $('bugVer').textContent = 'v' + APP_VERSION;
+    $('bugRuntime').textContent = ({ 'electron-win': 'PC 앱 (Windows)', pwa: '설치한 앱 (PWA)', web: '웹 브라우저' })[bugRuntime()] || bugRuntime();
+    $('bugScreen').textContent = bugScreen();
+    $('bugLogCount').textContent = bugLogs.length ? `${bugLogs.length}줄` : '없음';
+    updateBugCount();
+  }
+  function updateBugCount() {
+    const n = String(($('bugSummary') || {}).value || '').length;
+    if ($('bugSummaryCount')) $('bugSummaryCount').textContent = `${n}/100`;
+  }
+
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return true; }
+    } catch (e) {}
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (e) { return false; }
+  }
+  /* PC 앱에서는 window.open → main 이 기본 앱으로 넘긴다. 브라우저에서는 mailto 를 그 자리에서 연다. */
+  function openOutside(url) {
+    if (!url) return;
+    if (window.studymate || /^https?:/.test(url)) { try { window.open(url, '_blank', 'noopener'); } catch (e) {} return; }
+    try { window.location.href = url; } catch (e) {}
+  }
+  function bugMailURL(p) {
+    const subject = `[공부메이트 v${p.p_version}] ${p.p_summary || '오류 제보'}`;
+    const body = bugText(p).slice(0, 1800);
+    return `mailto:${encodeURIComponent(BUG_MAIL_TO)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  }
+  function bugNeedSummary() {
+    if (String($('bugSummary').value || '').trim()) return false;
+    toast('증상 요약을 한 줄 적어 주세요');
+    $('bugSummary').focus();
+    return true;
+  }
+  function clearBugForm() {
+    ['bugSummary', 'bugSteps', 'bugContact'].forEach(id => { if ($(id)) $(id).value = ''; });
+    updateBugCount();
+  }
+
+  async function sendBug() {
+    if (bugSending || bugNeedSummary()) return;
+    const p = bugPayload();
+    const sig = JSON.stringify([p.p_summary, p.p_steps, p.p_contact]);
+    if (sig === bugLast.sig && Date.now() - bugLast.at < BUG_DUP_MS) {
+      toast('방금 같은 내용을 보냈어요 · 잠시 뒤에 다시 보내 주세요');
+      return;
+    }
+    bugSending = true;
+    const btn = $('bugSend');
+    if (btn) { btn.disabled = true; btn.textContent = '보내는 중…'; }
+    try {
+      if (navigator.onLine === false) throw new Error('offline');
+      await rpc('bug_submit', p);
+      bugLast = { sig, at: Date.now() };
+      toast('제보 고마워요! 순서대로 확인할게요');
+      clearBugForm();
+      closeSheets();
+    } catch (err) {
+      pushBugLog(`[bug_submit] ${(err && err.message) || err}`);
+      const copied = await copyText(bugText(p));
+      toast(copied ? '복사했어요. 메일로 보내 주세요' : '보내지 못했어요 · 복사해서 메일로 보내기를 눌러 주세요');
+      if (BUG_FORM_URL) openOutside(BUG_FORM_URL);
+    } finally {
+      bugSending = false;
+      if (btn) { btn.disabled = false; btn.textContent = '제보 보내기'; }
+    }
+  }
+  async function mailBug() {
+    if (bugNeedSummary()) return;
+    const p = bugPayload();
+    const copied = await copyText(bugText(p));
+    toast(copied ? '복사했어요 · 메일 앱에 붙여 넣어 보내 주세요' : '메일 앱을 열게요');
+    openOutside(bugMailURL(p));
+  }
+  function bindBugSheet() {
+    const form = $('bugForm');
+    if (!form) return;
+    form.addEventListener('submit', (e) => { e.preventDefault(); sendBug(); });
+    $('bugMail').addEventListener('click', (e) => { e.preventDefault(); mailBug(); });
+    $('bugSummary').addEventListener('input', updateBugCount);
   }
 
   /* 공부 기록·과목·메모가 하나라도 들어 있는가 (반짝 빈 자료와 구분) */

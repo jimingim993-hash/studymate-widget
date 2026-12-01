@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, screen, nativeImage, Notificati
 const path = require('node:path');
 const fs = require('node:fs');
 
-const APP_VERSION = '1.4.2';
+const APP_VERSION = '1.4.3';
 
 const WIN_W = 400;
 const WIN_H = 740;
@@ -302,7 +302,8 @@ function createWindow() {
   win.on('moved', () => { if (!collapsed) saveState(); });
 
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:/.test(url)) require('electron').shell.openExternal(url);
+    /* http(s) 링크와 오류 제보의 메일(mailto:)은 기본 브라우저·메일 앱으로 연다 (v1.4.3) */
+    if (/^(https?|mailto):/.test(url)) require('electron').shell.openExternal(url);
     return { action: 'deny' };
   });
 }
@@ -451,8 +452,12 @@ async function checkRemoteUpdate(opts) {
 }
 
 /* 창을 보여 주고, 창·웹 콘텐츠 양쪽에 키보드 포커스를 확실히 준다 */
+let focusingWindow = false;
 function focusWindow() {
   if (!win || win.isDestroyed()) return;
+  /* win.show() 가 'show' 이벤트 → focusWindow() 를 다시 부르는 무한 재귀 방지 */
+  if (focusingWindow) return;
+  focusingWindow = true;
   try {
     if (win.isMinimized()) win.restore();
     win.show();
@@ -461,6 +466,8 @@ function focusWindow() {
     if (win.webContents) win.webContents.focus();
   } catch (err) {
     console.error('[studymate] focus failed', err);
+  } finally {
+    focusingWindow = false;
   }
 }
 

@@ -879,3 +879,71 @@ html:not(.has-bridge) #pinBtnHome{display:none}
   .shell{max-width:520px;margin:0 auto;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
   .card{height:calc(100dvh - 8px);border-radius:22px}
 }
+
+/* ── 오류 제보 시트 (v1.4.3) ───────────────────────────────── */
+.btn-ghost.bug-open{display:flex;align-items:center;justify-content:center;width:100%;height:36px;border-radius:11px;font-size:10.5px;margin:0 0 4px}
+.sheet-body.guide .btn-ghost.bug-open{margin-top:12px}
+.bug-auto{
+  display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0;
+  padding:9px 10px;border-radius:12px;border:1px solid var(--line);background:var(--card2);
+}
+.bug-auto div{min-width:0}
+.bug-auto dt{font-size:8.5px;color:var(--mute);margin:0 0 2px}
+.bug-auto dd{
+  margin:0;font-size:10px;color:var(--ink2);font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;user-select:text;-webkit-user-select:text;
+}
+.bug-auto div:nth-child(3){grid-column:1 / -1}
+#bugForm{display:flex;flex-direction:column;margin-top:12px}
+.bug-label{font-size:10.5px;color:var(--ink2);margin:10px 0 5px;display:flex;align-items:center;gap:5px}
+.bug-label:first-child{margin-top:0}
+.bug-label em{font-style:normal;font-size:8.5px;font-weight:700;color:var(--accent-deep);background:var(--accent-soft);border-radius:99px;padding:1px 6px}
+.bug-label em.opt{color:var(--mute);background:var(--card2);font-weight:500}
+/* 입력칸은 16px 이상 — 폰에서 확대(줌)되지 않게 */
+.bug-in{
+  width:100%;min-width:0;border-radius:11px;border:1px solid var(--line2);background:var(--card);
+  padding:9px 11px;font-size:16px;line-height:1.4;color:var(--ink);
+}
+input.bug-in{height:42px}
+textarea.bug-in{min-height:96px;resize:vertical}
+.bug-in:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 18%,transparent)}
+.bug-count{align-self:flex-end;font-size:8.5px;color:var(--mute);margin-top:3px;font-variant-numeric:tabular-nums}
+.bug-btns{display:flex;flex-direction:column;gap:7px;margin-top:16px}
+.bug-send{
+  height:42px;border-radius:12px;font-size:12px;font-weight:700;letter-spacing:-.01em;
+  background:var(--accent);color:#fff;box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 30%,transparent);
+}
+html[data-theme="dark"] .bug-send{color:#1F1B17}
+.bug-send:disabled{opacity:.6;cursor:default}
+.bug-send:active:not(:disabled){transform:translateY(1px)}
+.btn-ghost.bug-mail{height:40px;border-radius:12px;font-size:10.5px}
+.sheet-body.bug,.bug-auto,#bugForm,.bug-btns,.bug-send,.bug-mail{-webkit-app-region:no-drag !important}
+@media (max-width: 520px) and (pointer: coarse){
+  .btn-ghost.bug-open{height:44px;font-size:12px}
+  .bug-auto dt{font-size:10px}
+  .bug-auto dd{font-size:11.5px}
+  .bug-label{font-size:12px}
+  .bug-count{font-size:10px}
+  .bug-send{height:48px;font-size:14px}
+  .btn-ghost.bug-mail{height:46px;font-size:12px}
+}
+
+/* ── 과목 이름 바꾸기 (v1.4.3) ─────────────────────────────── */
+.sc-edit{flex:0 0 auto;font-size:11px;line-height:1;color:var(--mute);opacity:.65;padding:2px 2px;border-radius:6px}
+.sc-edit:hover{color:var(--accent-deep);opacity:1;background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.sc-rename{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:5px}
+.sc-rename input{
+  flex:1 1 auto;min-width:0;height:28px;border-radius:9px;border:1px solid var(--accent);
+  background:var(--card);padding:0 9px;font-size:11px;font-weight:700;color:var(--ink);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent);
+}
+.sc-rename button{flex:0 0 auto;height:26px;padding:0 9px;border-radius:99px;font-size:9px;white-space:nowrap}
+.sc-rn-ok{background:var(--accent);color:#fff;font-weight:700}
+html[data-theme="dark"] .sc-rn-ok{color:#1F1B17}
+.sc-rn-cancel{border:1px solid var(--line2);color:var(--ink2)}
+.sc-rename,.sc-rename *,.sc-edit{-webkit-app-region:no-drag !important}
+@media (max-width: 520px) and (pointer: coarse){
+  .sc-edit{font-size:15px;padding:6px 6px}
+  .sc-rename input{height:40px}
+  .sc-rename button{height:38px;padding:0 12px;font-size:12px}
+}

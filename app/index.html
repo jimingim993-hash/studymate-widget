@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-theme="light" data-app-version="1.4.2">
+<html lang="ko" data-theme="light" data-app-version="1.4.3">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" id="viewport" content="width=400, initial-scale=1, viewport-fit=cover">
@@ -280,6 +280,35 @@
         <p class="hint" id="savePath">이 브라우저에 자동 저장돼요.</p>
         <div class="divider"></div>
         <div class="field"><label>테마</label><div class="seg" id="themeSeg"><button data-theme-set="light">라이트</button><button data-theme-set="dark">다크</button></div></div>
+        <div class="divider"></div>
+        <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
+      </div>
+    </section>
+
+    <section class="sheet" id="sheet-bug">
+      <div class="sheet-head"><button class="back" data-close="1" aria-label="뒤로">‹</button><b data-close="1">오류 제보</b><span class="spacer"></span><button class="x" data-close="1" aria-label="닫기">✕</button></div>
+      <div class="sheet-body bug">
+        <h4>함께 보내지는 정보</h4>
+        <dl class="bug-auto" id="bugAuto">
+          <div><dt>버전</dt><dd id="bugVer">-</dd></div>
+          <div><dt>실행 환경</dt><dd id="bugRuntime">-</dd></div>
+          <div><dt>화면</dt><dd id="bugScreen">-</dd></div>
+          <div><dt>모은 오류</dt><dd id="bugLogCount">0줄</dd></div>
+        </dl>
+        <p class="hint">동기화 코드는 앞·뒤 2글자만 보내요. 과목 이름·할 일·공부 기록은 보내지 않아요.</p>
+        <form id="bugForm" autocomplete="off" novalidate>
+          <label class="bug-label" for="bugSummary">증상 요약 <em>필수</em></label>
+          <input class="bug-in" id="bugSummary" maxlength="100" placeholder="예: 시작을 눌러도 시간이 안 올라가요" spellcheck="false">
+          <span class="bug-count" id="bugSummaryCount">0/100</span>
+          <label class="bug-label" for="bugSteps">재현 방법 <em class="opt">선택</em></label>
+          <textarea class="bug-in" id="bugSteps" rows="4" maxlength="2000" placeholder="1. 설정을 열고&#10;2. ○○을 누르면&#10;3. ○○이 돼요" spellcheck="false"></textarea>
+          <label class="bug-label" for="bugContact">연락처 <em class="opt">선택</em></label>
+          <input class="bug-in" id="bugContact" maxlength="80" placeholder="크몽 닉네임이나 메일" spellcheck="false" autocapitalize="off">
+          <div class="bug-btns">
+            <button type="submit" class="bug-send" id="bugSend">제보 보내기</button>
+            <button type="button" class="btn-ghost bug-mail" id="bugMail">복사해서 메일로 보내기</button>
+          </div>
+        </form>
       </div>
     </section>
 
@@ -306,7 +335,8 @@
           <li>기록은 자동 저장되고, 설정에서 JSON으로 백업·복원할 수 있어요.</li>
         </ol>
         <p class="keys">단축키 · Space 시작/일시정지 · D 다크 · F 접기 · Esc 화면 닫기</p>
-        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.4.2</p>
+        <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
+        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.4.3</p>
       </div>
     </section>
 

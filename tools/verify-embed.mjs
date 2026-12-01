@@ -56,7 +56,7 @@ need(/function setRunning\(on\)[\s\S]{0,900}?syncPush\(\{ force: true \}\)/.test
   'setRunning 이 시작/정지 직후 바로 올리지 않아요 (다른 기기가 몇 초 안에 따라와야 해요)');
 need(js.includes('remoteActiveSubject'), 'app/app.js 가 타이머를 따라갈 때 선택 과목도 맞추지 않아요');
 need(js.includes('unionStates'), 'app/app.js 에 기기 간 합치기(unionStates)가 없어요');
-need(/const CACHE = 'studymate-v10';/.test(sw), 'app/sw.js 캐시가 studymate-v10 이 아니에요');
+need(/const CACHE = 'studymate-v11';/.test(sw), 'app/sw.js 캐시가 studymate-v11 이 아니에요');
 need(read('app/manifest.webmanifest').includes('"standalone"'), 'manifest 의 display 가 standalone 이 아니에요');
 need(/function syncCalendarDate\(\)\s*\{\s*const k = studyKey\(\);/.test(js),
   'syncCalendarDate 가 todayKey 기준이에요 (새벽에 달력이 하루 먼저 넘어가는 회귀)');
@@ -74,10 +74,10 @@ need(/\.sheet-head b\{[\s\S]{0,200}?-webkit-app-region:no-drag !important/.test(
   '.sheet-head b(제목)이 드래그 영역에서 빠지지 않았어요');
 need(/\.sheet-head \.spacer\{[^}]*?-webkit-app-region:drag/.test(css),
   '.sheet-head .spacer 가 창 이동(drag) 영역이 아니에요');
-need((html.match(/<b data-close="1">/g) || []).length === 4,
-  'app/index.html 의 4개 시트 제목(<b>)에 data-close="1" 이 붙지 않았어요');
-need((html.match(/class="x" data-close="1"/g) || []).length === 4,
-  'app/index.html 의 4개 시트에 닫기(✕) 버튼이 없어요');
+need((html.match(/<b data-close="1">/g) || []).length === 5,
+  'app/index.html 의 5개 시트(학기·꾸미기·설정·사용법·오류 제보) 제목(<b>)에 data-close="1" 이 붙지 않았어요');
+need((html.match(/class="x" data-close="1"/g) || []).length === 5,
+  'app/index.html 의 5개 시트(학기·꾸미기·설정·사용법·오류 제보)에 닫기(✕) 버튼이 없어요');
 need(/function sheetsOpen\(\)/.test(js) && js.includes("e.key === 'Escape'"),
   'app/app.js 에 Escape 로 시트 닫기가 없어요');
 need(/closest\('\[data-close\]'\)/.test(js),
@@ -120,6 +120,13 @@ need(/loadedRemoteVersion/.test(main) && /checkingRemote/.test(main),
   'electron/main.js 가 지금 화면의 웹 버전을 추적하지 않아요 (같은 버전 새로고침 방지)');
 need(js.includes('controllerchange') && /location\.reload\(\)/.test(js),
   'app/app.js 가 새 서비스워커(controllerchange)에서 새로고침하지 않아요');
+
+/* v1.4.3 — 오류 제보: 시트·버튼·RPC·개인정보 마스킹 */
+need(html.includes('id="sheet-bug"'), 'app/index.html 에 오류 제보 시트(#sheet-bug)가 없어요');
+need((html.match(/data-open-bug="1"/g) || []).length === 2, '설정·사용법 맨 아래에 오류 제보 버튼이 둘 다 있어야 해요');
+need(js.includes("rpc('bug_submit'"), 'app/app.js 가 bug_submit RPC 로 제보를 보내지 않아요');
+need(/function bugCodeMasked\(\)[\s\S]{0,200}?c\.slice\(0, 2\)[\s\S]{0,40}?c\.slice\(-2\)/.test(js), '동기화 코드는 앞 2·뒤 2글자만 보내야 해요');
+need(/\.bug-in\{[^}]*font-size:16px/.test(css), '오류 제보 입력칸 글자 크기가 16px 이상이 아니에요');
 
 if (errors.length) {
   console.error('빌드 중단 — 내장 app/ 이 최신 버전이 아니에요:');
