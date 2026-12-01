@@ -2540,7 +2540,7 @@
   const SYNC_KEY = 'sb_publishable_4R8yyKDUkFrqwtbTilHNCw_kc80HI4y';
   const SYNC_CFG_KEY = 'studymate.sync.v1';
   const SYNC_PUSH_DELAY = 2000;      // 손이 멈춘 뒤 2초
-  const SYNC_PUSH_RUNNING = 15000;   // 타이머가 도는 동안에는 15초에 한 번
+  const SYNC_PUSH_RUNNING = 5000;    // 타이머가 도는 동안에는 5초에 한 번 — 폰에서 잰 시간이 PC에 몇 초 안에 보이게 (v1.4.7, 예전 15초)
   const SYNC_PULL_MS = 5000;         // 5초마다 내려받기 — 시작/일시정지를 누르면 다른 기기도 몇 초 안에 따른다
   const SYNC_PULL_EVERY = SYNC_PULL_MS;   // (예전 이름 · 호환용)
   const SYNC_MIN_CODE = 4;
