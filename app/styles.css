@@ -1201,3 +1201,8 @@ body.dock-top .mini::before{top:3px}
 body.dock-bottom .mini::before{bottom:3px}
 body.collapsed .mini{box-shadow:0 6px 18px rgba(74,56,36,.2)}
 html[data-theme="dark"] body.collapsed .mini{box-shadow:0 6px 18px rgba(0,0,0,.45)}
+
+/* ── 플래너의 그날 명언 (v1.4.15) ── */
+.pl-quote{margin:6px 0 0 !important;font-size:9.5px !important;line-height:1.5;color:var(--ink2) !important;font-style:italic;word-break:keep-all;overflow-wrap:anywhere}
+.pl-quote span{font-style:normal;color:var(--mute)}
+@media (max-width: 520px) and (pointer: coarse){ .pl-quote{font-size:11.5px !important} }

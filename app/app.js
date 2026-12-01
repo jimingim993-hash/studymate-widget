@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.14';
+  const APP_VERSION = '1.4.15';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -1419,6 +1419,17 @@
     return ((quoteBaseIndex(key) + extra) % QUOTES.length + QUOTES.length) % QUOTES.length;
   }
 
+  /* 그날의 명언 { t: 문장, s: 출처 } — 플래너·리포트에도 함께 (v1.4.15) */
+  function quoteOf(key) {
+    const q = QUOTES[quoteIndex(key)] || ['', ''];
+    return { t: q[0] || '', s: q[1] || '' };
+  }
+  function quoteHtml(key, cls) {
+    const q = quoteOf(key);
+    if (!q.t) return '';
+    return `<p class="${cls || 'pl-quote'}">“${escapeHTML(q.t)}”${q.s ? ` <span>— ${escapeHTML(q.s)}</span>` : ''}</p>`;
+  }
+
   let lastQuoteSig = '';
 
   function renderQuote(force) {
@@ -1781,7 +1792,7 @@
     if (ddSes) {
       const list = sessionsOf(key);
       ddSes.innerHTML = list.length
-        ? `<div class="dd-plan">${plannerHtml(key, { compact: true, list })}</div><div class="pl-legend">${plannerLegend(list)}</div><div class="dd-ses">${list.map(r => `<span><b>${hm(r.s)}~${hm(r.e)}</b>${escapeHTML(r.n || '자유공부')}</span>`).join('')}</div>`
+        ? `<div class="dd-plan">${plannerHtml(key, { compact: true, list })}</div><div class="pl-legend">${plannerLegend(list)}</div><div class="dd-ses">${list.map(r => `<span><b>${hm(r.s)}~${hm(r.e)}</b>${escapeHTML(r.n || '자유공부')}</span>`).join('')}</div>${quoteHtml(key)}`
         : '';
       ddSes.hidden = !list.length;
     }
@@ -2679,6 +2690,7 @@
       <p class="tl-sum"><b>${fmtDur(sesSec)}</b> · ${won(sesWon)}</p>
       <div class="tl-plan">${plannerHtml(info.key, { compact: true, list: info.list })}</div>
       <div class="pl-legend">${plannerLegend(info.list)}</div>
+      ${quoteHtml(info.key)}
       <p class="tl-today">오늘 합계 <b>${fmtDur(info.totalSec)}</b> · ${won(info.earned)} · 공부 구간 ${info.list.length}개</p>
       ${rows ? `<ul class="tl-list">${rows}</ul>` : ''}
       <div class="tl-video" id="tlVideoBox" ${withVideo ? '' : 'hidden'}>
@@ -2885,7 +2897,8 @@
           grid += `<div class="wk-r">${cs}</div>`;
         }
         grid += `<div class="wk-foot">${d.seconds >= 60 ? fmtDur(d.seconds) : '—'}</div>`;
-        grid += `<div class="wk-memo">${d.memo ? esc(d.memo) : ''}</div></div>`;
+        const wq = quoteOf(d.key);
+        grid += `<div class="wk-memo">${d.memo ? esc(d.memo) : ''}</div>${wq.t ? `<div class="wk-quote">“${esc(wq.t)}”</div>` : ''}</div>`;
       });
       grid += '</div>';
       body = grid;
@@ -2913,6 +2926,7 @@
           <div class="mo-top"><b class="${dd.getDay() === 0 ? 'sun' : dd.getDay() === 6 ? 'sat' : ''}">${dd.getDate()}</b><span>${d.seconds >= 60 ? fmtDur(d.seconds) : ''}</span></div>
           <div class="mo-strip">${strip}</div>
           ${d.memo ? `<div class="mo-memo">${esc(d.memo)}</div>` : ''}
+          ${quoteOf(d.key).t ? `<div class="mo-quote">“${esc(quoteOf(d.key).t)}”</div>` : ''}
         </div>`;
       });
       cal += '</div><p class="hint">막대 = 그날 6시~다음날 6시, 한 칸 1시간 · 진할수록 그 시간에 오래 공부했어요</p>';
@@ -2950,6 +2964,7 @@
   .wk-foot{height:20px;line-height:20px;font-size:10px;text-align:center;font-weight:700;color:#5d554c}
   .wk-hcol .wk-foot{font-weight:400;color:#a39a90;font-size:8.5px;text-align:right;padding-right:3px}
   .wk-memo-h{font-size:8.5px;color:#a39a90;text-align:right;padding-right:3px}
+  .wk-quote{margin-top:4px;font-size:8.5px;line-height:1.4;color:#8a8178;font-style:italic;word-break:keep-all;overflow-wrap:anywhere}
   .wk-memo{min-height:42px;font-size:9.5px;line-height:1.4;color:#5d554c;border:1px dashed #e8dfd2;border-radius:6px;padding:4px 5px;word-break:keep-all;overflow-wrap:anywhere}
   /* 월간 플래너 */
   .mo{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
@@ -2964,6 +2979,7 @@
   .mo-top span{font-weight:700;color:#5d554c;font-variant-numeric:tabular-nums}
   .mo-strip{display:grid;grid-template-columns:repeat(24,1fr);height:7px;border-radius:2px;overflow:hidden;background:#f1ebe2}
   .mo-strip i{display:block}
+  .mo-quote{margin-top:auto;font-size:7.5px;line-height:1.3;color:#a39a90;font-style:italic;word-break:keep-all;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .mo-memo{font-size:9px;line-height:1.35;color:#5d554c;word-break:keep-all;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .hint{font-size:9px;color:#a39a90;margin:6px 0 0}
   .foot{margin-top:10px;font-size:9px;color:#a39a90;text-align:right}
