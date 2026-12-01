@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.6';
+  const APP_VERSION = '1.4.7';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -1481,6 +1481,7 @@
       S.timer.ownerId = MY_DEVICE;
     }
     save(true); renderHero();
+    if (changed) { if (S.timer.running) { showLiveNoti(true); maybeAskNoti(); } else closeLiveNoti(); }
     /* 2초 디바운스를 기다리지 않고 바로 올린다 — 패드에서 누른 시작이 노트북에 몇 초 안에 닿게 */
     if (changed && syncOn()) {
       clearTimeout(syncPushTimer); syncPushTimer = 0;
@@ -1520,6 +1521,7 @@
       else syncCalendarDate();
     }
     if (studyKey() !== currentCalKey || todayKey() !== currentTodayKey) syncCalendarDate();
+    notiTick(nowMs);
   }
 
   /* 달력이 따라가는 날짜는 '공부일'(studyKey)이다 — 자정이 지나도 경계 시각(기본 오전 7시) 전에는
@@ -1756,6 +1758,7 @@
   /* ─────────────── 설정 ─────────────── */
   function renderSettings() {
     refreshMiniTopSeg();
+    renderNotiSeg();
     const free = !(S.settings.goalHours > 0);
     $('setGoal').value = free ? 3 : S.settings.goalHours;
     $('goalRow').style.display = free ? 'none' : 'flex';
@@ -2048,6 +2051,7 @@
     });
     bindBugSheet();
     bindMiniTop();
+    bindNoti();
     // 머리줄의 빈 곳(왼쪽 여백·제목 옆)을 눌러도 닫힌다 — 창 이동용 .spacer 만 그대로 둔다
     ['deco', 'settings', 'guide', 'term', 'bug'].forEach(n => {
       const head = document.querySelector('#sheet-' + n + ' .sheet-head');
@@ -2257,6 +2261,7 @@
       /* Escape — 열린 시트(학기·꾸미기·설정·사용법)를 닫는다. 입력칸에 커서가 있어도 닫힌다 */
       if (e.key === 'Escape' && !e.isComposing) {
         if ($('askTop') && !$('askTop').hidden) { e.preventDefault(); closeAskTop(); return; }
+        if ($('askNoti') && !$('askNoti').hidden) { e.preventDefault(); $('askNoti').hidden = true; return; }
         if (sheetsOpen()) { e.preventDefault(); closeSheets(); }
         return;
       }
@@ -2328,6 +2333,137 @@
       document.body.classList.toggle('collapsed');
       toast(document.body.classList.contains('collapsed') ? '접었어요 · 다시 누르면 펼쳐져요' : '펼쳤어요');
     }
+  }
+
+  /* ── 알림에 공부 시간 띄우기 (v1.4.7) — 웹·폰 전용, 이 기기 설정(동기화 안 함) ──
+     폰에서 다른 앱을 써도 알림창에 '오늘 0시간 45분 · ₩7,891 · 14:05부터'가 떠 있다.
+     웹 앱은 백그라운드에서 곧 멈추므로 숫자는 마지막 갱신값에 머물 수 있어 '시작 시각'을 함께 보여 준다.
+     하나의 tag 로 조용히(silent) 덮어쓰고, 일시정지하면 닫는다. */
+  const NOTI_KEY = 'studymate.noti.v1';
+  const NOTI_TAG = 'studymate-live';
+  const NOTI_EVERY = 15000;
+  let notiShownAt = 0, notiShowing = false, notiSig = '';
+  const notiSupported = () => !window.studymate && typeof Notification !== 'undefined' && 'serviceWorker' in navigator;
+  function notiPref() { try { return localStorage.getItem(NOTI_KEY); } catch (e) { return null; } }
+  function setNotiPref(v) { try { localStorage.setItem(NOTI_KEY, v); } catch (e) {} }
+  const notiOn = () => notiSupported() && notiPref() === 'on' && Notification.permission === 'granted';
+
+  async function notiReg() {
+    try { return await navigator.serviceWorker.ready; } catch (e) { return null; }
+  }
+  function notiText() {
+    const d = today();
+    const sec = Math.floor(d.seconds || 0);
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+    const sid = activeSubjectId();
+    const subj = sid === SUBJECT_ALL ? '자유공부' : ((subjectById(sid) || {}).name || '공부');
+    const startAt = Number(S.timer.runningChangedAt) || 0;
+    const since = startAt ? (() => { const t = new Date(startAt); return ` · ${pad(t.getHours())}:${pad(t.getMinutes())}부터`; })() : '';
+    return { title: `📚 공부 중 · ${subj}`, body: `오늘 ${h}시간 ${pad(m)}분 · ${won(d.earned)}${since}` };
+  }
+  let notiBusy = false;
+  async function showLiveNoti(force) {
+    if (!notiOn() || notiBusy) return;
+    const t = notiText();
+    const sig = t.title + '|' + t.body;
+    if (!force && sig === notiSig && notiShowing) return;
+    /* 한 번에 하나만 — 응답이 늦는 기기에서 매 틱 요청이 쌓이지 않게 */
+    notiBusy = true;
+    notiShownAt = Date.now();
+    try {
+      const reg = await notiReg();
+      if (!reg || !reg.showNotification) return;
+      await reg.showNotification(t.title, {
+        body: t.body, tag: NOTI_TAG, renotify: false, silent: true, requireInteraction: true,
+        icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: location.href }
+      });
+      /* 그 사이 일시정지했으면 바로 닫는다 */
+      if (!S.timer.running) { closeLiveNoti(); return; }
+      notiShowing = true; notiSig = sig; notiShownAt = Date.now();
+    } catch (e) { pushBugLog('[noti] ' + ((e && e.message) || e)); }
+    finally { notiBusy = false; }
+  }
+  async function closeLiveNoti() {
+    if (!notiSupported()) return;
+    notiShowing = false; notiSig = '';
+    const reg = await notiReg();
+    if (!reg || !reg.getNotifications) return;
+    try { (await reg.getNotifications({ tag: NOTI_TAG })).forEach(n => n.close()); } catch (e) {}
+  }
+  /* loop() 에서 매 틱 부른다 — 15초마다만 실제로 갱신 */
+  function notiTick(nowMs) {
+    if (!notiOn()) { if (notiShowing) closeLiveNoti(); return; }
+    if (S.timer.running) {
+      if (nowMs - notiShownAt >= NOTI_EVERY || (!notiShowing && nowMs - notiShownAt >= 3000)) showLiveNoti();
+    } else if (notiShowing) {
+      closeLiveNoti();
+    }
+  }
+  /* 알림 켜기 — 권한 요청은 반드시 버튼 클릭 안에서 */
+  async function enableNoti() {
+    if (!notiSupported()) { toast('이 브라우저는 알림을 지원하지 않아요'); return false; }
+    let perm = Notification.permission;
+    if (perm === 'default') { try { perm = await Notification.requestPermission(); } catch (e) { perm = 'denied'; } }
+    if (perm !== 'granted') {
+      setNotiPref('off');
+      renderNotiSeg();
+      toast('알림이 막혀 있어요 · 브라우저(또는 폰) 설정에서 이 사이트 알림을 허용해 주세요');
+      return false;
+    }
+    setNotiPref('on');
+    renderNotiSeg();
+    if (S.timer.running) showLiveNoti(true);
+    toast('공부하는 동안 알림에 시간이 떠요');
+    return true;
+  }
+  function disableNoti() {
+    setNotiPref('off');
+    closeLiveNoti();
+    renderNotiSeg();
+    toast('알림을 껐어요');
+  }
+  function renderNotiSeg() {
+    const row = $('notiRow');
+    const hint = $('notiHint');
+    if (!row) return;
+    const sup = notiSupported();
+    row.hidden = !sup; if (hint) hint.hidden = !sup;
+    if (!sup) return;
+    const pref = notiPref();
+    const perm = Notification.permission;
+    const on = pref === 'on' && perm === 'granted';
+    row.querySelectorAll('[data-noti]').forEach(b => b.classList.toggle('on', pref !== null && (b.dataset.noti === 'on') === on));
+    if (hint) hint.textContent = perm === 'denied'
+      ? '알림이 막혀 있어요 — 브라우저(폰) 설정에서 이 사이트 알림을 허용하면 켤 수 있어요.'
+      : on ? '켬 — 공부하는 동안 알림창에 오늘 시간·번 돈이 떠요. 일시정지하면 사라져요.'
+           : '끔 — 켜면 다른 앱을 써도 알림창에서 공부 시간을 볼 수 있어요.';
+  }
+  /* 처음 시작을 누를 때 한 번 묻는다 */
+  function maybeAskNoti() {
+    if (!notiSupported() || notiPref() !== null || Notification.permission === 'denied') return;
+    const box = $('askNoti');
+    if (box) box.hidden = false;
+  }
+  function bindNoti() {
+    const row = $('notiRow');
+    if (row) row.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-noti]');
+      if (!b) return;
+      if (b.dataset.noti === 'on') enableNoti(); else disableNoti();
+    });
+    const box = $('askNoti');
+    if (box) box.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-ask-noti]');
+      if (!b) { if (e.target === box) box.hidden = true; return; }
+      box.hidden = true;
+      if (b.dataset.askNoti === 'on') await enableNoti();
+      else { setNotiPref('off'); renderNotiSeg(); toast('설정에서 언제든 켤 수 있어요'); }
+    });
+    /* 다른 앱으로 넘어가는 순간 최신 숫자로 한 번 더 */
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && S.timer.running) showLiveNoti(true);
+    });
+    renderNotiSeg();
   }
 
   /* ── 접었을 때 항상 위에 (v1.4.6) — PC 앱 전용, 이 기기 설정(동기화 안 함) ── */

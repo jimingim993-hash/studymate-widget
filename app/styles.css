@@ -980,3 +980,6 @@ html[data-theme="dark"] .sync-warn{border-color:#6A4A35;background:color-mix(in 
 .sync-warn[hidden]{display:none}
 .sync-warn p{margin:0 0 2px;font-size:9.5px;line-height:1.5;color:var(--ink)}
 @media (max-width: 520px) and (pointer: coarse){ .sync-warn p{font-size:11.5px} }
+
+/* 알림 설정 줄은 지원하는 브라우저에서만 (v1.4.7) */
+#notiRow[hidden],#notiHint[hidden]{display:none !important}

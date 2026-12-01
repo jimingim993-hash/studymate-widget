@@ -1,9 +1,9 @@
-/* 공부메이트 StudyMate — 오프라인 캐시 (v14)
+/* 공부메이트 StudyMate — 오프라인 캐시 (v15)
    네트워크가 있으면 항상 새 버전을 먼저 받아 오고(자동 업데이트),
    끊겼을 때만 캐시로 동작한다.
    HTML·JS·CSS 는 브라우저 HTTP 캐시도 건너뛰고(cache: 'no-store')
    매번 서버에서 새로 받아, 새 버전을 올리면 다음 새로고침에 바로 반영된다. */
-const CACHE = 'studymate-v14';
+const CACHE = 'studymate-v15';
 const ASSETS = [
   './',
   './index.html',
@@ -66,4 +66,17 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || !req.url.startsWith(self.location.origin)) return;
   e.respondWith(freshFirst(req));
+});
+
+/* 알림(공부 중) 누르기 → 열려 있는 공부메이트 창으로, 없으면 새로 연다 (v1.4.7) */
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const target = (e.notification.data && e.notification.data.url) || self.registration.scope;
+  e.waitUntil((async () => {
+    const list = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of list) {
+      if (c.url.startsWith(self.registration.scope) && 'focus' in c) return c.focus();
+    }
+    if (self.clients.openWindow) return self.clients.openWindow(target);
+  })());
 });
