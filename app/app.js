@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.7';
+  const APP_VERSION = '1.4.8';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -731,13 +731,15 @@
       days: (src && src.days && typeof src.days === 'object') ? src.days : {},
       total: { seconds: 0, earned: 0 },
       activeSubject: SUBJECT_ALL,
-      created: (src && src.created) || Date.now()
+      created: (src && src.created) || Date.now(),
+      renamedAt: Number(src && src.renamedAt) || 0
     };
     if (src && Array.isArray(src.subjects)) {
       t.subjects = src.subjects.filter(s => s && s.name).map(s => ({
         id: (s.id && String(s.id)) || uid(),
         name: String(s.name).slice(0, 24),
         created: s.created || Date.now(),
+        renamedAt: Number(s.renamedAt) || 0,
         todos: normTodos(s.todos)
       }));
     }
@@ -756,6 +758,8 @@
     base.updatedAt = (Number.isFinite(Number(raw.updatedAt)) && Number(raw.updatedAt) > 0)
       ? Number(raw.updatedAt) : 0;
     base.settings = Object.assign(base.settings, raw.settings || {});
+    /* 설정을 마지막으로 바꾼 시각 (v1.4.8) — 동기화 때 더 나중에 바꾼 기기의 설정을 쓴다 */
+    base.settingsAt = Number(raw.settingsAt) || 0;
     base.memos = Array.isArray(raw.memos) ? raw.memos : [];
     base.todos = Array.isArray(raw.todos) ? raw.todos : [];
     base.goals = Array.isArray(raw.goals) ? raw.goals : [];
@@ -809,7 +813,8 @@
   }
 
   /* ─────────────── 저장 ─────────────── */
-  let lastContentSig = '';   // updatedAt 을 뻐 저장된 본문 서명 (실제 변경 여부 판단)
+  let lastContentSig = '';
+  let settingsSig = null;      // 이 기기에서 설정을 바꿨는지 보려는 서명 (동기화로 받은 것은 제외)   // updatedAt 을 뻐 저장된 본문 서명 (실제 변경 여부 판단)
 
   /* updatedAt 만 뺀 상태 서명 — 타이머가 초를 쌓아도 이 값이 같으면 '바뀐 내용 없음' */
   function sigOf(state) {
@@ -825,6 +830,9 @@
     const now = Date.now();
     if (!force && now - lastSavedAt < 400) return;
     lastSavedAt = now;
+    const ss = JSON.stringify(S.settings || {});
+    if (settingsSig !== null && ss !== settingsSig) S.settingsAt = now;
+    settingsSig = ss;
     const sig = sigOf(S);
     if (sig !== lastContentSig) {
       lastContentSig = sig;
@@ -1289,6 +1297,7 @@
     if (t.subjects.some(x => x.id !== id && x.name === v)) { toast('이미 있는 과목 이름이에요'); return false; }
     const prev = s.name;
     s.name = v;
+    s.renamedAt = Date.now();
     Object.keys(t.days || {}).forEach(k => {
       const rec = ((t.days[k] || {}).subjects || {})[id];
       if (rec) rec.name = v;
@@ -1356,6 +1365,7 @@
     if (termList().some(x => x.id !== t.id && x.name === v)) { toast('같은 이름의 학기가 있어요'); return; }
     const prev = t.name;
     t.name = v;
+    t.renamedAt = Date.now();
     save(true);
     renderHero(); renderTerm();
     toast(`${prev} → ${v} 로 바꿨어요`);
@@ -2823,6 +2833,7 @@
     lastCloudAt = Math.max(lastCloudAt, Number(remote && remote.updatedAt) || 0);
     S = next;
     lastContentSig = sigOf(S);   // 받은 것을 그대로 되올리지 않는다 (기기끼리 핑퐁 방지)
+    settingsSig = JSON.stringify(S.settings || {});
     save(true);                  // 받은 자료를 이 기기에 바로 남긴다 (앱을 꺼도 유지)
     refreshAll();
     /* 이 기기가 더 많은 시간을 갖고 있으면(상대는 아직 안 올렸다) 짧게 올려서
@@ -2911,6 +2922,10 @@
         return;
       }
       const lt = out.terms[tid];
+      /* 학기 이름도 더 나중에 바꾼 쪽 (v1.4.8) */
+      if ((Number(ot.renamedAt) || 0) > (Number(lt.renamedAt) || 0) && ot.name) {
+        lt.name = ot.name; lt.renamedAt = Number(ot.renamedAt) || 0;
+      }
       lt.subjects = lt.subjects || [];
       const byId = new Map(lt.subjects.map(s => [s.id, s]));
       const byName = new Map(lt.subjects.filter(s => s.name).map(s => [s.name, s]));
@@ -2924,6 +2939,10 @@
           return;
         }
         ls.todos = unionTodos(ls.todos, os.todos);
+        /* 과목 이름은 더 나중에 바꾼 쪽 (v1.4.8) */
+        if ((Number(os.renamedAt) || 0) > (Number(ls.renamedAt) || 0) && os.name) {
+          ls.name = os.name; ls.renamedAt = Number(os.renamedAt) || 0;
+        }
       });
       lt.freeTodos = unionTodos(lt.freeTodos, ot.freeTodos);
       lt.days = lt.days || {};
@@ -2957,6 +2976,12 @@
       ltot.seconds = Math.max(Number(ltot.seconds) || 0, Number(otot.seconds) || 0);
       ltot.earned = Math.max(Number(ltot.earned) || 0, Number(otot.earned) || 0);
     });
+    /* 설정(D-day·시급·목표·테마…)은 통째로 '더 나중에 바꾼 기기' 것을 쓴다 (v1.4.8)
+       — 예전엔 올리는 쪽 설정이 늘 이겨서, 폰에서 바꾼 D-day 가 PC 의 5초 올리기에 덮였다 */
+    if ((Number(other.settingsAt) || 0) > (Number(out.settingsAt) || 0) && other.settings) {
+      out.settings = JSON.parse(JSON.stringify(other.settings));
+      out.settingsAt = Number(other.settingsAt) || 0;
+    }
     out.memos = unionList(out.memos, other.memos, (a, b) => (b.ts || 0) - (a.ts || 0));
     out.goals = unionList(out.goals, other.goals);
     out.updatedAt = Math.max(Number(out.updatedAt) || 0, Number(other.updatedAt) || 0);
@@ -2999,6 +3024,7 @@
             if (sigOf(merged) !== sigOf(S)) {
               S = merged;
               lastContentSig = sigOf(S);
+              settingsSig = JSON.stringify(S.settings || {});
               save(true);
               refreshAll();
             } else {
@@ -3134,13 +3160,16 @@
       return;
     }
     const changed = code !== syncCfg.code;
-    /* 새로 연결할 때 남과 겹치기 쉬운 코드(예시·짧은 코드)는 받지 않는다 (v1.4.6) */
+    /* 남과 겹치기 쉬운 코드(예시·짧은 코드)는 한 번 확인하고 연결한다 (v1.4.8)
+       — 1.4.6 에선 아예 막아서, 이미 그 코드를 쓰던 사람이 폰을 연결하지 못했다.
+       연결 뒤에는 설정에 경고와 '나만의 새 코드로 바꾸기'가 뜬다. */
     if (changed && isWeakSyncCode(code)) {
-      toast(PUBLIC_EXAMPLE_CODES.includes(code)
-        ? '예시 코드는 다른 사람도 써요 · [랜덤 코드 만들기]로 나만의 코드를 만들어 주세요'
-        : `다른 사람과 겹치기 쉬운 코드예요 · ${SYNC_NEW_MIN}글자 이상으로 하거나 [랜덤 코드 만들기]를 눌러 주세요`);
-      if ($('syncCode')) $('syncCode').focus();
-      return;
+      const why = PUBLIC_EXAMPLE_CODES.includes(code) ? '예전에 화면에 예시로 나왔던 코드라' : '짧거나 단순한 코드라';
+      if (!confirm(`이 코드는 ${why} 다른 사람과 겹칠 수 있어요.\n같은 코드를 넣은 사람은 내 기록을 보고 고칠 수 있어요.\n\n`
+        + '그래도 이 코드로 연결할까요?\n(이미 이 코드를 쓰고 있었다면 [확인] → 연결한 뒤 설정의 \'🔒 나만의 새 코드로 바꾸기\'를 눌러 주세요)')) {
+        if ($('syncCode')) $('syncCode').focus();
+        return;
+      }
     }
     syncCfg.code = code;
     if (changed) syncCfg.lastOkAt = 0;
@@ -3345,6 +3374,7 @@
     /* 방금 읽어 온 본문을 '저장된 것'으로 두다 — 첫 save() 가 시각을 올려
        새 기기가 '더 최신' 행세를 하지 않게 한다 (v1.4.0) */
     lastContentSig = sigOf(S);
+    settingsSig = JSON.stringify(S.settings || {});
     // 닫혀 있던 동안의 시간은 적립하지 않아요
     if (S.timer.running && (!S.timer.lastAt || Date.now() - S.timer.lastAt > 120000)) {
       S.timer.running = false;
