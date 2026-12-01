@@ -342,13 +342,41 @@ function createWindow() {
     setTimeout(() => { if (win && !win.isDestroyed()) { win.restore(); applyOnTop(); } }, 50);
   });
 
-  win.on('moved', () => { if (!collapsed) saveState(); });
+  win.on('moved', () => {
+    if (collapsed) { keepMiniOnScreen(); return; }
+    saveState();
+  });
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     /* http(s) 링크와 오류 제보의 메일(mailto:)은 기본 브라우저·메일 앱으로 연다 (v1.4.3) */
     if (/^(https?|mailto):/.test(url)) require('electron').shell.openExternal(url);
     return { action: 'deny' };
   });
+}
+
+/* 접은 상자를 끌어 모서리·가장자리 밖으로 걸쳐 놓으면 화면 안으로 다 보이게 되돌린다 (v1.4.7)
+   - 상자 가운데가 놓인 모니터(없으면 가장 가까운 모니터)의 작업 영역 안으로 맞춘다
+   - 가장자리에서 SNAP_PX 안쪽이면 그 가장자리에 딱 붙인다 */
+const SNAP_PX = 16;
+function fitMiniBounds(b) {
+  const center = { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) };
+  let area;
+  try { area = screen.getDisplayNearestPoint(center).workArea; } catch { area = null; }
+  if (!area) return b;
+  const w = Math.min(b.width, area.width), h = Math.min(b.height, area.height);
+  let x = Math.min(Math.max(b.x, area.x), area.x + area.width - w);
+  let y = Math.min(Math.max(b.y, area.y), area.y + area.height - h);
+  if (x - area.x <= SNAP_PX) x = area.x;
+  if (area.x + area.width - (x + w) <= SNAP_PX) x = area.x + area.width - w;
+  if (y - area.y <= SNAP_PX) y = area.y;
+  if (area.y + area.height - (y + h) <= SNAP_PX) y = area.y + area.height - h;
+  return { x, y, width: w, height: h };
+}
+function keepMiniOnScreen() {
+  if (!win || win.isDestroyed() || !collapsed) return;
+  const b = win.getBounds();
+  const f = fitMiniBounds(b);
+  if (f.x !== b.x || f.y !== b.y || f.width !== b.width || f.height !== b.height) win.setBounds(f);
 }
 
 function setCollapsed(next) {
@@ -554,6 +582,63 @@ function showWindow() {
 }
 
 /* 앱을 완전히 끝낸다 (×·트레이 종료·Alt+F4) — 저장 안 된 기록을 먼저 비운다 */
+/* ── 설치한 앱(exe) 업데이트 (v1.4.7) ─────────────────────────
+   화면(app/)은 웹 배포로 5분 안에 바뀌지만, 창·동기화 파일 같은 PC 쪽 코드는 exe 안에 있다.
+   GitHub 최신 릴리스가 더 새 버전이면 한 번 묻고, 설치형은 받아서 조용히 덮어 설치한 뒤 다시 켠다
+   (설치 위치·공부 기록은 그대로). portable 은 설치 위치가 없으므로 다운로드 페이지를 연다.
+   '나중에'를 고르면 이번 실행 동안은 다시 묻지 않는다. */
+const RELEASE_API = 'https://api.github.com/repos/jimingim993-hash/studymate-widget/releases/latest';
+const EXE_UPDATE_MS = 6 * 60 * 60 * 1000;
+let exeUpdateState = 'idle';      // idle | asking | downloading | later
+async function checkExeUpdate() {
+  if (!app.isPackaged || exeUpdateState !== 'idle') return;
+  const res = await net.fetch(RELEASE_API, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'StudyMate-Updater' } });
+  if (!res.ok) return;
+  const rel = await res.json();
+  const latest = String((rel && rel.tag_name) || '').replace(/^v/, '');
+  if (!/^\d+\.\d+\.\d+$/.test(latest) || compareVersion(latest, APP_VERSION) <= 0) return;
+  const portable = !!process.env.PORTABLE_EXECUTABLE_FILE;
+  const setup = (rel.assets || []).find((a) => a && a.name === `StudyMate-Setup-${latest}.exe`);
+  const { dialog, shell } = require('electron');
+  exeUpdateState = 'asking';
+  const r = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, {
+    type: 'info',
+    title: '공부메이트 업데이트',
+    message: `새 버전 v${latest} 이 나왔어요`,
+    detail: portable || !setup
+      ? `지금 쓰는 버전은 v${APP_VERSION} 이에요. 다운로드 페이지를 열까요?`
+      : `지금 쓰는 버전은 v${APP_VERSION} 이에요.\n지금 업데이트하면 잠깐 꺼졌다가 새 버전으로 다시 켜져요. 공부 기록은 그대로예요.`,
+    buttons: portable || !setup ? ['다운로드 페이지 열기', '나중에'] : ['지금 업데이트', '나중에'],
+    defaultId: 0, cancelId: 1, noLink: true
+  });
+  if (r.response !== 0) { exeUpdateState = 'later'; return; }
+  if (portable || !setup) {
+    shell.openExternal(rel.html_url || 'https://github.com/jimingim993-hash/studymate-widget/releases/latest');
+    exeUpdateState = 'later';
+    return;
+  }
+  exeUpdateState = 'downloading';
+  try {
+    const file = path.join(app.getPath('temp'), `StudyMate-Setup-${latest}.exe`);
+    const dl = await net.fetch(setup.browser_download_url, { headers: { 'User-Agent': 'StudyMate-Updater' } });
+    if (!dl.ok) throw new Error('HTTP ' + dl.status);
+    const buf = Buffer.from(await dl.arrayBuffer());
+    if (setup.size && buf.length !== setup.size) throw new Error('크기가 맞지 않아요');
+    fs.writeFileSync(file, buf);
+    /* 조용히 덮어 설치(/S, 사용자 계정) → 설치가 끝나면 새 버전을 켠다(--force-run) */
+    const { spawn } = require('node:child_process');
+    spawn(file, ['/S', '/currentuser', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+    quitApp();
+  } catch (err) {
+    exeUpdateState = 'idle';
+    console.error('[studymate] exe 업데이트 실패', err);
+    dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, {
+      type: 'warning', title: '공부메이트 업데이트', message: '업데이트를 받지 못했어요',
+      detail: '인터넷 연결을 확인해 주세요. 다음에 다시 물어볼게요.', buttons: ['확인'], noLink: true
+    }).catch(() => {});
+  }
+}
+
 function quitApp() {
   quitting = true;
   flushPendingData();
@@ -680,6 +765,12 @@ if (!gotLock) {
         console.log('[studymate] 자동 업데이트 확인 건너뜀', err && err.message));
     }, AUTO_UPDATE_MS);
     if (updateTimer.unref) updateTimer.unref();
+
+    /* 설치한 앱(exe) 자체도 새 버전으로 (v1.4.7) — 켜고 20초 뒤, 그 뒤 6시간마다 GitHub 릴리스 확인 */
+    const exeFirst = setTimeout(() => checkExeUpdate().catch(() => {}), 20 * 1000);
+    const exeTimer = setInterval(() => checkExeUpdate().catch(() => {}), EXE_UPDATE_MS);
+    if (exeFirst.unref) exeFirst.unref();
+    if (exeTimer.unref) exeTimer.unref();
 
     app.on('activate', () => { if (!win) createWindow(); else showWindow(); });
   });
