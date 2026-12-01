@@ -1206,3 +1206,12 @@ html[data-theme="dark"] body.collapsed .mini{box-shadow:0 6px 18px rgba(0,0,0,.4
 .pl-quote{margin:6px 0 0 !important;font-size:9.5px !important;line-height:1.5;color:var(--ink2) !important;font-style:italic;word-break:keep-all;overflow-wrap:anywhere}
 .pl-quote span{font-style:normal;color:var(--mute)}
 @media (max-width: 520px) and (pointer: coarse){ .pl-quote{font-size:11.5px !important} }
+
+/* ── 과목 색 고르기 (v1.4.16) ── */
+.sc-color{flex:0 0 auto;width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.55),0 0 0 1px var(--line2);-webkit-app-region:no-drag}
+.sc-color:hover{transform:scale(1.15)}
+.sc-palette{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin:8px 0 2px;padding:8px;border-radius:12px;background:var(--card2);border:1px solid var(--line);-webkit-app-region:no-drag}
+.sc-palette button{aspect-ratio:1;border-radius:50%;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.5);transition:transform .12s}
+.sc-palette button:hover{transform:scale(1.12)}
+.sc-palette button.on{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
+@media (max-width: 520px) and (pointer: coarse){ .sc-color{width:20px;height:20px} .sc-palette{gap:10px} }

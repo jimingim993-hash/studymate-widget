@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.15';
+  const APP_VERSION = '1.4.16';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -755,6 +755,8 @@
         name: String(s.name).slice(0, 24),
         created: s.created || Date.now(),
         renamedAt: Number(s.renamedAt) || 0,
+        color: /^#[0-9a-f]{6}$/i.test(s.color || '') ? s.color : '',
+        colorAt: Number(s.colorAt) || 0,
         todos: normTodos(s.todos)
       }));
     }
@@ -1025,6 +1027,7 @@
   let scardSig = '';
   let composing = false;             // 한글 IME 조합 중인가
   const collapsedCards = new Set();   // 접어 둔 과목 카드 (이번 실행 동안만 기억)
+  let colorPickSubject = null;        // 색 팔레트를 연 과목 id (v1.4.16)
   let editingSubject = null;          // 이름을 고치는 중인 과목 id (v1.4.3)
   let memoSaveTimer = 0;              // 한 줄 메모 마지막 글자 저장 (v1.4.5)
 
@@ -1091,7 +1094,7 @@
           <button type="submit" class="sc-rn-ok">저장</button>
           <button type="button" class="sc-rn-cancel" data-cancel-rename="1">취소</button>
         </form>`
-      : `<div class="sc-title">
+      : `${free ? '' : `<button class="sc-color" data-color-subject="${sid}" style="background:${subjectColor(name)}" title="과목 색 바꾸기" aria-label="과목 색 바꾸기"></button>`}<div class="sc-title">
           <b>${escapeHTML(name)}</b>
           <span class="sc-time" data-time="${sid}">오늘 ${fmtShort(todaySubjectSeconds(sid))}</span>
         </div>
@@ -1100,6 +1103,7 @@
         ${free ? '' : `<button class="sc-del" data-del-subject="${sid}" title="과목 삭제">×</button>`}`;
     return `<li class="scard${on ? ' on' : ''}${free ? ' free' : ''}${closed ? ' closed' : ''}${editing ? ' editing' : ''}">
       <div class="sc-head">${head}</div>
+      ${!free && colorPickSubject === sid ? `<div class="sc-palette" role="listbox" aria-label="과목 색">${SUBJ_PALETTE.map(c => `<button data-set-color="${sid}|${c}" style="background:${c}" class="${subjectColor(name).toLowerCase() === c.toLowerCase() ? 'on' : ''}" aria-label="${c}"></button>`).join('')}</div>` : ''}
       <div class="sc-meta">
         <span class="sc-count">${todos.length ? `할 일 ${done}/${todos.length}` : '할 일 0개'}</span>
         <div class="sc-bar"><i style="width:${pct}%"></i></div>
@@ -1124,10 +1128,11 @@
     const sig = JSON.stringify([
       t.id,
       activeSubjectId(),
-      t.subjects.map(s => [s.id, s.name, subjectTodos(s).map(x => [x.id, x.text, x.done])]),
+      t.subjects.map(s => [s.id, s.name, s.color || '', subjectTodos(s).map(x => [x.id, x.text, x.done])]),
       freeTodos().map(x => [x.id, x.text, x.done]),
       [...collapsedCards],
-      editingSubject
+      editingSubject,
+      colorPickSubject
     ]);
     if (!force && sig === scardSig) { paintSubjectTimes(); return; }
     /* 입력 중인 글을 날리지 않는다 — 타이머가 도는 동안 renderHero()가 1초에 몇 번씩
@@ -2027,6 +2032,26 @@
         renderSubjectTab(true);
         return;
       }
+      const colorBtn = e.target.closest('[data-color-subject]');
+      if (colorBtn) {
+        const id = colorBtn.dataset.colorSubject;
+        colorPickSubject = colorPickSubject === id ? null : id;
+        renderSubjectTab(true);
+        return;
+      }
+      const setColor = e.target.closest('[data-set-color]');
+      if (setColor) {
+        const [id, c] = setColor.dataset.setColor.split('|');
+        const sj = subjectById(id);
+        if (sj && /^#[0-9a-f]{6}$/i.test(c)) {
+          sj.color = c; sj.colorAt = Date.now();
+          colorPickSubject = null;
+          save(true);
+          renderSubjectTab(true); renderCalendar();
+          toast(`'${sj.name}' 색을 바꿨어요 · 플래너·리포트에도 이 색으로`);
+        }
+        return;
+      }
       const editSubj = e.target.closest('[data-edit-subject]');
       if (editSubj) { startRenameSubject(editSubj.dataset.editSubject); return; }
       if (e.target.closest('[data-cancel-rename]')) { cancelRenameSubject(); return; }
@@ -2743,14 +2768,16 @@
   }
 
   /* ── 10분 플래너 (v1.4.10) — 한 줄에 1시간, 10분 칸 6개를 과목 색으로 칠한다 ──
-     한 칸(10분) 안에서 3분 이상 공부했으면 칠하고, 여러 과목이면 가장 오래 한 과목 색 */
+     칸 안에서 실제로 공부한 분만큼만(1분 단위) 과목 색으로 칠한다 */
+  /* 과목 색 고르기 팔레트 (v1.4.16) — 앞 10개는 기본 순서 색 */
+  const SUBJ_PALETTE = ['#7FAF8F', '#E3A27A', '#8EA7D9', '#D98FA8', '#C9B25C', '#9C8AD0', '#6FB7B7', '#D97F6F', '#A3B86C', '#E0A3C9', '#5E8B7E', '#C97B4A', '#5B7DB8', '#B8607A', '#7D6B5D', '#9AA3AB'];
   const PL_COLORS = ['#7FAF8F', '#E3A27A', '#8EA7D9', '#D98FA8', '#C9B25C', '#9C8AD0', '#6FB7B7', '#D97F6F', '#A3B86C', '#E0A3C9'];
-  const PL_MIN_FILL = 180 * 1000;
   function subjectColor(name) {
     const n = String(name || '자유공부');
     if (n === '자유공부') return '#B9AE9F';
     const t = term();
     const idx = (t.subjects || []).findIndex(s => s.name === n);
+    if (idx >= 0 && /^#[0-9a-f]{6}$/i.test(t.subjects[idx].color || '')) return t.subjects[idx].color;
     if (idx >= 0) return PL_COLORS[idx % PL_COLORS.length];
     let h = 0;
     for (let i = 0; i < n.length; i++) h = (h * 31 + n.charCodeAt(i)) >>> 0;
@@ -2758,30 +2785,53 @@
   }
   function dayStartMs(key) { return new Date(key + 'T00:00:00').getTime(); }
   /* 그 공부일의 칸 색: { 'h:c': {color, name} } · h 는 그날 0시 기준 시(24 이상이면 다음날 새벽) */
+  /* 칸마다 '몇 분부터 몇 분까지' 칠할지 (1분 단위, v1.4.16) — 예전엔 10분 칸을 통째로 칠해
+     9:00~9:45 공부가 칸 5개(50분)로 보였다. 이제 9:40~9:45 칸은 왼쪽 절반만 칠한다.
+     cells['h:c'] = { segs: [{ a: 시작%, b: 끝%, color, name }], by: { 과목: ms }, name: 가장 오래, color } */
   function plannerCells(key, list) {
     const base = dayStartMs(key);
     const cells = {};
     list.forEach(r => {
       const name = r.n || '자유공부';
+      const color = subjectColor(name);
       let t = Math.floor((r.s - base) / 600000) * 600000 + base;
       for (; t < r.e; t += 600000) {
-        const ov = Math.min(r.e, t + 600000) - Math.max(r.s, t);
-        if (ov <= 0) continue;
+        const s0 = Math.max(r.s, t), e0 = Math.min(r.e, t + 600000);
+        const ov = e0 - s0;
+        if (ov < 30000) continue;                 // 30초 미만 조각은 칠하지 않는다
         const slot = Math.round((t - base) / 600000);
         const k = Math.floor(slot / 6) + ':' + (slot % 6);
-        const c = cells[k] || (cells[k] = { by: {} });
+        const c = cells[k] || (cells[k] = { segs: [], by: {} });
+        /* 1분 단위로 맞춘 칸 안 위치(%) */
+        const a = Math.round((s0 - t) / 60000) * 10, b = Math.round((e0 - t) / 60000) * 10;
+        if (b > a) c.segs.push({ a, b, color, name });
         c.by[name] = (c.by[name] || 0) + ov;
       }
     });
     Object.keys(cells).forEach(k => {
-      const by = cells[k].by;
-      const top = Object.keys(by).sort((a, b) => by[b] - by[a])[0];
-      const sum = Object.values(by).reduce((n, v) => n + v, 0);
-      if (sum >= PL_MIN_FILL) { cells[k].name = top; cells[k].color = subjectColor(top); }
-      else delete cells[k];
+      const c = cells[k];
+      if (!c.segs.length) { delete cells[k]; return; }
+      c.segs.sort((x, y) => x.a - y.a);
+      c.name = Object.keys(c.by).sort((x, y) => c.by[y] - c.by[x])[0];
+      c.color = subjectColor(c.name);
     });
     return cells;
   }
+  /* 칸 배경 — 공부한 분만큼만 과목 색, 나머지는 비워 둔다 */
+  function cellBg(cell) {
+    if (!cell || !cell.segs.length) return '';
+    const stops = [];
+    let at = 0;
+    cell.segs.forEach(g => {
+      const a = Math.max(g.a, at), b = Math.max(g.b, a);
+      if (a > at) stops.push(`transparent ${at}%`, `transparent ${a}%`);
+      stops.push(`${g.color} ${a}%`, `${g.color} ${b}%`);
+      at = b;
+    });
+    if (at < 100) stops.push(`transparent ${at}%`, 'transparent 100%');
+    return `background:linear-gradient(to right,${stops.join(',')})`;
+  }
+  const cellMin = (cell) => cell ? Math.round(Object.values(cell.by).reduce((n, v) => n + v, 0) / 60000) : 0;
   /* 보여 줄 시간 범위 — 공부한 시간을 다 담고, 기본은 6시~24시 (compact 는 공부한 시간대만) */
   function plannerRange(key, list, compact) {
     const base = dayStartMs(key);
@@ -2803,7 +2853,7 @@
       let cs = '';
       for (let c = 0; c < 6; c++) {
         const cell = cells[h + ':' + c];
-        cs += cell ? `<i class="pl-c on" style="background:${cell.color}" title="${pad(h % 24)}:${c}0 ${escapeHTML(cell.name)}"></i>` : '<i class="pl-c"></i>';
+        cs += cell ? `<i class="pl-c on" style="${cellBg(cell)}" title="${pad(h % 24)}:${c}0 ${escapeHTML(cell.name)} ${cellMin(cell)}분"></i>` : '<i class="pl-c"></i>';
       }
       rows += `<div class="pl-row"><b class="pl-h">${pad(h % 24)}</b>${cs}</div>`;
     }
@@ -2892,7 +2942,7 @@
           let cs = '';
           for (let c = 0; c < 6; c++) {
             const cell = cellsByDay[i][h + ':' + c];
-            cs += cell ? `<i style="background:${cell.color}"></i>` : '<i></i>';
+            cs += cell ? `<i style="${cellBg(cell)}"></i>` : '<i></i>';
           }
           grid += `<div class="wk-r">${cs}</div>`;
         }
@@ -2915,10 +2965,11 @@
         let strip = '';
         for (let h = 6; h < 30; h++) {
           let best = null, cnt = {};
-          for (let c = 0; c < 6; c++) { const x = cells[h + ':' + c]; if (x) cnt[x.name] = (cnt[x.name] || 0) + 1; }
+          let ms = 0;
+          for (let c = 0; c < 6; c++) { const x = cells[h + ':' + c]; if (x) Object.keys(x.by).forEach(n => { cnt[n] = (cnt[n] || 0) + x.by[n]; ms += x.by[n]; }); }
           const top = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
           if (top) best = subjectColor(top);
-          const fill = top ? Math.min(1, Object.values(cnt).reduce((n, v) => n + v, 0) / 6) : 0;
+          const fill = top ? Math.min(1, ms / 3600000) : 0;   // 그 시간에 공부한 분 / 60분
           strip += best ? `<i style="background:${best};opacity:${(0.35 + fill * 0.65).toFixed(2)}"></i>` : '<i></i>';
         }
         const lv = d.seconds >= 60 ? Math.ceil(d.seconds / maxSec * 4) : 0;
@@ -3770,6 +3821,10 @@
         /* 과목 이름은 더 나중에 바꾼 쪽 (v1.4.8) */
         if ((Number(os.renamedAt) || 0) > (Number(ls.renamedAt) || 0) && os.name) {
           ls.name = os.name; ls.renamedAt = Number(os.renamedAt) || 0;
+        }
+        /* 과목 색도 더 나중에 바꾼 쪽 (v1.4.16) */
+        if ((Number(os.colorAt) || 0) > (Number(ls.colorAt) || 0)) {
+          ls.color = os.color || ''; ls.colorAt = Number(os.colorAt) || 0;
         }
       });
       lt.freeTodos = unionTodos(lt.freeTodos, ot.freeTodos);
