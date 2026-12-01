@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.4';
+  const APP_VERSION = '1.4.5';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -1000,6 +1000,7 @@
   let composing = false;             // 한글 IME 조합 중인가
   const collapsedCards = new Set();   // 접어 둔 과목 카드 (이번 실행 동안만 기억)
   let editingSubject = null;          // 이름을 고치는 중인 과목 id (v1.4.3)
+  let memoSaveTimer = 0;              // 한 줄 메모 마지막 글자 저장 (v1.4.5)
 
   /* 1시간 20분 / 45분 / 0분 */
   function fmtShort(sec) {
@@ -1549,8 +1550,17 @@
     const key = studyKey();
     if (prev === key) return false;
 
+    /* 어제의 한 줄 메모를 확정 저장하고 칸을 비운다 (v1.4.5) — 쓰던 중이어도 그 글은 어제 몫 */
+    const memoEl = $('ddMemo');
+    let memoSaved = false;
+    if (memoEl && prev && memoEl.dataset.key === prev) {
+      const text = memoEl.value;
+      if (text.trim()) { dayOf(prev).memo = text; memoSaved = true; }
+      if (document.activeElement === memoEl) memoEl.blur();
+    }
+
     const prevDay = prev ? term().days[prev] : null;
-    if (prevDay && (prevDay.seconds > 0 || prevDay.earned > 0)) {
+    if (prevDay && (prevDay.seconds > 0 || prevDay.earned > 0 || (prevDay.memo || '').trim())) {
       prevDay.closedAt = Date.now();
       prevDay.closed = true;
     }
@@ -1574,7 +1584,7 @@
 
     if (prev) {
       const hh = pad(dayStartHour());
-      toast(`공부일이 바뀌었어요 · 어제 기록 정산 완료${clearedTodos ? ' · 할 일 초기화' : ''} (${hh}:00부터 새로 시작)`);
+      toast(`공부일이 바뀌었어요 · 어제 기록 정산 완료${memoSaved ? ' · 어제 한 줄 저장' : ''}${clearedTodos ? ' · 할 일 초기화' : ''} (${hh}:00부터 새로 시작)`);
     }
     return true;
   }
@@ -1689,8 +1699,16 @@
     $('ddEvents').innerHTML = (rec.events || []).map(e =>
       `<span class="ev">${escapeHTML(e.text)}<button data-del-ev="${e.id}">×</button></span>`).join('') ||
       '<span class="ev" style="opacity:.55;border-style:dashed">일정 없음</span>';
+    /* 한 줄 메모는 '보여 주는 날짜'(data-key)에 묶는다 (v1.4.5).
+       날짜가 바뀌면 커서가 있어도 그 날짜의 메모로 갈아 끼운다 — 예전엔 입력 중이면 그대로 두어
+       어제 글이 새 날짜에 복사됐다. 같은 날짜면 입력 중인 글을 건드리지 않는다. */
     const memo = $('ddMemo');
-    if (document.activeElement !== memo) memo.value = rec.memo || '';
+    if (memo.dataset.key !== key) {
+      memo.dataset.key = key;
+      memo.value = rec.memo || '';
+    } else if (document.activeElement !== memo) {
+      memo.value = rec.memo || '';
+    }
   }
 
   /* ─────────────── 메모 ─────────────── */
@@ -2077,8 +2095,12 @@
       save(true); renderCalendar();
     });
     $('ddMemo').addEventListener('input', (e) => {
-      dayOf(selectedKey).memo = e.target.value;
+      /* 지금 칸이 보여 주는 날짜에 저장한다 (그 사이 공부일이 바뀌어도 어제 글이 오늘로 새지 않게) */
+      dayOf(e.target.dataset.key || selectedKey).memo = e.target.value;
       save();
+      /* save() 는 0.4초에 한 번만 저장하므로, 손을 멈추면 마지막 글자까지 한 번 더 확실히 저장 */
+      clearTimeout(memoSaveTimer);
+      memoSaveTimer = setTimeout(() => save(true), 600);
     });
 
     // 메모

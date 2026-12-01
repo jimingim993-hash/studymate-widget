@@ -56,11 +56,11 @@ need(/function setRunning\(on\)[\s\S]{0,900}?syncPush\(\{ force: true \}\)/.test
   'setRunning 이 시작/정지 직후 바로 올리지 않아요 (다른 기기가 몇 초 안에 따라와야 해요)');
 need(js.includes('remoteActiveSubject'), 'app/app.js 가 타이머를 따라갈 때 선택 과목도 맞추지 않아요');
 need(js.includes('unionStates'), 'app/app.js 에 기기 간 합치기(unionStates)가 없어요');
-need(/const CACHE = 'studymate-v12';/.test(sw), 'app/sw.js 캐시가 studymate-v12 이 아니에요');
+need(/const CACHE = 'studymate-v13';/.test(sw), 'app/sw.js 캐시가 studymate-v13 이 아니에요');
 need(read('app/manifest.webmanifest').includes('"standalone"'), 'manifest 의 display 가 standalone 이 아니에요');
 need(/function syncCalendarDate\(\)\s*\{\s*const k = studyKey\(\);/.test(js),
   'syncCalendarDate 가 todayKey 기준이에요 (새벽에 달력이 하루 먼저 넘어가는 회귀)');
-need(/function rollover\(\)[\s\S]{0,700}?selectedKey = key;/.test(js),
+need(/function rollover\(\)[\s\S]{0,1400}?selectedKey = key;/.test(js),
   'rollover 가 달력 선택 날짜를 새 공부일(studyKey)로 맞추지 않아요');
 need(main.includes("'serviceworkers', 'cachestorage'"), 'electron/main.js 가 서비스 워커·캐시를 비우지 않아요');
 need(main.includes('StudyMate-gen2'), 'electron/main.js 가 새 데이터 폴더를 쓰지 않아요');
