@@ -2285,6 +2285,8 @@
       renderSync();
     });
     $('syncRandom').addEventListener('click', randomSyncCode);
+    if ($('syncRekey')) $('syncRekey').addEventListener('click', rekeySync);
+    setSyncPlaceholder();
     $('syncOff').addEventListener('click', disconnectSync);
     $('installBtn2').addEventListener('click', doInstall);
     $('installGo').addEventListener('click', doInstall);
@@ -2977,6 +2979,9 @@
     if (offBtn) offBtn.disabled = !on;
     const input = $('syncCode');
     if (input && document.activeElement !== input) input.value = syncCfg.code;
+    /* 예시·짧은 코드로 이미 연결돼 있으면 경고 + 새 코드로 바꾸기 (v1.4.6) */
+    const warn = $('syncWarn');
+    if (warn) warn.hidden = !(on && isWeakSyncCode(syncCfg.code));
     const hint = $('syncHint');
     if (hint) {
       hint.textContent = on
@@ -2988,11 +2993,19 @@
   async function connectSync() {
     const code = normSyncCode($('syncCode') ? $('syncCode').value : '');
     if (code.length < SYNC_MIN_CODE) {
-      toast('동기화 코드를 ' + SYNC_MIN_CODE + '글자 이상으로 정해 주세요');
+      toast('동기화 코드를 ' + SYNC_NEW_MIN + '글자 이상으로 정해 주세요');
       if ($('syncCode')) $('syncCode').focus();
       return;
     }
     const changed = code !== syncCfg.code;
+    /* 새로 연결할 때 남과 겹치기 쉬운 코드(예시·짧은 코드)는 받지 않는다 (v1.4.6) */
+    if (changed && isWeakSyncCode(code)) {
+      toast(PUBLIC_EXAMPLE_CODES.includes(code)
+        ? '예시 코드는 다른 사람도 써요 · [랜덤 코드 만들기]로 나만의 코드를 만들어 주세요'
+        : `다른 사람과 겹치기 쉬운 코드예요 · ${SYNC_NEW_MIN}글자 이상으로 하거나 [랜덤 코드 만들기]를 눌러 주세요`);
+      if ($('syncCode')) $('syncCode').focus();
+      return;
+    }
     syncCfg.code = code;
     if (changed) syncCfg.lastOkAt = 0;
     saveSyncCfg();
@@ -3031,14 +3044,64 @@
     toast('기기 간 동기화를 끊었어요 · 기록은 이 기기에 그대로 있어요');
   }
 
-  function randomSyncCode() {
+  /* 사람마다 다른 코드 (v1.4.6) — 헷갈리는 글자(0·o·1·l·i)를 뺀 31자에서 12자 ≈ 59비트.
+     예: sm-k7q2-m9xd-p4tw. 암호용 난수를 쓴다(없으면 Math.random). */
+  function makeSyncCode() {
     const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
-    let s = '';
-    for (let i = 0; i < 6; i++) s += alphabet[Math.floor(Math.random() * alphabet.length)];
-    const code = 'study-' + s;
+    const n = 12;
+    let idx = [];
+    try {
+      const buf = new Uint32Array(n);
+      crypto.getRandomValues(buf);
+      idx = [...buf].map(v => v % alphabet.length);
+    } catch (e) {
+      for (let i = 0; i < n; i++) idx.push(Math.floor(Math.random() * alphabet.length));
+    }
+    const s = idx.map(i => alphabet[i]).join('');
+    return `sm-${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8, 12)}`;
+  }
+  /* 남과 겹치기 쉬운 코드 — 예전에 화면·설명서에 예시로 나온 코드, 짧은 코드, 숫자만 / 한 글자 반복 */
+  const PUBLIC_EXAMPLE_CODES = ['jimin-0809', 'study', 'test', 'test1234', 'abcd1234', 'studymate', '공부메이트'];
+  const SYNC_NEW_MIN = 8;
+  function isWeakSyncCode(code) {
+    const c = normSyncCode(code);
+    if (!c) return false;
+    if (PUBLIC_EXAMPLE_CODES.includes(c)) return true;
+    if (c.length < SYNC_NEW_MIN) return true;
+    if (/^\d+$/.test(c) && c.length < 12) return true;
+    if (/^(.)\1+$/.test(c.replace(/-/g, ''))) return true;
+    return false;
+  }
+  function randomSyncCode() {
+    const code = makeSyncCode();
     if ($('syncCode')) { $('syncCode').value = code; $('syncCode').focus(); }
-    toast('코드를 만들었어요 · [연결]을 누르면 시작해요');
+    toast('나만의 코드를 만들었어요 · [연결]을 누르면 시작해요');
     return code;
+  }
+  /* 입력칸 예시도 기기마다 다르게 — 모두가 같은 예시를 그대로 넣어 한 줄을 같이 쓰는 일을 막는다 */
+  function setSyncPlaceholder() {
+    const input = $('syncCode');
+    if (input) input.placeholder = `동기화 코드 (예: ${makeSyncCode()})`;
+  }
+  /* 이미 약한 코드로 연결된 기기 — 지금 기록을 그대로 새 코드로 옮긴다.
+     다른 기기(폰·패드)에도 새 코드를 넣어야 계속 맞춰진다. */
+  async function rekeySync() {
+    if (!syncOn()) return;
+    const next = makeSyncCode();
+    const ok = confirm(`동기화 코드를 나만의 새 코드로 바꿀까요?\n\n새 코드: ${next}\n\n`
+      + '· 이 기기의 기록은 그대로 새 코드로 옮겨져요\n'
+      + '· 폰·패드 등 다른 기기에도 이 새 코드를 넣어야 계속 맞춰져요\n'
+      + '· 새 코드는 클립보드에도 복사해 둘게요');
+    if (!ok) return;
+    syncCfg.code = next;
+    syncCfg.lastOkAt = 0;
+    saveSyncCfg();
+    if ($('syncCode')) $('syncCode').value = next;
+    try { await copyText(next); } catch (e) {}
+    setSyncState('syncing');
+    const pushed = await syncPush({ force: true });
+    renderSync();
+    toast(pushed ? '새 코드로 옮겼어요 · 다른 기기에도 같은 코드를 넣어 주세요' : '새 코드로 바꿨어요 · 연결되면 자동으로 올라가요');
   }
 
   /* ─────────────── 앱 설치(PWA) ─────────────── */

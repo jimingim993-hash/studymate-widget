@@ -238,7 +238,7 @@
           <h4>☁️ 기기 간 자동 동기화</h4>
           <p class="hint">노트북·폰·패드에 <b>같은 동기화 코드</b>를 넣으면 과목·할 일·공부 시간이 5초 안에 저절로 맞춰지고, <b>시작·일시정지</b>도 함께 움직여요.</p>
           <div class="sync-row">
-            <input class="text" id="syncCode" maxlength="64" placeholder="동기화 코드 (예: jimin-0809)" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <input class="text" id="syncCode" maxlength="64" placeholder="동기화 코드 (랜덤 코드 만들기를 눌러 보세요)" autocomplete="off" autocapitalize="off" spellcheck="false">
             <button class="btn-ghost sm" id="syncConnect">연결</button>
           </div>
           <div class="sync-status">
@@ -246,6 +246,10 @@
             <span class="sync-when" id="syncWhen"></span>
             <span class="spacer"></span>
             <button class="btn-ghost sm" id="syncNow">지금 동기화</button>
+          </div>
+          <div class="sync-warn" id="syncWarn" hidden>
+            <p>⚠️ 이 코드는 예시이거나 짧아서 <b>다른 사람과 겹칠 수 있어요</b>. 같은 코드를 넣은 사람은 내 기록을 보고 고칠 수 있으니 나만의 코드로 바꿔 주세요.</p>
+            <button class="btn-ghost sm wide" id="syncRekey">🔒 나만의 새 코드로 바꾸기</button>
           </div>
           <div class="row-btns sync-tools">
             <button class="btn-ghost" id="syncRandom">랜덤 코드 만들기</button>
@@ -332,7 +336,7 @@
           <li><b>고정</b>을 켜면 다른 창 위에서도 위젯이 보여요.</li>
           <li><b>×</b>를 누르면 앱이 <b>완전히 꺼져요</b>(기록은 자동 저장). 다시 쓰려면 아이콘을 한 번 더 실행하면 돼요. 트레이 아이콘 메뉴에서 <b>열기·종료</b>도 할 수 있어요.</li>
           <li><b>📲 앱으로 설치</b> — 폰에서는 브라우저 메뉴의 <b>앱 설치 / 홈 화면에 추가</b>를 누르면 주소창 없이 앱처럼 열려요. 설정 맨 위에 있는 <b>📲 앱으로 설치하기</b>를 눌러도 돼요.</li>
-          <li><b>☁️ 기기 간 자동 동기화</b> — 설정 맨 위에서 <b>동기화 코드</b>(예: jimin-0809)를 정해 <b>연결</b>을 누르면, 노트북 앱·폰·패드에 같은 코드를 넣은 기기끼리 과목·할 일·공부 시간이 15초 안에 저절로 맞춰져요. 코드는 이 기기에만 저장돼요.</li>
+          <li><b>☁️ 기기 간 자동 동기화</b> — 설정 맨 위에서 <b>랜덤 코드 만들기</b>로 나만의 <b>동기화 코드</b>를 만들어 <b>연결</b>을 누르면, 노트북 앱·폰·패드에 같은 코드를 넣은 기기끼리 과목·할 일·공부 시간이 15초 안에 저절로 맞춰져요. 코드는 이 기기에만 저장돼요.</li>
           <li>꾸미기에서 캐릭터·문구·색을 바꿀 수 있어요.</li>
           <li>기록은 자동 저장되고, 설정에서 JSON으로 백업·복원할 수 있어요.</li>
         </ol>

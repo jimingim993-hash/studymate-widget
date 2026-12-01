@@ -970,3 +970,13 @@ html[data-theme="dark"] .ask-yes{color:#1F1B17}
 .ask-no{height:36px;border-radius:12px;font-size:11px}
 .ask-card .ask-note{font-size:9px;color:var(--mute);text-align:center}
 .ask,.ask *{-webkit-app-region:no-drag !important}
+
+/* ── 약한 동기화 코드 경고 (v1.4.6) ─────────────────────────── */
+.sync-warn{
+  margin-top:9px;padding:9px 10px;border-radius:11px;
+  border:1px solid #E7C3A6;background:color-mix(in srgb,#F2B48A 14%,var(--card));
+}
+html[data-theme="dark"] .sync-warn{border-color:#6A4A35;background:color-mix(in srgb,#C07A4E 16%,var(--card))}
+.sync-warn[hidden]{display:none}
+.sync-warn p{margin:0 0 2px;font-size:9.5px;line-height:1.5;color:var(--ink)}
+@media (max-width: 520px) and (pointer: coarse){ .sync-warn p{font-size:11.5px} }
