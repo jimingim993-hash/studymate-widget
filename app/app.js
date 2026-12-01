@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.10';
+  const APP_VERSION = '1.4.11';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -1825,6 +1825,42 @@
   }
 
   /* ─────────────── 설정 ─────────────── */
+  /* 설정 접기 상자 (v1.4.10) — '기록 · 부가 기능' / '동기화 · 백업' 묶음.
+     처음 열면 접힌 채로 두어 기본 설정만 보이게 하고, 열어 둔 상태는
+     이 화면을 쓰는 동안만 기억한다(앱을 다시 켜면 다시 접힘). */
+  const setFoldOpen = { record: false, sync: false };
+
+  function applyFoldState() {
+    document.querySelectorAll('#sheet-settings .set-fold').forEach((sec) => {
+      const open = !!setFoldOpen[sec.dataset.foldSec];
+      sec.classList.toggle('open', open);
+      const btn = sec.querySelector('.set-fold-head');
+      if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      const body = sec.querySelector('.set-fold-body');
+      if (body) body.hidden = !open;
+    });
+  }
+
+  /* 접힌 상자 한 줄 요약 — 지금 고른 값이 살짝 보이게 */
+  function renderFoldSums() {
+    const rec = $('foldRecordSum');
+    if (rec) {
+      const m = tlMode();
+      const tl = m === 'camera' ? '플래너+카메라' : m === 'timeline' ? '플래너 켬' : '플래너 끔';
+      const text = tl + ' · 주간/월간 플래너 PDF';
+      if (rec.textContent !== text) rec.textContent = text;
+    }
+    const sy = $('foldSyncSum');
+    if (sy) {
+      const st = !syncOn() ? '미연결'
+        : syncState === 'error' ? '연결 안 됨'
+        : syncState === 'syncing' ? '동기화 중…'
+        : '연결됨';
+      const text = st + ' · JSON 백업 · v' + APP_VERSION;
+      if (sy.textContent !== text) sy.textContent = text;
+    }
+  }
+
   function renderSettings() {
     refreshMiniTopSeg();
     renderNotiSeg();
@@ -1856,6 +1892,8 @@
       ? `PC 앱 저장소(userData)에 자동 저장돼요 · v${APP_VERSION}`
       : `이 브라우저에 자동 저장돼요 · v${APP_VERSION}`;
     renderSync();
+    applyFoldState();
+    renderFoldSums();
   }
 
   /* ─────────────── 시트 ─────────────── */
@@ -2249,6 +2287,18 @@
       applyAccent(); save(true); renderDeco();
     });
 
+    // 설정 접기 상자 (v1.4.10) — 제목 줄을 누르면 펼치고 접는다
+    const settingsSheet = $('sheet-settings');
+    if (settingsSheet) settingsSheet.addEventListener('click', (e) => {
+      const head = e.target.closest('.set-fold-head');
+      if (!head) return;
+      const name = head.dataset.fold;
+      if (!(name in setFoldOpen)) return;
+      setFoldOpen[name] = !setFoldOpen[name];
+      applyFoldState();
+      renderFoldSums();
+    });
+
     // 설정 값
     const bindNum = (id, fn) => $(id).addEventListener('change', (e) => {
       fn(Number(e.target.value)); save(true); renderHero(); renderSettings(); renderCalendar();
@@ -2444,6 +2494,7 @@
       : m === 'timeline'
         ? '플래너 — [일시정지]를 누르면 오늘 공부한 10분 칸을 과목 색으로 칠한 플래너를 보여 줘요.'
         : '플래너+카메라 — 플래너와 함께, 공부하는 동안 5초마다 한 장씩 찍어 빨리 감기 영상도 만들어요. 사진·영상은 이 기기에만 있어요.';
+    renderFoldSums();
   }
 
   /* ── 카메라 ── */
@@ -3855,6 +3906,7 @@
         ? '코드는 이 기기에만 저장돼요. 시작·일시정지도 함께 맞춰져요 — 어느 기기에서 눌러도 몇 초 안에 따라와요.'
         : '코드는 이 기기에만 저장돼요. 폰·패드·노트북에 같은 코드를 넣으면 5초 안에 맞춰지고, 시작·일시정지도 함께 움직여요.';
     }
+    renderFoldSums();
   }
 
   async function connectSync() {
