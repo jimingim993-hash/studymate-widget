@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.16';
+  const APP_VERSION = '1.4.17';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -1483,6 +1483,13 @@
      - 시간이 쌓일 때마다 마지막 구간에 이어 붙이고(같은 과목·90초 안), 끊겼으면 새 구간
      - 두 기기가 같은 시간을 함께 세면 구간이 겹치므로, 합칠 때 겹치는 구간은 하나로 묶는다 */
   const SESSION_GAP_MS = 90 * 1000;
+  /* 그 구간에 실제로 '센' 시간(초). v1.4.17 부터 구간마다 sec 를 함께 남긴다.
+     예전 기록에는 sec 가 없으니 s~e 로 대신한다 */
+  function creditedSec(r) {
+    const v = Number(r && r.sec);
+    if (v > 0) return v;
+    return Math.max(0, Number(r && r.e) - Number(r && r.s)) / 1000;
+  }
   function recordSession(d, dt, sid) {
     if (!(dt > 0)) return;
     const now = Date.now();
@@ -1491,24 +1498,37 @@
     const last = list[list.length - 1];
     const sidKey = sid || SUBJECT_ALL;
     if (last && last.sid === sidKey && start - last.e <= SESSION_GAP_MS && now >= last.e) {
+      /* 이어지는 구간 — 센 시간(sec)만 남기고 시작을 그만큼 당긴다 (v1.4.17).
+         일시정지·창이 잠깐 멈춘 시간은 구간 길이에서도 빠지므로 `13:04~13:08` 과 `4분` 이 맞는다 */
+      const sec = creditedSec(last) + dt;
+      last.sec = sec;
       last.e = now;
+      last.s = Math.round(now - sec * 1000);
       return;
     }
     const subj = sidKey === SUBJECT_ALL ? null : subjectById(sidKey);
-    list.push({ s: start, e: now, sid: sidKey, n: subj ? subj.name : '자유공부' });
+    list.push({ s: start, e: now, sec: dt, sid: sidKey, n: subj ? subj.name : '자유공부' });
     if (list.length > 200) list.splice(0, list.length - 200);
   }
   function mergeSessions(a, b) {
     const all = [].concat(Array.isArray(a) ? a : [], Array.isArray(b) ? b : [])
       .filter(x => x && Number(x.s) > 0 && Number(x.e) >= Number(x.s))
-      .map(x => ({ s: Number(x.s), e: Number(x.e), sid: x.sid || SUBJECT_ALL, n: x.n || '' }))
+      .map(x => ({ s: Number(x.s), e: Number(x.e), sec: creditedSec(x), sid: x.sid || SUBJECT_ALL, n: x.n || '' }))
       .sort((x, y) => x.s - y.s);
     const out = [];
     for (const x of all) {
       const last = out[out.length - 1];
       if (last) {
-        /* 같은 과목이 겹치거나(두 기기가 함께 셈) 90초 안에 이어지면 하나로 */
-        if (x.sid === last.sid && x.s - last.e <= SESSION_GAP_MS) { if (x.e > last.e) last.e = x.e; continue; }
+        /* 같은 과목이 겹치거나(두 기기가 함께 셈) 90초 안에 이어지면 하나로
+           — 겹친 부분은 한 번만(더 긴 쪽), 떨어져 이어지는 부분은 더한다 */
+        if (x.sid === last.sid && x.s - last.e <= SESSION_GAP_MS) {
+          const overlap = x.s < last.e;
+          const sec = overlap ? Math.max(creditedSec(last), creditedSec(x)) : creditedSec(last) + creditedSec(x);
+          if (x.e > last.e) last.e = x.e;
+          last.sec = sec;
+          last.s = Math.round(last.e - sec * 1000);
+          continue;
+        }
         /* 다른 과목이 겹치면 겹친 앞부분만 잘라 낸다 (바로 이어지는 다른 과목은 그대로 따로) */
         if (x.s < last.e) {
           if (x.e <= last.e) continue;
@@ -1526,6 +1546,18 @@
     return mergeSessions(list, []);
   }
   const hm = (ms) => { const t = new Date(ms); return `${pad(t.getHours())}:${pad(t.getMinutes())}`; };
+  /* 화면에 보여 줄 구간 (v1.4.17) — 끝 시각을 분 단위로 맞추고, 시작은 '실제로 센 시간'만큼 거슬러 올라간다.
+     이러면 보이는 구간 길이(`13:04~13:08` = 4분)와 시간 표시(`4분`)가 서로 맞는다.
+     예전에는 13:03:59~13:08:00(4분 1초) 기록이 `13:03~13:08` 로 보여 5분처럼 읽혔다 */
+  function sessionSpan(r) {
+    const sec = creditedSec(r);
+    const s0 = Number(r && r.s) || 0, e0 = Number(r && r.e) || s0;
+    if (sec < 60) return { start: s0, end: e0, mins: 0, sec };
+    const end = Math.floor(e0 / 60000) * 60000;
+    const mins = Math.max(1, Math.floor(sec / 60));
+    return { start: end - mins * 60000, end, mins, sec };
+  }
+  const rangeLabel = (r) => { const p = sessionSpan(r); return `${hm(p.start)}~${hm(p.end)}`; };
 
   function accrue(dt, key, subjId) {
     const t = term();
@@ -1797,7 +1829,7 @@
     if (ddSes) {
       const list = sessionsOf(key);
       ddSes.innerHTML = list.length
-        ? `<div class="dd-plan">${plannerHtml(key, { compact: true, list })}</div><div class="pl-legend">${plannerLegend(list)}</div><div class="dd-ses">${list.map(r => `<span><b>${hm(r.s)}~${hm(r.e)}</b>${escapeHTML(r.n || '자유공부')}</span>`).join('')}</div>${quoteHtml(key)}`
+        ? `<div class="dd-plan">${plannerHtml(key, { compact: true, list })}</div><div class="pl-legend">${plannerLegend(list)}</div><div class="dd-ses">${list.map(r => `<span><b>${rangeLabel(r)}</b>${escapeHTML(r.n || '자유공부')}</span>`).join('')}</div>${quoteHtml(key)}`
         : '';
       ddSes.hidden = !list.length;
     }
@@ -2687,7 +2719,7 @@
       to = Math.min(Math.max(to, 12), 31);
     }
     const x = (ms) => Math.max(0, Math.min(o.w, (hourOf(ms) - from) / (to - from) * o.w));
-    const bars = list.map(r => `<rect x="${x(r.s).toFixed(1)}" y="3" width="${Math.max(1.5, x(r.e) - x(r.s)).toFixed(1)}" height="${o.h - 6}" rx="2" fill="${o.color}"><title>${hm(r.s)}~${hm(r.e)} ${escapeHTML(r.n || '')}</title></rect>`).join('');
+    const bars = list.map(r => `<rect x="${x(r.s).toFixed(1)}" y="3" width="${Math.max(1.5, x(r.e) - x(r.s)).toFixed(1)}" height="${o.h - 6}" rx="2" fill="${o.color}"><title>${rangeLabel(r)} ${fmtDur(creditedSec(r))} ${escapeHTML(r.n || '')}</title></rect>`).join('');
     let ticks = '';
     if (o.labels) {
       const step = (to - from) > 12 ? 3 : 2;
@@ -2704,11 +2736,11 @@
     if (!box) return;
     const info = lastSessionInfo();
     const last = info.last;
-    const sesSec = last ? Math.max(0, Math.round((last.e - last.s) / 1000)) : 0;
+    const sesSec = last ? Math.round(creditedSec(last)) : 0;
     const sesWon = sesSec * S.settings.wage / 3600;
-    const range = last ? `${hm(last.s)} ~ ${hm(last.e)}` : '';
+    const range = last ? rangeLabel(last).replace('~', ' ~ ') : '';
     const rows = info.list.slice(-6).map(r =>
-      `<li><b>${hm(r.s)}~${hm(r.e)}</b><span>${escapeHTML(r.n || '자유공부')}</span><em>${fmtDur(Math.round((r.e - r.s) / 1000))}</em></li>`).join('');
+      `<li><b>${rangeLabel(r)}</b><span>${escapeHTML(r.n || '자유공부')}</span><em>${fmtDur(creditedSec(r))}</em></li>`).join('');
     box.querySelector('.tl-body').innerHTML = `
       <p class="tl-kicker">이번 공부</p>
       <p class="tl-range">${range || '방금 공부'}</p>
@@ -2829,7 +2861,9 @@
       at = b;
     });
     if (at < 100) stops.push(`transparent ${at}%`, 'transparent 100%');
-    return `background:linear-gradient(to right,${stops.join(',')})`;
+    /* background-image 로만 칠한다 — `background:` 약식은 background-clip 까지 되돌려
+       칸 오른쪽 격자선 위를 덮어 버린다 (v1.4.17) */
+    return `background-image:linear-gradient(to right,${stops.join(',')})`;
   }
   const cellMin = (cell) => cell ? Math.round(Object.values(cell.by).reduce((n, v) => n + v, 0) / 60000) : 0;
   /* 보여 줄 시간 범위 — 공부한 시간을 다 담고, 기본은 6시~24시 (compact 는 공부한 시간대만) */
@@ -2861,9 +2895,9 @@
   }
   function plannerLegend(list) {
     const by = {};
-    list.forEach(r => { const n = r.n || '자유공부'; by[n] = (by[n] || 0) + (r.e - r.s); });
+    list.forEach(r => { const n = r.n || '자유공부'; by[n] = (by[n] || 0) + creditedSec(r); });
     return Object.keys(by).sort((a, b) => by[b] - by[a]).map(n =>
-      `<span class="pl-lg"><i style="background:${subjectColor(n)}"></i>${escapeHTML(n)} ${fmtDur(by[n] / 1000)}</span>`).join('');
+      `<span class="pl-lg"><i style="background:${subjectColor(n)}"></i>${escapeHTML(n)} ${fmtDur(by[n])}</span>`).join('');
   }
 
   /* ── PDF 리포트 ── */
@@ -3009,9 +3043,9 @@
   .wk-head{height:20px;font-size:10.5px;text-align:center;color:#5d554c;white-space:nowrap}
   .wk-col.today .wk-head{color:#2f2a25;font-weight:700}
   .wk-h{height:17px;font-size:8.5px;color:#a39a90;text-align:right;padding-right:3px;line-height:17px}
-  .wk-r{height:17px;display:grid;grid-template-columns:repeat(6,1fr);border-top:1px solid #efe7db;border-left:1px solid #efe7db}
-  .wk-r i{border-right:1px solid #f4eee5;display:block}
-  .wk-col .wk-r:last-of-type{border-bottom:1px solid #efe7db}
+  .wk-r{height:17px;display:grid;grid-template-columns:repeat(6,1fr);border-top:1px solid #E2D3BC;border-left:1px solid #E2D3BC}
+  .wk-r i{border-right:1px solid #EDE2D1;display:block;background-clip:padding-box}
+  .wk-col .wk-r:last-of-type{border-bottom:1px solid #E2D3BC}
   .wk-foot{height:20px;line-height:20px;font-size:10px;text-align:center;font-weight:700;color:#5d554c}
   .wk-hcol .wk-foot{font-weight:400;color:#a39a90;font-size:8.5px;text-align:right;padding-right:3px}
   .wk-memo-h{font-size:8.5px;color:#a39a90;text-align:right;padding-right:3px}
