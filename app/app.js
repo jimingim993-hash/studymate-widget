@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.18';
+  const APP_VERSION = '1.4.19';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -1284,6 +1284,13 @@
       : `${label} 선택`);
   }
 
+  /* 과목 추가·이름·삭제·색을 바꾸면 바로 올린다 (v1.4.19) — 다른 기기에 몇 초 안에 */
+  function pushSubjectsNow() {
+    if (!syncOn()) return;
+    clearTimeout(syncPushTimer); syncPushTimer = 0;
+    syncPush({ force: true });
+  }
+
   function addSubject(name) {
     const v = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 20);
     if (!v) return false;
@@ -1296,6 +1303,7 @@
     t.activeSubject = s.id;
     save(true);
     renderHero(); renderTerm(); renderSubjectTab(true);
+    pushSubjectsNow();
     toast(`‘${v}’ 과목을 추가했어요 · 할 일도 적어 보세요`);
     return true;
   }
@@ -1326,7 +1334,11 @@
     const prev = s.name;
     s.name = v;
     s.renamedAt = Date.now();
-    if (t.deleted && t.deleted.names) delete t.deleted.names[v];
+    /* 예전 이름에 '지운 기록'을 남긴다 (v1.4.19) — 기본 과목처럼 기기마다 id 가 다른 같은 과목이
+       다른 기기에서 예전 이름 그대로 남아 새 이름과 둘이 되는 것을 막는다 */
+    t.deleted = normDeleted(t.deleted);
+    t.deleted.names[prev] = s.renamedAt;
+    delete t.deleted.names[v];
     Object.keys(t.days || {}).forEach(k => {
       const rec = ((t.days[k] || {}).subjects || {})[id];
       if (rec) rec.name = v;
@@ -1334,6 +1346,7 @@
     editingSubject = null;
     save(true);
     renderHero(); renderTerm(); renderCalendar(); renderSubjectTab(true);
+    pushSubjectsNow();
     toast(`‘${prev}’ → ‘${v}’ 로 바꿨어요`);
     return true;
   }
@@ -1357,10 +1370,11 @@
     Object.keys(o.names).forEach(k => { out.names[k] = Math.max(out.names[k] || 0, o.names[k]); });
     return out;
   }
-  function isDeletedSubject(t, sj) {
+  function isDeletedSubject(t, sj, sameIds) {
     const d = t && t.deleted;
     if (!d || !sj) return false;
     if (d.ids && d.ids[sj.id]) return true;
+    if (sameIds && sameIds.has(sj.id)) return false;   // 상대에도 같은 과목(id)이 있으면 이름만 바뀐 것
     const ts = d.names && d.names[sj.name];
     return !!ts && (Number(sj.created) || 0) <= ts && (Number(sj.renamedAt) || 0) <= ts;
   }
@@ -1385,6 +1399,7 @@
     collapsedCards.delete(id);
     save(true);
     renderHero(); renderTerm(); renderCalendar(); renderSubjectTab(true);
+    pushSubjectsNow();
     toast(`‘${s.name}’을(를) 지웠어요 · 공부 기록은 그대로예요`);
   }
 
@@ -2118,6 +2133,7 @@
           colorPickSubject = null;
           save(true);
           renderSubjectTab(true); renderCalendar();
+          pushSubjectsNow();
           toast(`'${sj.name}' 색을 바꿨어요 · 플래너·리포트에도 이 색으로`);
         }
         return;
@@ -3880,12 +3896,14 @@
       lt.subjects = lt.subjects || [];
       /* 지운 과목 기록을 합치고, 어느 쪽에서든 지운 과목은 넣지도 남기지도 않는다 (v1.4.17) */
       lt.deleted = mergeDeleted(lt.deleted, ot.deleted);
-      lt.subjects = lt.subjects.filter(sj => !isDeletedSubject(lt, sj));
+      const otherIds = new Set((ot.subjects || []).map(x => x && x.id).filter(Boolean));
+      lt.subjects = lt.subjects.filter(sj => !isDeletedSubject(lt, sj, otherIds));
       if (lt.activeSubject && lt.activeSubject !== SUBJECT_ALL && !lt.subjects.some(sj => sj.id === lt.activeSubject)) lt.activeSubject = SUBJECT_ALL;
       const byId = new Map(lt.subjects.map(s => [s.id, s]));
       const byName = new Map(lt.subjects.filter(s => s.name).map(s => [s.name, s]));
       (ot.subjects || []).forEach(os => {
-        if (isDeletedSubject(lt, os)) return;
+        const myIds = new Set(lt.subjects.map(x => x.id));
+        if (isDeletedSubject(lt, os, myIds)) return;
         const ls = byId.get(os.id) || byName.get(os.name);
         if (!ls) {
           const copy = JSON.parse(JSON.stringify(os));
