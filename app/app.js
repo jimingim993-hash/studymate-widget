@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.16';
+  const APP_VERSION = '1.4.17';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -747,7 +747,8 @@
       total: { seconds: 0, earned: 0 },
       activeSubject: SUBJECT_ALL,
       created: (src && src.created) || Date.now(),
-      renamedAt: Number(src && src.renamedAt) || 0
+      renamedAt: Number(src && src.renamedAt) || 0,
+      deleted: normDeleted(src && src.deleted)
     };
     if (src && Array.isArray(src.subjects)) {
       t.subjects = src.subjects.filter(s => s && s.name).map(s => ({
@@ -759,6 +760,8 @@
         colorAt: Number(s.colorAt) || 0,
         todos: normTodos(s.todos)
       }));
+      /* 지운 과목은 불러올 때도 뺀다 (v1.4.17) */
+      t.subjects = t.subjects.filter(sj => !isDeletedSubject(t, sj));
     }
     if (src && src.total) {
       t.total = { seconds: Number(src.total.seconds) || 0, earned: Number(src.total.earned) || 0 };
@@ -1287,6 +1290,8 @@
     const t = term();
     if (t.subjects.some(s => s.name === v)) { toast('이미 있는 과목이에요'); return false; }
     const s = { id: uid(), name: v, created: Date.now(), todos: [] };
+    /* 예전에 지운 이름으로 다시 만들면 그 이름의 '지운 기록'은 풀어 준다 */
+    if (t.deleted && t.deleted.names) delete t.deleted.names[v];
     t.subjects.push(s);
     t.activeSubject = s.id;
     save(true);
@@ -1321,6 +1326,7 @@
     const prev = s.name;
     s.name = v;
     s.renamedAt = Date.now();
+    if (t.deleted && t.deleted.names) delete t.deleted.names[v];
     Object.keys(t.days || {}).forEach(k => {
       const rec = ((t.days[k] || {}).subjects || {})[id];
       if (rec) rec.name = v;
@@ -1330,6 +1336,33 @@
     renderHero(); renderTerm(); renderCalendar(); renderSubjectTab(true);
     toast(`‘${prev}’ → ‘${v}’ 로 바꿨어요`);
     return true;
+  }
+
+  /* ── 지운 과목 기억하기 (v1.4.17) ──
+     예전엔 지워도 동기화가 다른 기기·클라우드의 같은 과목을 '새 과목'으로 보고 다시 넣어 되살아났다.
+     t.deleted = { ids: { 과목id: 지운ms }, names: { 과목이름: 지운ms } } 를 남기고, 합칠 때 빼 준다.
+     이름으로도 남기는 건 처음 깔 때 기본으로 생긴 과목(수어 등)이 기기마다 id 가 달라서다.
+     지운 뒤에 같은 이름으로 새로 만들면(만든 시각이 더 나중) 그대로 살아 있다. */
+  function normDeleted(d) {
+    const out = { ids: {}, names: {} };
+    if (d && typeof d === 'object') {
+      Object.keys(d.ids || {}).forEach(k => { const v = Number(d.ids[k]); if (v > 0) out.ids[k] = v; });
+      Object.keys(d.names || {}).forEach(k => { const v = Number(d.names[k]); if (v > 0) out.names[k] = v; });
+    }
+    return out;
+  }
+  function mergeDeleted(a, b) {
+    const out = normDeleted(a), o = normDeleted(b);
+    Object.keys(o.ids).forEach(k => { out.ids[k] = Math.max(out.ids[k] || 0, o.ids[k]); });
+    Object.keys(o.names).forEach(k => { out.names[k] = Math.max(out.names[k] || 0, o.names[k]); });
+    return out;
+  }
+  function isDeletedSubject(t, sj) {
+    const d = t && t.deleted;
+    if (!d || !sj) return false;
+    if (d.ids && d.ids[sj.id]) return true;
+    const ts = d.names && d.names[sj.name];
+    return !!ts && (Number(sj.created) || 0) <= ts && (Number(sj.renamedAt) || 0) <= ts;
   }
 
   function deleteSubject(id) {
@@ -1343,6 +1376,11 @@
       + (todoCount ? `\n이 과목의 할 일 ${todoCount}개는 함께 지워져요.` : '');
     if (!confirm(msg)) return;
     t.subjects = t.subjects.filter(x => x.id !== id);
+    /* 지웠다는 사실을 남겨, 동기화가 다른 기기의 같은 과목을 다시 넣지 않게 */
+    t.deleted = normDeleted(t.deleted);
+    const now = Date.now();
+    t.deleted.ids[id] = now;
+    t.deleted.names[s.name] = now;
     if (t.activeSubject === id) t.activeSubject = SUBJECT_ALL;
     collapsedCards.delete(id);
     save(true);
@@ -3806,9 +3844,14 @@
         lt.name = ot.name; lt.renamedAt = Number(ot.renamedAt) || 0;
       }
       lt.subjects = lt.subjects || [];
+      /* 지운 과목 기록을 합치고, 어느 쪽에서든 지운 과목은 넣지도 남기지도 않는다 (v1.4.17) */
+      lt.deleted = mergeDeleted(lt.deleted, ot.deleted);
+      lt.subjects = lt.subjects.filter(sj => !isDeletedSubject(lt, sj));
+      if (lt.activeSubject && lt.activeSubject !== SUBJECT_ALL && !lt.subjects.some(sj => sj.id === lt.activeSubject)) lt.activeSubject = SUBJECT_ALL;
       const byId = new Map(lt.subjects.map(s => [s.id, s]));
       const byName = new Map(lt.subjects.filter(s => s.name).map(s => [s.name, s]));
       (ot.subjects || []).forEach(os => {
+        if (isDeletedSubject(lt, os)) return;
         const ls = byId.get(os.id) || byName.get(os.name);
         if (!ls) {
           const copy = JSON.parse(JSON.stringify(os));
