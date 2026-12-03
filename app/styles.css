@@ -1017,6 +1017,7 @@ html[data-theme="dark"] .sync-warn{border-color:#6A4A35;background:color-mix(in 
 
 /* 알림 설정 줄은 지원하는 브라우저에서만 (v1.4.7) */
 #notiRow[hidden],#notiHint[hidden]{display:none !important}
+#autoStartRow[hidden],#autoStartHint[hidden]{display:none !important}
 
 /* ── 공부 타임랩스 · 요약 카드 · 그날 시간대 (v1.4.9) ───────────── */
 .tl-seg{width:100%;margin:2px 0 0}
