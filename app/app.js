@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.19';
+  const APP_VERSION = '1.4.20';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -562,8 +562,98 @@
   };
 
   function charMarkup(key) {
+    /* 내가 올린 사진 (v1.4.20) — data URL 이 없거나 깨졌으면 허스키로 */
+    if (key === 'custom') {
+      const src = (S && S.settings && S.settings.customChar) || '';
+      if (/^data:image\/(png|jpeg|webp|gif);base64,/.test(src)) {
+        return `<img class="char-photo" src="${src}" alt="내 캐릭터">`;
+      }
+      key = 'husky';
+    }
     const c = CHARACTERS[key] || CHARACTERS.husky;
     return `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">${c.svg}</svg>`;
+  }
+
+  /* 내 이미지 → 화면·저장에 맞게 줄이기 (v1.4.20)
+     사진 원본을 그대로 넣으면 저장소·동기화가 무거워지므로 긴 변 256px 로 줄여
+     WebP(브라우저가 못 만들면 PNG) data URL 로 만든다. */
+  const CUSTOM_CHAR_MAX = 256;
+  const CUSTOM_CHAR_MAX_CHARS = 700 * 1024;   // 저장·동기화에 싣는 최대 길이(base64 포함)
+  function readImageFile(file) {
+    return new Promise((resolve, reject) => {
+      if (!file) return reject(new Error('사진을 고르지 않았어요'));
+      if (!/^image\//.test(file.type || '')) return reject(new Error('사진 파일(PNG·JPG 등)만 올릴 수 있어요'));
+      if (file.size > 20 * 1024 * 1024) return reject(new Error('20MB 보다 작은 사진을 골라 주세요'));
+      let url = '';
+      try { url = URL.createObjectURL(file); } catch (e) { return reject(new Error('사진을 열지 못했어요')); }
+      const img = new Image();
+      const done = (fn, arg) => { try { URL.revokeObjectURL(url); } catch (e) {} fn(arg); };
+      img.onload = () => done(resolve, img);
+      img.onerror = () => done(reject, new Error('사진을 열지 못했어요 — 다른 사진으로 해보세요'));
+      img.src = url;
+    });
+  }
+  function imageToCharDataURL(img) {
+    const w = img.naturalWidth || img.width || CUSTOM_CHAR_MAX;
+    const h = img.naturalHeight || img.height || CUSTOM_CHAR_MAX;
+    /* 캐릭터가 놓이는 자리(히어로·미니·미리보기)는 모두 정사각형이라,
+       사진도 정사각형으로 담아야 찌그러지거나 얇은 띠처럼 보이지 않는다.
+       세로 사진은 얼굴이 있는 위쪽(32%)을 기준으로 잘라 낸다. */
+    const side = Math.min(w, h);
+    const px = Math.max(24, Math.min(CUSTOM_CHAR_MAX, Math.round(side)));
+    const sx = Math.round((w - side) / 2);
+    const focal = h > w * 1.1 ? 0.32 : 0.5;
+    const sy = Math.round(Math.min(Math.max(0, h * focal - side / 2), Math.max(0, h - side)));
+    const cv = document.createElement('canvas');
+    cv.width = px; cv.height = px;
+    const ctx = cv.getContext('2d');
+    if (!ctx) throw new Error('사진을 줄이지 못했어요');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    /* 투명한 PNG 도 배경이 검게 나오지 않게 흰 바탕을 깔아 둔다 */
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, px, px);
+    ctx.drawImage(img, sx, sy, side, side, 0, 0, px, px);
+    const tries = [0.86, 0.74, 0.62, 0.5];
+    let out = '';
+    for (const q of tries) {
+      try { out = cv.toDataURL('image/webp', q); } catch (e) { out = ''; }
+      if (!out || out.indexOf('data:image/webp') !== 0) break;   // WebP 못 만들면 PNG 로
+      if (out.length <= CUSTOM_CHAR_MAX_CHARS) return out;
+    }
+    if (out && out.indexOf('data:image/webp') === 0) return out;
+    try { out = cv.toDataURL('image/png'); } catch (e) { out = ''; }
+    if (!out) throw new Error('사진을 저장할 모양으로 만들지 못했어요');
+    if (out.length > CUSTOM_CHAR_MAX_CHARS * 1.6) throw new Error('사진이 너무 커요 — 더 작은 사진으로 해보세요');
+    return out;
+  }
+  async function applyCustomCharFile(file) {
+    let img;
+    try { img = await readImageFile(file); }
+    catch (e) { toast((e && e.message) || '사진을 열지 못했어요'); return false; }
+    let data = '';
+    try { data = imageToCharDataURL(img); }
+    catch (e) { toast((e && e.message) || '사진을 줄이지 못했어요'); return false; }
+    S.settings.customChar = data;
+    S.settings.customCharAt = Date.now();   // 기기 간 합치기에서 '누가 나중에 올렸나' (v1.4.20)
+    S.settings.character = 'custom';
+    save(true);
+    refreshAll();
+    renderDeco();
+    toast('내 사진을 캐릭터로 했어요');
+    scheduleSyncPush();
+    return true;
+  }
+  function removeCustomChar() {
+    if (!(S.settings.customChar || S.settings.character === 'custom')) { toast('지울 내 이미지가 없어요'); return; }
+    delete S.settings.customChar;
+    S.settings.customCharAt = Date.now();   // 지운 시각 — 다른 기기의 사진이 되살아나지 않게
+    if (S.settings.character === 'custom') S.settings.character = 'husky';
+    save(true);
+    refreshAll();
+    renderDeco();
+    toast('내 이미지를 지웠어요');
+    scheduleSyncPush();
   }
 
   /* ─────────────── 상태 ─────────────── */
@@ -594,6 +684,8 @@
         ddayDate: '2026-12-08',
         theme: 'light',
         character: 'husky',
+        customChar: '',   // 꾸미기에서 올린 내 사진 (data URL, v1.4.20)
+        customCharAt: 0,  // 올리거나 지운 시각 — 기기 간 합치기 기준
         badge: '오늘도 화이팅',
         accent: 'sage',
         dayStart: 7,      // 하루 경계 시각 — 이 시각 전까지는 전날 '공부일'로 이어진다
@@ -778,6 +870,13 @@
     base.updatedAt = (Number.isFinite(Number(raw.updatedAt)) && Number(raw.updatedAt) > 0)
       ? Number(raw.updatedAt) : 0;
     base.settings = Object.assign(base.settings, raw.settings || {});
+    /* 내가 올린 사진 (v1.4.20) — data URL 모양이 아니거나 너무 크면 버린다 */
+    const cc = base.settings.customChar;
+    if (typeof cc !== 'string' || !/^data:image\/(png|jpeg|webp|gif);base64,/.test(cc) || cc.length > CUSTOM_CHAR_MAX_CHARS * 1.6) {
+      delete base.settings.customChar;
+    }
+    if (base.settings.character === 'custom' && !base.settings.customChar) base.settings.character = 'husky';
+    if (base.settings.character !== 'custom' && !CHARACTERS[base.settings.character]) base.settings.character = 'husky';
     /* 설정을 마지막으로 바꾼 시각 (v1.4.8) — 동기화 때 더 나중에 바꾼 기기의 설정을 쓴다 */
     base.settingsAt = Number(raw.settingsAt) || 0;
     /* v1.4.13 — 날짜를 박아 둔 배지('기말 D-8')는 자동 D-day 로 */
@@ -913,13 +1012,28 @@
 
   function renderDeco() {
     const list = $('charList');
+    /* 올린 사진이 있으면 기본 캐릭터들 옆에 한 칸 더 (v1.4.20) */
+    const customOn = S.settings.character === 'custom' && !!S.settings.customChar;
     list.innerHTML = Object.keys(CHARACTERS).map(k =>
       `<button data-char="${k}" class="${k === S.settings.character ? 'on' : ''}">
-        ${charMarkup(k)}<span>${CHARACTERS[k].name}</span></button>`).join('');
+        ${charMarkup(k)}<span>${CHARACTERS[k].name}</span></button>`).join('')
+      + (S.settings.customChar
+        ? `<button data-char="custom" class="char-custom ${customOn ? 'on' : ''}" title="내 사진으로 공부하기">
+            ${charMarkup('custom')}<span>내 사진</span>
+            <i class="char-del" data-char-del="1" role="button" aria-label="내 사진 지우기" title="내 사진 지우기">×</i>
+          </button>`
+        : '')
+      + `<button type="button" class="char-add${S.settings.customChar ? ' wide' : ''}" data-char-upload="1" title="내 사진 올리기">
+          <span class="char-add-plus">＋</span><span>내 이미지 올리기</span></button>`;
     const chips = $('badgeList');
     const all = [...new Set([...BADGE_PRESETS, S.settings.badge].filter(Boolean))];
     chips.innerHTML = all.map(b =>
       `<button data-badge="${escapeAttr(b)}" class="${b === S.settings.badge ? 'on' : ''}">${escapeHTML(badgeLabel(b))}</button>`).join('');
+    if ($('charCustomHint')) {
+      $('charCustomHint').textContent = S.settings.customChar
+        ? '사진을 바꾸려면 [내 이미지 올리기]를, 지우려면 [내 사진] 칸의 × 를 눌러요.'
+        : '사진을 올리면 그 사진이 캐릭터가 돼요. 얼굴이 잘 보이는 사진이면 더 좋아요. (최대 256×256)';
+    }
     $('badgeCustom').value = BADGE_PRESETS.includes(S.settings.badge) ? '' : S.settings.badge;
     if ($('badgeCustom')) $('badgeCustom').placeholder = '직접 쓰기 (날짜는 📅 D-day 자동을 골라 주세요)';
     $('colorList').innerHTML = Object.keys(ACCENTS).map(k =>
@@ -1982,6 +2096,7 @@
 
   function renderSettings() {
     refreshMiniTopSeg();
+    refreshAutoStartSeg();
     renderNotiSeg();
     renderTlSeg();
     const free = !(S.settings.goalHours > 0);
@@ -2299,6 +2414,7 @@
     });
     bindBugSheet();
     bindMiniTop();
+    bindAutoStart();
     bindNoti();
     bindTimelapse();
     // 머리줄의 빈 곳(왼쪽 여백·제목 옆)을 눌러도 닫힌다 — 창 이동용 .spacer 만 그대로 둔다
@@ -2403,10 +2519,20 @@
 
     // 꾸미기
     $('charList').addEventListener('click', (e) => {
+      const del = e.target.closest('[data-char-del]');
+      if (del) { e.preventDefault(); e.stopPropagation(); removeCustomChar(); return; }
+      const up = e.target.closest('[data-char-upload]');
+      if (up) { e.preventDefault(); const f = $('charFile'); if (f) f.click(); return; }
       const b = e.target.closest('[data-char]');
       if (!b) return;
+      if (b.dataset.char === 'custom' && !S.settings.customChar) { const f = $('charFile'); if (f) f.click(); return; }
       S.settings.character = b.dataset.char;
       applyCharacter(); save(true); renderDeco();
+    });
+    if ($('charFile')) $('charFile').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';          // 같은 사진을 다시 골라도 동작하게
+      if (f) await applyCustomCharFile(f);
     });
     $('badgeList').addEventListener('click', (e) => {
       const b = e.target.closest('[data-badge]');
@@ -3480,6 +3606,50 @@
     try { v = await window.studymate.getMiniOnTop(); } catch (e) {}
     renderMiniTopSeg(typeof v === 'boolean' ? v : null);
   }
+  /* ── 컴퓨터 켜면 자동 실행 (v1.4.20) — PC 앱 전용, 트레이 메뉴와 같은 값을 본다 ── */
+  let autoStartRendering = false;
+  async function refreshAutoStartSeg() {
+    if (!(window.studymate && window.studymate.getAutoStart)) { renderAutoStartSeg(null); return; }
+    let st = null;
+    try { st = await window.studymate.getAutoStart(); } catch (e) { st = null; }
+    renderAutoStartSeg(st && st.supported === false ? null : (st ? !!st.openAtLogin : null));
+  }
+  function renderAutoStartSeg(v) {
+    const seg = $('autoStartSeg');
+    const row = $('autoStartRow');
+    const hint = $('autoStartHint');
+    /* 웹·모바일에는 .desk-only 로 이미 숨어 있고, 지원하지 않는 환경에서는 한 번 더 숨긴다 */
+    if (row) row.hidden = v === null;
+    if (hint) hint.hidden = v === null;
+    if (seg) seg.querySelectorAll('[data-auto-start]').forEach(b =>
+      b.classList.toggle('on', v !== null && (b.dataset.autoStart === 'on') === v));
+    if (hint && v !== null) hint.textContent = v
+      ? '켬 — 컴퓨터를 켜면 공부메이트가 저절로 떠요.'
+      : '끔 — 필요할 때 직접 켜요.';
+  }
+  async function setAutoStart(on) {
+    if (!(window.studymate && window.studymate.setAutoStart)) return;
+    if (autoStartRendering) return;
+    autoStartRendering = true;
+    let st = null;
+    try { st = await window.studymate.setAutoStart(!!on); } catch (e) { st = null; }
+    autoStartRendering = false;
+    const v = st && typeof st.openAtLogin === 'boolean' ? st.openAtLogin : null;
+    renderAutoStartSeg(v);
+    toast(v ? '컴퓨터를 켜면 공부메이트가 저절로 떠요' : '자동 실행을 껐어요');
+  }
+  function bindAutoStart() {
+    const seg = $('autoStartSeg');
+    if (seg) seg.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-auto-start]');
+      if (b) setAutoStart(b.dataset.autoStart === 'on');
+    });
+    /* 트레이 메뉴에서 바꿔도 설정 화면의 켬·끔이 따라온다 */
+    if (window.studymate && window.studymate.onAutoStartChanged) {
+      try { window.studymate.onAutoStartChanged((v) => renderAutoStartSeg(!!v)); } catch (e) {}
+    }
+  }
+
   function bindMiniTop() {
     const seg = $('miniTopSeg');
     if (seg) seg.addEventListener('click', (e) => {
@@ -3961,6 +4131,21 @@
       out.settings = JSON.parse(JSON.stringify(other.settings));
       out.settingsAt = Number(other.settingsAt) || 0;
     }
+    /* 내가 올린 사진(v1.4.20)은 설정을 통째로 바꿔도 따라간다
+       — 다른 기기에서 테마만 바꿨다고 사진이 사라지면 안 되고,
+         사진을 지운 쪽이 더 나중이면 다른 기기의 사진이 되살아나도 안 된다. */
+    const bSet = (base && base.settings) || {};
+    const oSet = other.settings || {};
+    const bAt = Number(bSet.customCharAt) || 0;
+    const oAt = Number(oSet.customCharAt) || 0;
+    const bChar = typeof bSet.customChar === 'string' ? bSet.customChar : '';
+    const oChar = typeof oSet.customChar === 'string' ? oSet.customChar : '';
+    const pickChar = oAt > bAt ? oChar : (bAt > oAt ? bChar : (bChar || oChar));
+    const pickAt = Math.max(bAt, oAt);
+    out.settings = out.settings || {};
+    if (pickChar) out.settings.customChar = pickChar; else delete out.settings.customChar;
+    if (pickAt) out.settings.customCharAt = pickAt;
+    if (out.settings.character === 'custom' && !out.settings.customChar) out.settings.character = 'husky';
     out.memos = unionList(out.memos, other.memos, (a, b) => (b.ts || 0) - (a.ts || 0));
     out.goals = unionList(out.goals, other.goals);
     out.updatedAt = Math.max(Number(out.updatedAt) || 0, Number(other.updatedAt) || 0);

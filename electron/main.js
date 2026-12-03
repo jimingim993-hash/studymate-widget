@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, screen, nativeImage, Notificati
 const path = require('node:path');
 const fs = require('node:fs');
 
-const APP_VERSION = '1.4.19';
+const APP_VERSION = '1.4.20';
 
 const WIN_W = 400;
 const WIN_H = 740;
@@ -449,6 +449,7 @@ function setCollapsed(next) {
   applyOnTop();
   if (win.webContents) win.webContents.send('collapsed', collapsed);
   saveState();
+  refreshTrayMenu();     // 트레이의 '화면 끝에 넣기'가 지금 상태를 보여 준다 (v1.4.20)
 }
 
 /* 맨 위에 두기 (v1.4.4 · v1.4.6 설정)
@@ -697,6 +698,38 @@ function quitApp() {
   try { app.quit(); } catch (err) { console.error('[studymate] quit failed', err); }
 }
 
+/* ── 컴퓨터 켜면 자동 실행 (v1.4.20) ─────────────────
+   Windows·macOS 의 로그인 항목에 이 앱을 등록/해제한다. portable exe 는 실행할 때마다
+   임시 폴더에 풀리므로 process.execPath 가 아니라 내려받은 exe(PORTABLE_EXECUTABLE_FILE)를
+   등록해야 다음 부팅에서도 제대로 켜진다. */
+function autoStartTarget() {
+  return process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+}
+function getAutoStart() {
+  const supported = process.platform === 'win32' || process.platform === 'darwin';
+  if (!supported) return { openAtLogin: false, supported: false };
+  let on = false;
+  try { on = !!app.getLoginItemSettings({ path: autoStartTarget() }).openAtLogin; } catch (err) {
+    console.error('[studymate] 자동 실행 상태를 읽지 못함', err);
+  }
+  return { openAtLogin: on, supported };
+}
+function setAutoStart(next) {
+  const on = !!next;
+  const supported = process.platform === 'win32' || process.platform === 'darwin';
+  if (supported) {
+    try {
+      app.setLoginItemSettings({ openAtLogin: on, path: autoStartTarget(), args: [] });
+    } catch (err) {
+      console.error('[studymate] 자동 실행 설정 실패', err);
+    }
+  }
+  const state = getAutoStart();
+  refreshTrayMenu();
+  if (win && !win.isDestroyed() && win.webContents) win.webContents.send('autostart-changed', state.openAtLogin);
+  return state;
+}
+
 /* ── 트레이 ───────────────────────────────── */
 function trayImage() {
   const candidates = [
@@ -711,16 +744,27 @@ function trayImage() {
   return nativeImage.createEmpty();
 }
 
+/* 트레이 우클릭 메뉴 (v1.4.20) — 처음 쓰는 사람도 바로 알아보게 정리
+   꺼내기 / 화면 끝에 넣기 / 자동 실행 · 항상 위 / 새로고침 / 완전히 끄기 */
 function refreshTrayMenu() {
   if (!tray) return;
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: `공부메이트 v${APP_VERSION} 열기`, click: () => showWindow() },
-    { label: collapsed ? '펼치기' : '오른쪽 끝에 접기', click: () => { showWindow(); setCollapsed(!collapsed); } },
+    { label: '꺼내기', click: () => { showWindow(); if (collapsed) setCollapsed(false); } },
+    {
+      /* 접혀 있을 때는 '꺼내기'와 같은 일을 하지 않도록 상태만 보여 준다 */
+      label: collapsed ? '화면 끝에 넣음' : '화면 끝에 넣기',
+      enabled: !collapsed,
+      click: () => { if (!collapsed) setCollapsed(true); }
+    },
     { type: 'separator' },
+    {
+      label: '컴퓨터 켜면 자동 실행', type: 'checkbox', checked: getAutoStart().openAtLogin,
+      click: (item) => setAutoStart(item.checked)
+    },
     { label: '항상 위에 고정', type: 'checkbox', checked: pinned, click: (item) => setPinned(item.checked) },
     { label: '화면 새로고침 (F5)', click: () => hardReload() },
     { type: 'separator' },
-    { label: '종료', click: () => quitApp() }
+    { label: '완전히 끄기', click: () => quitApp() }
   ]));
 }
 
@@ -805,6 +849,9 @@ function bindIpc() {
   ipcMain.on('app:quit', () => quitApp());
   ipcMain.handle('app:dataPath', () => DATA_DIR);
   ipcMain.handle('app:version', () => APP_VERSION);
+  /* 컴퓨터 켜면 자동 실행 (v1.4.20) — 설정 화면·트레이가 같은 값을 본다 */
+  ipcMain.handle('app:getAutoStart', () => getAutoStart());
+  ipcMain.handle('app:setAutoStart', (_e, v) => setAutoStart(!!v));
 }
 
 /* 디바운스 중인 기록을 지금 바로 디스크에 쓴다 */

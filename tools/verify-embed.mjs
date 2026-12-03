@@ -56,7 +56,7 @@ need(/function setRunning\(on\)[\s\S]{0,1600}?syncPush\(\{ force: true \}\)/.tes
   'setRunning 이 시작/정지 직후 바로 올리지 않아요 (다른 기기가 몇 초 안에 따라와야 해요)');
 need(js.includes('remoteActiveSubject'), 'app/app.js 가 타이머를 따라갈 때 선택 과목도 맞추지 않아요');
 need(js.includes('unionStates'), 'app/app.js 에 기기 간 합치기(unionStates)가 없어요');
-need(/const CACHE = 'studymate-v27';/.test(sw), 'app/sw.js 캐시가 studymate-v27 이 아니에요');
+need(/const CACHE = 'studymate-v28';/.test(sw), 'app/sw.js 캐시가 studymate-v28 이 아니에요');
 need(read('app/manifest.webmanifest').includes('"standalone"'), 'manifest 의 display 가 standalone 이 아니에요');
 need(/function syncCalendarDate\(\)\s*\{\s*const k = studyKey\(\);/.test(js),
   'syncCalendarDate 가 todayKey 기준이에요 (새벽에 달력이 하루 먼저 넘어가는 회귀)');
@@ -127,6 +127,29 @@ need((html.match(/data-open-bug="1"/g) || []).length === 2, '설정·사용법 �
 need(js.includes("rpc('bug_submit'"), 'app/app.js 가 bug_submit RPC 로 제보를 보내지 않아요');
 need(/function bugCodeMasked\(\)[\s\S]{0,200}?c\.slice\(0, 2\)[\s\S]{0,40}?c\.slice\(-2\)/.test(js), '동기화 코드는 앞 2·뒤 2글자만 보내야 해요');
 need(/\.bug-in\{[^}]*font-size:16px/.test(css), '오류 제보 입력칸 글자 크기가 16px 이상이 아니에요');
+
+/* v1.4.20 — 컴퓨터 켜면 자동 실행 + 트레이 메뉴 정리 */
+need(html.includes('id="autoStartSeg"') && html.includes('id="autoStartRow"'),
+  'app/index.html 에 컴퓨터 켜면 자동 실행(#autoStartSeg)이 없어요');
+need(read('electron/preload.js').includes('app:setAutoStart') && read('electron/preload.js').includes('app:getAutoStart'),
+  'electron/preload.js 에 자동 실행 IPC(getAutoStart/setAutoStart)가 없어요');
+need(main.includes("ipcMain.handle('app:setAutoStart'") && main.includes('setLoginItemSettings'),
+  'electron/main.js 가 자동 실행을 로그인 항목에 등록하지 않아요');
+need(main.includes('PORTABLE_EXECUTABLE_FILE'),
+  'electron/main.js 가 portable exe 자리(PORTABLE_EXECUTABLE_FILE)를 자동 실행 대상으로 쓰지 않아요');
+for (const label of ['꺼내기', '화면 끝에 넣기', '컴퓨터 켜면 자동 실행', '항상 위에 고정', '화면 새로고침 (F5)', '완전히 끄기']) {
+  need(main.includes(`'${label}'`), `electron/main.js 트레이 메뉴에 '${label}' 이 없어요`);
+}
+/* v1.4.20 — 꾸미기에서 내 이미지(PNG/사진) 올리기 */
+need(html.includes('id="charFile"') && html.includes('accept="image/*"'),
+  'app/index.html 에 내 이미지 파일 선택(#charFile)이 없어요');
+need(js.includes('data-char-upload') && js.includes('applyCustomCharFile') && js.includes('customChar'),
+  'app/app.js 에 내 이미지 올리기·저장(customChar)이 없어요');
+need(js.includes('CUSTOM_CHAR_MAX = 256') && js.includes("toDataURL('image/webp'"),
+  'app/app.js 가 올린 사진을 256px WebP 로 줄이지 않아요');
+need(css.includes('.char-photo'), 'app/styles.css 에 올린 사진(.char-photo) 모양이 없어요');
+need(js.includes("customChar: ''"),
+  'app/app.js DEFAULT().settings 에 customChar 기본값이 없어요');
 
 /* v1.4.10 — app.js 가 문법 오류 없이 읽히는지 (한 글자 실수로 앱 전체가 멈추지 않게) */
 try { new Function(js); } catch (e) { errors.push('app/app.js 에 문법 오류가 있어요: ' + e.message); }

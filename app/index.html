@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-theme="light" data-app-version="1.4.19">
+<html lang="ko" data-theme="light" data-app-version="1.4.20">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" id="viewport" content="width=400, initial-scale=1, viewport-fit=cover">
@@ -223,6 +223,8 @@
       <div class="sheet-body">
         <h4>함께 공부할 친구</h4>
         <div class="chars" id="charList"></div>
+        <input type="file" id="charFile" class="char-file" accept="image/*" hidden>
+        <p class="hint" id="charCustomHint">사진을 올리면 그 사진이 캐릭터가 돼요. 얼굴이 잘 보이는 사진이면 더 좋아요. (최대 256×256으로 줄여 저장)</p>
         <h4>오늘의 배지 문구</h4>
         <div class="chips" id="badgeList"></div>
         <input class="text" id="badgeCustom" maxlength="24" placeholder="직접 쓰기 (예: 12월 8일 기말)">
@@ -243,6 +245,8 @@
           <div class="field"><label>테마</label><div class="seg" id="themeSeg"><button data-theme-set="light">라이트</button><button data-theme-set="dark">다크</button></div></div>
           <div class="field desk-only"><label>접었을 때 항상 위에</label><div class="seg" id="miniTopSeg"><button data-mini-top="on">켬</button><button data-mini-top="off">끔</button></div></div>
           <p class="hint desk-only" id="miniTopHint">켜면 접은 위젯이 다른 창·전체 화면 위에도 계속 보여요.</p>
+          <div class="field desk-only" id="autoStartRow"><label>컴퓨터 켜면 자동 실행</label><div class="seg" id="autoStartSeg"><button data-auto-start="on">켬</button><button data-auto-start="off">끔</button></div></div>
+          <p class="hint desk-only" id="autoStartHint">켜면 컴퓨터를 켤 때 공부메이트가 저절로 떠요.</p>
           <div class="field" id="notiRow" hidden><label>알림에 공부 시간 띄우기</label><div class="seg"><button data-noti="on">켬</button><button data-noti="off">끔</button></div></div>
           <p class="hint" id="notiHint" hidden>켜면 다른 앱을 써도 알림창에서 공부 시간을 볼 수 있어요.</p>
           <div class="noti-allow" id="notiAllowHelp" hidden>
@@ -386,10 +390,10 @@
           <li><b>오늘 저장</b>은 지금까지를 기록으로 남기고 타이머를 멈춰요.</li>
           <li><b>접기</b>를 누르면 화면 오른쪽 끝에 얇게 붙어 있어요. 다시 누르면 펼쳐져요.</li>
           <li><b>고정</b>을 켜면 다른 창 위에서도 위젯이 보여요.</li>
-          <li><b>×</b>를 누르면 앱이 <b>완전히 꺼져요</b>(기록은 자동 저장). 다시 쓰려면 아이콘을 한 번 더 실행하면 돼요. 트레이 아이콘 메뉴에서 <b>열기·종료</b>도 할 수 있어요.</li>
+          <li><b>×</b>를 누르면 앱이 <b>완전히 꺼져요</b>(기록은 자동 저장). 다시 쓰려면 아이콘을 한 번 더 실행하면 돼요. 트레이 아이콘 우클릭 메뉴에서 <b>꺼내기</b>·<b>화면 끝에 넣기</b>·<b>컴퓨터 켜면 자동 실행</b>·<b>완전히 끄기</b>도 할 수 있어요.</li>
           <li><b>📲 앱으로 설치</b> — 폰에서는 브라우저 메뉴의 <b>앱 설치 / 홈 화면에 추가</b>를 누르면 주소창 없이 앱처럼 열려요. 설정 → <b>☁️ 동기화 · 백업</b>의 <b>📲 앱으로 설치하기</b>를 눌러도 돼요.</li>
           <li><b>☁️ 기기 간 자동 동기화</b> — 설정 → <b>☁️ 동기화 · 백업</b>을 펼쳐 <b>랜덤 코드 만들기</b>로 나만의 <b>동기화 코드</b>를 만들어 <b>연결</b>을 누르면, 노트북 앱·폰·패드에 같은 코드를 넣은 기기끼리 과목·할 일·공부 시간이 5초 안에 저절로 맞춰져요. 코드는 이 기기에만 저장돼요.</li>
-          <li>꾸미기에서 캐릭터·문구·색을 바꿀 수 있어요.</li>
+          <li>꾸미기에서 캐릭터·문구·색을 바꿀 수 있어요. <b>＋ 내 이미지 올리기</b>로 내 사진(PNG·JPG)을 캐릭터로 쓸 수도 있어요. 지우려면 <b>내 사진</b> 칸의 × 를 눌러요.</li>
           <li>기록은 자동 저장되고, 설정에서 JSON으로 백업·복원할 수 있어요.</li>
         </ol>
         <p class="keys">단축키 · Space 시작/일시정지 · D 다크 · F 접기 · Esc 화면 닫기</p>

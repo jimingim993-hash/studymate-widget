@@ -34,6 +34,11 @@ contextBridge.exposeInMainWorld('studymate', {
   getMiniOnTop: () => ipcRenderer.invoke('win:getMiniOnTop'),
   setMiniOnTop: (v) => ipcRenderer.invoke('win:setMiniOnTop', !!v),
 
+  /* 컴퓨터 켜면 자동 실행 (v1.4.20) — 설정 화면과 트레이가 같은 값을 본다 */
+  getAutoStart: () => ipcRenderer.invoke('app:getAutoStart'),
+  setAutoStart: (v) => ipcRenderer.invoke('app:setAutoStart', !!v),
+  onAutoStartChanged: (cb) => ipcRenderer.on('autostart-changed', (_e, v) => cb(!!v)),
+
   hideToTray: () => ipcRenderer.send('win:hide'),
   quit: () => ipcRenderer.send('app:quit')
 });

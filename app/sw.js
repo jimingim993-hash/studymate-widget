@@ -1,9 +1,9 @@
-/* 공부메이트 StudyMate — 오프라인 캐시 (v27)
+/* 공부메이트 StudyMate — 오프라인 캐시 (v28)
    네트워크가 있으면 항상 새 버전을 먼저 받아 오고(자동 업데이트),
    끊겼을 때만 캐시로 동작한다.
    HTML·JS·CSS 는 브라우저 HTTP 캐시도 건너뛰고(cache: 'no-store')
    매번 서버에서 새로 받아, 새 버전을 올리면 다음 새로고침에 바로 반영된다. */
-const CACHE = 'studymate-v27';
+const CACHE = 'studymate-v28';
 const ASSETS = [
   './',
   './index.html',

@@ -22,13 +22,13 @@ import path from 'node:path';
 
 const MAIN = path.resolve(import.meta.dirname, '..', 'electron', 'main.js');
 const REMOTE = 'https://jimingim993-hash.github.io/studymate-widget/';
-const APP_VERSION = '1.4.19';
+const APP_VERSION = '1.4.20';
 
 const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 
 function makeFake({ appData, remoteVersion = null, loadURLRejects = false, page = null }) {
   let currentRemote = remoteVersion;
-  const calls = { loadURL: [], loadFile: [], shown: 0, focused: 0, wcFocused: 0, moveTop: 0, cleared: [], setPath: [], quit: 0, created: null };
+  const calls = { loadURL: [], loadFile: [], shown: 0, focused: 0, wcFocused: 0, moveTop: 0, cleared: [], setPath: [], quit: 0, created: null, trayTemplates: [], loginSet: [], loginOpen: false, handles: {}, events: {} };
   const wcHandlers = {};
   const winHandlers = {};
 
@@ -103,12 +103,23 @@ function makeFake({ appData, remoteVersion = null, loadURLRejects = false, page 
       whenReady: () => Promise.resolve(),
       on(ev, cb) { appHandlers[ev] = cb; },
       quit() { calls.quit++; },
-      setAppUserModelId() {}
+      setAppUserModelId() {},
+      isPackaged: true,
+      /* 컴퓨터 켜면 자동 실행 (v1.4.20) — 실제 레지스트리 대신 기억만 한다 */
+      getLoginItemSettings: () => ({ openAtLogin: calls.loginOpen }),
+      setLoginItemSettings: (o) => { calls.loginSet.push({ ...o }); calls.loginOpen = !!o.openAtLogin; }
     },
     BrowserWindow: BW,
-    ipcMain: { handle() {}, on() {} },
-    Tray: class { setToolTip() {} setContextMenu() {} on() {} },
-    Menu: { buildFromTemplate: () => ({}) },
+    ipcMain: {
+      handle(ch, fn) { calls.handles[ch] = fn; },
+      on(ch, fn) { calls.events[ch] = fn; }
+    },
+    Tray: class {
+      setToolTip() {}
+      setContextMenu(menu) { calls.trayTemplates.push(menu && menu.template ? menu.template : []); }
+      on() {}
+    },
+    Menu: { buildFromTemplate: (tpl) => ({ template: tpl }) },
     screen: {
       getPrimaryDisplay: () => displays[0],
       getAllDisplays: () => displays,
@@ -166,11 +177,14 @@ async function run(name, opts, check) {
     if (req === 'electron') return fake.electron;
     return origLoad.call(this, req, parent, isMain);
   };
+  /* 자동 실행은 Windows·macOS 전용이라, 어느 CI/PC 에서 돌려도 같은 길을 타도록 잠깐 win32 로 */
+  const origPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
+  try { Object.defineProperty(process, 'platform', { value: 'win32', configurable: true }); } catch (e) {}
   const src = readFileSync(MAIN, 'utf8');
   const mod = new Module(MAIN, null);
   mod.filename = MAIN;
   mod.paths = Module._nodeModulePaths(path.dirname(MAIN));
-  mod._compile(src, MAIN);
+  try { mod._compile(src, MAIN); } catch (e) { throw e; }
 
   await wait(60);                       // loadLatest(): 세션 청소 → 내장 로드 → 웹 버전 확인
   fake.wcHandlers['did-finish-load']?.();  // 웹 화면(전환된 경우) 로드 완료
@@ -179,6 +193,7 @@ async function run(name, opts, check) {
   if (opts.after) await opts.after(fake);
   globalThis.setInterval = origSetInterval;
   Module._load = origLoad;
+  try { Object.defineProperty(process, 'platform', origPlatform); } catch (e) {}
   fake.restoreFetch();
 
   const result = check(fake.calls, { appData });
@@ -201,7 +216,7 @@ ok = await run('A) 기본 → 내장 먼저 · 웹 버전 같으면 내장 유�
     && c.cleared.some((x) => x.includes('serviceworkers'));
 }) && ok;
 
-ok = await run('B) 웹에 더 새 버전 → 웹 화면으로 전환', { remoteVersion: '1.4.20' }, (c) => {
+ok = await run('B) 웹에 더 새 버전 → 웹 화면으로 전환', { remoteVersion: '1.4.21' }, (c) => {
   return c.loadFile.length === 1 && c.loadURL.length === 1 && c.loadURL[0][0] === REMOTE;
 }) && ok;
 
@@ -210,15 +225,15 @@ ok = await run('C) 웹이 낡은 버전(1.0.3) → 내장 유지', { remoteVersi
 }) && ok;
 
 ok = await run('D) 웹 화면에 과목 카드·버전 표시 없음 → 내장으로 폴백', {
-  remoteVersion: '1.4.20',
+  remoteVersion: '1.4.21',
   page: { bridge: true, version: '1.0.3', subjects: false }
 }, (c) => {
   return c.loadURL.length === 1 && c.loadFile.length === 2 && loadedLocalLast(c);
 }) && ok;
 
 ok = await run('E) preload 브리지 없음 → 내장으로 폴백', {
-  remoteVersion: '1.4.20',
-  page: { bridge: false, version: '1.4.20', subjects: true }
+  remoteVersion: '1.4.21',
+  page: { bridge: false, version: '1.4.21', subjects: true }
 }, (c) => {
   return c.loadURL.length === 1 && c.loadFile.length === 2 && loadedLocalLast(c);
 }) && ok;
@@ -277,7 +292,7 @@ ok = await run('L) 두 번째 실행 → 숨긴 창을 다시 띄움', {
 ok = await run('M) 5분마다 확인 → 새 버전이 생기면 자동 전환', {
   remoteVersion: APP_VERSION,
   after: async (fake) => {
-    fake.setRemote('1.4.20');
+    fake.setRemote('1.4.21');
     await fake.tickAuto();
   }
 }, (c) => c.loadURL.length === 1 && c.loadURL[0][0] === REMOTE
@@ -289,20 +304,62 @@ ok = await run('N) 5분 확인에서 같은 버전이면 새로고침 없음', {
 }, (c) => c.loadURL.length === 0 && c.loadFile.length === 1) && ok;
 
 ok = await run('O) 이미 웹 화면이면 같은 버전 재확인은 건너뜀', {
-  remoteVersion: '1.4.20',
+  remoteVersion: '1.4.21',
   after: async (fake) => { await fake.tickAuto(); await fake.tickAuto(); }
 }, (c) => c.loadURL.length === 1) && ok;
 
 ok = await run('P) F5 → 캐시 비우고 새 버전 화면으로', {
   remoteVersion: APP_VERSION,
   after: async (fake) => {
-    fake.setRemote('1.4.20');
+    fake.setRemote('1.4.21');
     const ev = { prevented: 0, preventDefault() { this.prevented++; } };
     fake.wcHandlers['before-input-event'](ev, { type: 'keyDown', key: 'F5' });
     await wait(240);
   }
 }, (c) => c.loadURL.length === 1 && c.loadURL[0][0] === REMOTE
    && c.cleared.filter((x) => x.includes('serviceworkers')).length >= 2) && ok;
+
+/* v1.4.20 — 트레이 우클릭 메뉴 정리 */
+ok = await run('Q) 트레이 메뉴 — 꺼내기·화면 끝에 넣기·자동 실행·항상 위·새로고침·완전히 끄기', {
+  remoteVersion: APP_VERSION
+}, (c) => {
+  const tpl = c.trayTemplates[c.trayTemplates.length - 1] || [];
+  const labels = tpl.filter((x) => x.label).map((x) => x.label);
+  const seps = tpl.filter((x) => x.type === 'separator').length;
+  return labels.join('|') === '꺼내기|화면 끝에 넣기|컴퓨터 켜면 자동 실행|항상 위에 고정|화면 새로고침 (F5)|완전히 끄기'
+    && seps === 2
+    && tpl.find((x) => x.label === '컴퓨터 켜면 자동 실행').type === 'checkbox'
+    && tpl.find((x) => x.label === '항상 위에 고정').type === 'checkbox';
+}) && ok;
+
+/* v1.4.20 — 컴퓨터 켜면 자동 실행: IPC 로 켜고 끄면 트레이 체크도 따라온다 */
+ok = await run('R) 자동 실행 IPC — 켬/끔 + 트레이 체크 상태 + 로그인 항목 등록', {
+  remoteVersion: APP_VERSION,
+  after: async (fake) => {
+    const on = await fake.calls.handles['app:setAutoStart'](null, true);
+    fake.calls.autoOn = on && on.openAtLogin;
+    const tplOn = fake.calls.trayTemplates[fake.calls.trayTemplates.length - 1] || [];
+    fake.calls.trayCheckedOn = (tplOn.find((x) => x.label === '컴퓨터 켜면 자동 실행') || {}).checked;
+    const got = await fake.calls.handles['app:getAutoStart']();
+    fake.calls.gotOn = got && got.openAtLogin;
+    await fake.calls.handles['app:setAutoStart'](null, false);
+    const tplOff = fake.calls.trayTemplates[fake.calls.trayTemplates.length - 1] || [];
+    fake.calls.trayCheckedOff = (tplOff.find((x) => x.label === '컴퓨터 켜면 자동 실행') || {}).checked;
+  }
+}, (c) => c.autoOn === true && c.gotOn === true && c.trayCheckedOn === true && c.trayCheckedOff === false
+   && c.loginSet.length === 2 && c.loginSet[0].openAtLogin === true && c.loginSet[1].openAtLogin === false
+   && typeof c.loginSet[0].path === 'string' && c.loginSet[0].path.length > 0) && ok;
+
+/* v1.4.20 — 접혀 있으면 트레이 메뉴가 '화면 끝에 넣음'으로 바뀌고 다시 넣을 수 없다 */
+ok = await run('S) 접힌 상태 → 트레이 메뉴가 상태를 반영 (중복 동작 없음)', {
+  remoteVersion: APP_VERSION,
+  windowState: { bounds: { x: 120, y: 160, width: 400, height: 740 }, pinned: false, collapsed: true }
+}, (c) => {
+  const tpl = c.trayTemplates[c.trayTemplates.length - 1] || [];
+  const item = tpl.find((x) => x.label === '화면 끝에 넣음');
+  const na = tpl.find((x) => x.label === '화면 끝에 넣기');
+  return !!item && item.enabled === false && !na;
+}) && ok;
 
 console.log(ok ? '\nALL PASS' : '\nSOME FAILED');
 process.exit(ok ? 0 : 1);
