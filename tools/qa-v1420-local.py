@@ -80,16 +80,16 @@ def main():
             pg.wait_for_timeout(280)
 
         ver = pg.evaluate("() => document.documentElement.dataset.appVersion")
-        check("버전 표시가 1.4.20", ver == "1.4.20", f"({ver})")
-        check("처음엔 기본 캐릭터(허스키 SVG)",
-              pg.locator("#walker svg").count() == 1 and pg.locator("#walker img.char-photo").count() == 0)
+        check("버전 표시가 1.4.21", ver == "1.4.21", f"({ver})")
+        check("처음엔 기본 캐릭터(멍뭉이 그림)",
+              pg.locator("#walker img.char-art").count() == 1 and pg.locator("#walker img.char-photo").count() == 0)
 
         # ── 꾸미기 시트: 올리기 칸 ──
         pg.click('[data-nav="deco"]')
         pg.wait_for_timeout(350)
         check("꾸미기 시트가 열림", "open" in (pg.get_attribute("#sheet-deco", "class") or ""))
         tiles = pg.locator("#charList button").count()
-        check("기본 캐릭터 5칸 + 내 이미지 올리기 칸", tiles == 6, f"({tiles}칸)")
+        check("기본 캐릭터 1칸(멍뭉이) + 내 이미지 올리기 칸", tiles == 2, f"({tiles}칸)")
         add_txt = pg.inner_text('[data-char-upload="1"]').replace("\n", " ")
         check("올리기 칸 문구", "내 이미지 올리기" in add_txt, f"({add_txt})")
 
@@ -180,8 +180,8 @@ def main():
         pg.wait_for_timeout(300)
         pg.click("#charList .char-del")
         pg.wait_for_timeout(600)
-        check("지우면 기본 캐릭터(허스키)로 복귀",
-              pg.locator("#walker img.char-photo").count() == 0 and pg.locator("#walker svg").count() == 1)
+        check("지우면 기본 캐릭터(멍뭉이)로 복귀",
+              pg.locator("#walker img.char-photo").count() == 0 and pg.locator("#walker img.char-art").count() == 1)
         state = pg.evaluate("() => JSON.parse(localStorage.getItem('studymate.v1') || '{}')")
         check("지우면 저장된 customChar 도 사라짐",
               not state.get("settings", {}).get("customChar")

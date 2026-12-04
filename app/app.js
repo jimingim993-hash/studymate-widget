@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.20';
+  const APP_VERSION = '1.4.21';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -429,148 +429,29 @@
   ];
   const QUOTE_STEP = 137; // QUOTES.length(366)와 서로소 → 366일 내내 하루도 겹치지 않는다
 
-  /* ─────────────── 캐릭터 SVG ─────────────── */
-  const LEG = (x) => `<rect class="leg" x="${x}" y="53.5" width="5.4" height="8.4" rx="2.7" fill="currentColor"/>`;
-
+  /* ─────────────── 캐릭터 (v1.4.21) ───────────────
+     지민 님이 고른 낙서 멍뭉이 한 마리. svg 로 그리던 예전 친구들
+     (허스키·토끼·고양이·병아리·곰)은 빼고 이 아이만 기본 캐릭터로 둔다.
+     저장된 설정에 옛 이름이 남아 있으면 merge() 가 멍뭉이로 바꾼다. */
+  const CHARACTER_DEFAULT = 'doodleDog';
   const CHARACTERS = {
-    husky: {
-      name: '허스키',
-      face: '#F7F9FC',
-      svg: `
-      <g class="body">
-        <path d="M47 46.5c5-1.1 7.4-5 6.7-9.4" fill="none" stroke="#C3CBD6" stroke-width="5.2" stroke-linecap="round"/>
-        <rect class="legL" x="25" y="52.5" width="5.2" height="8.6" rx="2.6" fill="#E7EDF4"/>
-        <rect class="legR" x="33.6" y="52.5" width="5.2" height="8.6" rx="2.6" fill="#E7EDF4"/>
-        <ellipse cx="32" cy="49" rx="12.8" ry="8.6" fill="#F8FAFD" stroke="#E1E6ED" stroke-width="1.2"/>
-        <g class="earL">
-          <path d="M17.6 22 19.8 6.2c.2-1.3 1.8-1.7 2.7-.8l8.2 7.8z" fill="#A9B6C6"/>
-          <path d="M20.3 19.6 21.7 10l5.2 4.9z" fill="#F0C9C9"/>
-        </g>
-        <g class="earR">
-          <path d="M46.4 22 44.2 6.2c-.2-1.3-1.8-1.7-2.7-.8l-8.2 7.8z" fill="#A9B6C6"/>
-          <path d="M43.7 19.6 42.3 10l-5.2 4.9z" fill="#F0C9C9"/>
-        </g>
-        <circle cx="32" cy="30.5" r="16.8" fill="#FCFDFF" stroke="#E1E6ED" stroke-width="1.2"/>
-        <path d="M15.4 27.8c1.7-9.4 8.5-13.6 16.6-13.6s14.9 4.2 16.6 13.6c-4.8-4.5-10.2-6.3-16.6-6.3s-11.8 1.8-16.6 6.3z" fill="#AEBBCB"/>
-        <ellipse cx="25.2" cy="31.4" rx="2.2" ry="2.7" fill="#3A3A3F"/>
-        <ellipse cx="38.8" cy="31.4" rx="2.2" ry="2.7" fill="#3A3A3F"/>
-        <circle cx="24.5" cy="30.4" r=".8" fill="#fff"/>
-        <circle cx="38.1" cy="30.4" r=".8" fill="#fff"/>
-        <ellipse cx="32" cy="38.6" rx="9.2" ry="7" fill="#FFFFFF"/>
-        <path d="M29.6 36.7h4.8c.7 0 1.1.6.9 1.2-.5 1.6-2 2.6-3.3 2.6s-2.8-1-3.3-2.6c-.2-.6.2-1.2.9-1.2z" fill="#4C4A4E"/>
-        <path d="M32 40.7v1.6M32 42.3c-.9 1.4-2.4 1.6-3.3.5M32 42.3c.9 1.4 2.4 1.6 3.3.5" fill="none" stroke="#8B857E" stroke-width=".9" stroke-linecap="round"/>
-        <ellipse cx="19.9" cy="37.7" rx="3.3" ry="2.1" fill="#F6C6C0" opacity=".72"/>
-        <ellipse cx="44.1" cy="37.7" rx="3.3" ry="2.1" fill="#F6C6C0" opacity=".72"/>
-      </g>`
-    },
-    rabbit: {
-      name: '토끼',
-      face: '#FFFDFA',
-      svg: `
-      <g class="body">
-        <g class="earL">
-          <ellipse cx="24.4" cy="12.4" rx="4.5" ry="11.6" fill="#FFFDFB" stroke="#EFE6DE" stroke-width="1.2" transform="rotate(-8 24.4 12.4)"/>
-          <ellipse cx="24.4" cy="13" rx="2" ry="7.8" fill="#F6CDD2" transform="rotate(-8 24.4 13)"/>
-        </g>
-        <g class="earR">
-          <ellipse cx="39.6" cy="12.4" rx="4.5" ry="11.6" fill="#FFFDFB" stroke="#EFE6DE" stroke-width="1.2" transform="rotate(8 39.6 12.4)"/>
-          <ellipse cx="39.6" cy="13" rx="2" ry="7.8" fill="#F6CDD2" transform="rotate(8 39.6 13)"/>
-        </g>
-        <rect class="legL" x="25" y="52.5" width="5.2" height="8.6" rx="2.6" fill="#F6EEE6"/>
-        <rect class="legR" x="33.6" y="52.5" width="5.2" height="8.6" rx="2.6" fill="#F6EEE6"/>
-        <ellipse cx="32" cy="49" rx="12.4" ry="8.4" fill="#FFFDFB" stroke="#EFE6DE" stroke-width="1.2"/>
-        <circle cx="32" cy="31" r="16.8" fill="#FFFDFB" stroke="#EFE6DE" stroke-width="1.2"/>
-        <ellipse cx="25.2" cy="31.8" rx="2.2" ry="2.7" fill="#4A423C"/>
-        <ellipse cx="38.8" cy="31.8" rx="2.2" ry="2.7" fill="#4A423C"/>
-        <circle cx="24.5" cy="30.8" r=".8" fill="#fff"/>
-        <circle cx="38.1" cy="30.8" r=".8" fill="#fff"/>
-        <path d="M30.9 37.4h2.2c.5 0 .8.5.6.9-.4.9-1.1 1.4-1.7 1.4s-1.3-.5-1.7-1.4c-.2-.4.1-.9.6-.9z" fill="#E79B9B"/>
-        <path d="M32 39.7v1.2M32 40.9c-.9 1.3-2.3 1.4-3.1.4M32 40.9c.9 1.3 2.3 1.4 3.1.4" fill="none" stroke="#A08A7C" stroke-width=".9" stroke-linecap="round"/>
-        <ellipse cx="19.6" cy="37.4" rx="3.4" ry="2.2" fill="#F8C7C6" opacity=".8"/>
-        <ellipse cx="44.4" cy="37.4" rx="3.4" ry="2.2" fill="#F8C7C6" opacity=".8"/>
-      </g>`
-    },
-    cat: {
-      name: '고양이',
-      face: '#F6DFC9',
-      svg: `
-      <g class="body">
-        <path d="M46.6 45.4c4.6-1 7-4.6 6.6-8.6" fill="none" stroke="#E3C3A5" stroke-width="4.6" stroke-linecap="round"/>
-        <rect class="legL" x="25" y="52.5" width="5.2" height="8.6" rx="2.6" fill="#EDD3B9"/>
-        <rect class="legR" x="33.6" y="52.5" width="5.2" height="8.6" rx="2.6" fill="#EDD3B9"/>
-        <ellipse cx="32" cy="49" rx="12.6" ry="8.5" fill="#F8E3CE" stroke="#EBD2B8" stroke-width="1.2"/>
-        <g class="earL">
-          <path d="M16.6 25.4 17.4 8.6c.1-1.4 1.7-2 2.8-1l9 8.4z" fill="#F3D6B9"/>
-          <path d="M19.4 22.6l.6-9.4 5.4 5z" fill="#F0BDBD"/>
-        </g>
-        <g class="earR">
-          <path d="M47.4 25.4 46.6 8.6c-.1-1.4-1.7-2-2.8-1l-9 8.4z" fill="#F3D6B9"/>
-          <path d="M44.6 22.6l-.6-9.4-5.4 5z" fill="#F0BDBD"/>
-        </g>
-        <circle cx="32" cy="31.4" r="16.6" fill="#FAE8D6" stroke="#EBD2B8" stroke-width="1.2"/>
-        <path d="M27.4 17.6c1 2.2 1.4 4.4 1.2 6.6M32 16.8c.4 2.4.4 4.8 0 7M36.6 17.6c-1 2.2-1.4 4.4-1.2 6.6" fill="none" stroke="#E3C09C" stroke-width="1.6" stroke-linecap="round"/>
-        <path d="M22.6 31.4c1.2-1.6 3.2-1.6 4.4 0M37 31.4c1.2-1.6 3.2-1.6 4.4 0" fill="none" stroke="#4A423C" stroke-width="1.9" stroke-linecap="round"/>
-        <path d="M30.7 37.6h2.6c.5 0 .8.5.6 1-.4 1-1.2 1.5-1.9 1.5s-1.5-.5-1.9-1.5c-.2-.5.1-1 .6-1z" fill="#E08E8E"/>
-        <path d="M32 40.1v1M32 41.1c-.8 1.1-2 1.2-2.8.3M32 41.1c.8 1.1 2 1.2 2.8.3" fill="none" stroke="#A0846C" stroke-width=".85" stroke-linecap="round"/>
-        <path d="M15.6 35.4 9.6 34.2M15.8 38.2 9.6 38.8M48.4 35.4l6-1.2M48.2 38.2l6.2.6" stroke="#DCC0A0" stroke-width="1" stroke-linecap="round"/>
-        <ellipse cx="19.4" cy="37.6" rx="3.2" ry="2" fill="#F3B9AE" opacity=".6"/>
-        <ellipse cx="44.6" cy="37.6" rx="3.2" ry="2" fill="#F3B9AE" opacity=".6"/>
-      </g>`
-    },
-    chick: {
-      name: '병아리',
-      face: '#FBE08A',
-      svg: `
-      <g class="body">
-        <path d="M31 6.4c1.4-2.2 4.4-2 5.4-.2" fill="none" stroke="#EFC96A" stroke-width="2.2" stroke-linecap="round"/>
-        <rect class="legL" x="26.4" y="53" width="3.4" height="7.6" rx="1.7" fill="#E9A85C"/>
-        <rect class="legR" x="34.2" y="53" width="3.4" height="7.6" rx="1.7" fill="#E9A85C"/>
-        <ellipse cx="32" cy="48.6" rx="13" ry="9" fill="#FCE48F" stroke="#F0CE72" stroke-width="1.2"/>
-        <circle cx="32" cy="31.6" r="17" fill="#FDE998" stroke="#F0CE72" stroke-width="1.2"/>
-        <ellipse cx="25" cy="31.6" rx="2.2" ry="2.8" fill="#4A423C"/>
-        <ellipse cx="39" cy="31.6" rx="2.2" ry="2.8" fill="#4A423C"/>
-        <circle cx="24.3" cy="30.6" r=".85" fill="#fff"/>
-        <circle cx="38.3" cy="30.6" r=".85" fill="#fff"/>
-        <path d="M28.6 37.4h6.8c.9 0 1.4.9.9 1.6L32 43.4l-4.3-4.4c-.5-.7 0-1.6.9-1.6z" fill="#F0A64E"/>
-        <ellipse cx="19.4" cy="37.8" rx="3.4" ry="2.2" fill="#F5B49A" opacity=".65"/>
-        <ellipse cx="44.6" cy="37.8" rx="3.4" ry="2.2" fill="#F5B49A" opacity=".65"/>
-        <path d="M17.4 47.4c-2.6-.4-4.2-2.2-4-4.4M46.6 47.4c2.6-.4 4.2-2.2 4-4.4" fill="none" stroke="#EFCB6F" stroke-width="2.4" stroke-linecap="round"/>
-      </g>`
-    },
-    bear: {
-      name: '곰',
-      face: '#D9B18A',
-      svg: `
-      <g class="body">
-        <rect class="legL" x="24.6" y="52.5" width="5.6" height="8.6" rx="2.8" fill="#C79C74"/>
-        <rect class="legR" x="33.8" y="52.5" width="5.6" height="8.6" rx="2.8" fill="#C79C74"/>
-        <ellipse cx="32" cy="49" rx="13" ry="8.6" fill="#D7AC83" stroke="#C79C74" stroke-width="1.2"/>
-        <g class="earL"><circle cx="19.4" cy="18.6" r="7" fill="#D7AC83" stroke="#C79C74" stroke-width="1.2"/><circle cx="19.4" cy="18.6" r="3.4" fill="#EBCBB0"/></g>
-        <g class="earR"><circle cx="44.6" cy="18.6" r="7" fill="#D7AC83" stroke="#C79C74" stroke-width="1.2"/><circle cx="44.6" cy="18.6" r="3.4" fill="#EBCBB0"/></g>
-        <circle cx="32" cy="31.6" r="17" fill="#DEB68F" stroke="#C79C74" stroke-width="1.2"/>
-        <ellipse cx="25.2" cy="30.6" rx="2.1" ry="2.6" fill="#3F3934"/>
-        <ellipse cx="38.8" cy="30.6" rx="2.1" ry="2.6" fill="#3F3934"/>
-        <circle cx="24.5" cy="29.7" r=".8" fill="#fff"/>
-        <circle cx="38.1" cy="29.7" r=".8" fill="#fff"/>
-        <ellipse cx="32" cy="38.8" rx="8.6" ry="6.4" fill="#F1DCC6"/>
-        <path d="M29.8 36.8h4.4c.5 0 .8.5.7 1-.3 1.2-1.5 2-2.9 2s-2.6-.8-2.9-2c-.1-.5.2-1 .7-1z" fill="#4C4238"/>
-        <path d="M32 40.2v1.4M32 41.6c-.8 1.2-2.2 1.3-3 .3M32 41.6c.8 1.2 2.2 1.3 3 .3" fill="none" stroke="#9B8570" stroke-width=".85" stroke-linecap="round"/>
-        <ellipse cx="19.4" cy="37" rx="3.2" ry="2" fill="#EFA79B" opacity=".55"/>
-        <ellipse cx="44.6" cy="37" rx="3.2" ry="2" fill="#EFA79B" opacity=".55"/>
-      </g>`
+    doodleDog: {
+      name: '멍뭉이',
+      img: 'assets/char-doodle-dog.png'
     }
   };
 
   function charMarkup(key) {
-    /* 내가 올린 사진 (v1.4.20) — data URL 이 없거나 깨졌으면 허스키로 */
+    /* 내가 올린 사진 (v1.4.20) — data URL 이 없거나 깨졌으면 기본 캐릭터로 */
     if (key === 'custom') {
       const src = (S && S.settings && S.settings.customChar) || '';
       if (/^data:image\/(png|jpeg|webp|gif);base64,/.test(src)) {
         return `<img class="char-photo" src="${src}" alt="내 캐릭터">`;
       }
-      key = 'husky';
+      key = CHARACTER_DEFAULT;
     }
-    const c = CHARACTERS[key] || CHARACTERS.husky;
+    const c = CHARACTERS[key] || CHARACTERS[CHARACTER_DEFAULT];
+    if (c.img) return `<img class="char-art" src="${c.img}" alt="${c.name}" draggable="false">`;
     return `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">${c.svg}</svg>`;
   }
 
@@ -593,27 +474,164 @@
       img.src = url;
     });
   }
-  function imageToCharDataURL(img) {
-    const w = img.naturalWidth || img.width || CUSTOM_CHAR_MAX;
-    const h = img.naturalHeight || img.height || CUSTOM_CHAR_MAX;
-    /* 캐릭터가 놓이는 자리(히어로·미니·미리보기)는 모두 정사각형이라,
-       사진도 정사각형으로 담아야 찌그러지거나 얇은 띠처럼 보이지 않는다.
-       세로 사진은 얼굴이 있는 위쪽(32%)을 기준으로 잘라 낸다. */
-    const side = Math.min(w, h);
-    const px = Math.max(24, Math.min(CUSTOM_CHAR_MAX, Math.round(side)));
-    const sx = Math.round((w - side) / 2);
-    const focal = h > w * 1.1 ? 0.32 : 0.5;
-    const sy = Math.round(Math.min(Math.max(0, h * focal - side / 2), Math.max(0, h - side)));
-    const cv = document.createElement('canvas');
-    cv.width = px; cv.height = px;
-    const ctx = cv.getContext('2d');
-    if (!ctx) throw new Error('사진을 줄이지 못했어요');
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    /* 투명한 PNG 도 배경이 검게 나오지 않게 흰 바탕을 깔아 둔다 */
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, px, px);
-    ctx.drawImage(img, sx, sy, side, side, 0, 0, px, px);
+  /* ── 사진 배경 자동 지우기 (v1.4.21) ─────────────────────────────
+     사진을 올리면 테두리에서 시작하는 flood-fill 로 '바깥 배경'만 투명하게 지운다.
+     얼굴·옷·노트북 안쪽처럼 선으로 닫힌 흰색은 테두리와 이어지지 않아 그대로 남는다.
+     이미 투명한 PNG 는 건드리지 않고, 잘라 낸 경계는 알파를 깎아
+     어두운 배경에서도 흰 테두리(헤일로)가 남지 않게 한다. */
+  const BG_UNIFORM_MIN = 0.5;    // 테두리의 이만큼이 한 색이면 '단색 배경 사진'으로 본다
+  const BG_HARD = 44;            // 대표 배경색과 이 거리 안이면 배경
+  const BG_CREEP = 13;           // 바로 옆 배경 픽셀과 이만큼 가까우면 이어서 지운다(그림자·그라데이션)
+  const BG_SOFT = 96;            // 경계 안티에일리어싱을 깎는 범위
+  const BG_MIN_CUT = 0.015;      // 이보다 적게 지워지면 손대지 않는다
+  const BG_MAX_CUT = 0.965;      // 이보다 많이 지워지면 잘못 짚은 것 → 되돌린다
+  const BG_SPECK = 0.03;         // 지운 자리의 3% 보다 작은 조각은 얼룩으로 보고 되돌린다
+  const BG_KEEP_MIN = 0.5;       // 얼룩을 걷어낸 뒤 남는 비율이 이보다 적으면 잘못 짚은 것
+
+  /* 테두리(네 면)를 훑어 (1) 이미 투명한 PNG 인지 (2) 배경색이 단색인지 본다 */
+  function scanImageEdges(data, w, h) {
+    const buckets = new Map();
+    let n = 0, clear = 0, sr = 0, sg = 0, sb = 0;
+    const add = (x, y) => {
+      const i = (y * w + x) * 4;
+      n++;
+      if (data[i + 3] < 24) { clear++; return; }
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      sr += r; sg += g; sb += b;
+      const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);   // 16단계로 묶어 최빈색 찾기
+      const bk = buckets.get(key) || [0, 0, 0, 0];
+      bk[0] += r; bk[1] += g; bk[2] += b; bk[3]++;
+      buckets.set(key, bk);
+    };
+    for (let x = 0; x < w; x++) { add(x, 0); add(x, h - 1); }
+    for (let y = 1; y < h - 1; y++) { add(0, y); add(w - 1, y); }
+    let best = null;
+    buckets.forEach(bk => { if (!best || bk[3] > best[3]) best = bk; });
+    const opaque = Math.max(1, n - clear);
+    return {
+      clear: n ? clear / n : 0,
+      uniform: best ? best[3] / opaque : 0,
+      bg: best ? [best[0] / best[3], best[1] / best[3], best[2] / best[3]]
+               : [sr / opaque, sg / opaque, sb / opaque]
+    };
+  }
+
+  /* 테두리에서 이어진 배경만 지운다. 지운 비율이 쓸 만하지 않으면 아무것도 바꾸지 않는다 */
+  function cutImageBackground(data, w, h, bg) {
+    const N = w * h;
+    const cut = new Uint8Array(N);
+    const queue = new Int32Array(N);
+    let head = 0, tail = 0;
+    const distBg = (i) => {
+      const dr = data[i] - bg[0], dg = data[i + 1] - bg[1], db = data[i + 2] - bg[2];
+      return Math.sqrt(dr * dr + dg * dg + db * db);
+    };
+    const push = (p) => { if (!cut[p]) { cut[p] = 1; queue[tail++] = p; } };
+    /* 시작점: 테두리 중 이미 투명하거나 배경색과 가까운 픽셀만 (캐릭터가 테두리에 닿아 있으면 건드리지 않는다) */
+    const seed = (p) => {
+      const i = p * 4;
+      if (data[i + 3] < 24) push(p);
+      else if (distBg(i) <= BG_HARD * 1.35) push(p);
+    };
+    for (let x = 0; x < w; x++) { seed(x); seed((h - 1) * w + x); }
+    for (let y = 1; y < h - 1; y++) { seed(y * w); seed(y * w + w - 1); }
+    while (head < tail) {
+      const p = queue[head++];
+      const x = p % w, y = (p - x) / w;
+      const pi = p * 4;
+      const pr = data[pi], pg = data[pi + 1], pb = data[pi + 2];
+      const step = (q) => {
+        if (cut[q]) return;
+        const qi = q * 4;
+        if (data[qi + 3] < 24) { push(q); return; }
+        if (distBg(qi) <= BG_HARD) { push(q); return; }
+        const dr = data[qi] - pr, dg = data[qi + 1] - pg, db = data[qi + 2] - pb;
+        if (dr * dr + dg * dg + db * db <= BG_CREEP * BG_CREEP) push(q);   // 부드러운 그라데이션·그림자
+      };
+      if (x > 0) step(p - 1);
+      if (x < w - 1) step(p + 1);
+      if (y > 0) step(p - w);
+      if (y < h - 1) step(p + w);
+    }
+    /* 얼룩덜룩한 배경은 배경색과 비슷한 점이 따로따로 지워져 사진이 구멍난다
+       → 지운 자리의 3% 보다 작은 조각은 되돌리고, 남는 게 너무 적으면 아예 손대지 않는다 */
+    const kept = dropCutSpecks(cut, w, h);
+    if (!kept || kept < BG_KEEP_MIN) return { ratio: 0, cut: null };
+    let erased = 0;
+    for (let p = 0; p < N; p++) if (cut[p]) { data[p * 4 + 3] = 0; erased++; }
+    const ratio = erased / N;
+    if (ratio < BG_MIN_CUT || ratio > BG_MAX_CUT) return { ratio: 0, cut: null };
+    return { ratio: ratio, cut: cut };
+  }
+
+  /* 지운 자리에서 작은 얼룩(점)을 걷어내고, 남은 비율을 돌려준다 */
+  function dropCutSpecks(cut, w, h) {
+    const N = w * h;
+    const seen = new Uint8Array(N);
+    const stack = new Int32Array(N);
+    let total = 0;
+    for (let p = 0; p < N; p++) if (cut[p]) total++;
+    if (!total) return 0;
+    const minSize = Math.max(24, Math.round(total * BG_SPECK));
+    let kept = 0;
+    for (let p = 0; p < N; p++) {
+      if (!cut[p] || seen[p]) continue;
+      let top = 0, size = 0;
+      seen[p] = 1; stack[top++] = p;
+      while (top) {
+        const q = stack[--top];
+        size++;
+        const x = q % w, y = (q - x) / w;
+        if (x > 0 && cut[q - 1] && !seen[q - 1]) { seen[q - 1] = 1; stack[top++] = q - 1; }
+        if (x < w - 1 && cut[q + 1] && !seen[q + 1]) { seen[q + 1] = 1; stack[top++] = q + 1; }
+        if (y > 0 && cut[q - w] && !seen[q - w]) { seen[q - w] = 1; stack[top++] = q - w; }
+        if (y < h - 1 && cut[q + w] && !seen[q + w]) { seen[q + w] = 1; stack[top++] = q + w; }
+      }
+      if (size >= minSize) {
+        kept += size;
+      } else {
+        for (let k = 0; k < top; k++) cut[stack[k]] = 0;   // 점은 되돌린다
+      }
+    }
+    return kept / total;
+  }
+
+  /* 잘라 낸 경계 한 줄: 배경색과의 거리에 비례해 알파를 깎는다 (안티에일리어싱·헤일로 제거) */
+  function softenCutEdges(data, w, h, cut, bg) {
+    const N = w * h;
+    const edge = new Uint8Array(N);
+    for (let p = 0; p < N; p++) {
+      if (cut[p]) continue;
+      const x = p % w, y = (p - x) / w;
+      if ((x > 0 && cut[p - 1]) || (x < w - 1 && cut[p + 1]) ||
+          (y > 0 && cut[p - w]) || (y < h - 1 && cut[p + w])) edge[p] = 1;
+    }
+    for (let p = 0; p < N; p++) {
+      if (!edge[p]) continue;
+      const i = p * 4;
+      const dr = data[i] - bg[0], dg = data[i + 1] - bg[1], db = data[i + 2] - bg[2];
+      const d = Math.sqrt(dr * dr + dg * dg + db * db);
+      data[i + 3] = Math.round(255 * Math.max(0, Math.min(1, (d - 8) / (BG_SOFT - 8))));
+    }
+  }
+
+  /* 남은 알파의 외곽 상자 — 캐릭터가 위젯 안에서 작아 보이지 않게 여백을 잘라 낸다 */
+  function alphaBounds(data, w, h) {
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (data[(y * w + x) * 4 + 3] < 16) continue;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+    if (x1 < x0 || y1 < y0) return null;
+    return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  }
+
+  function encodeCharCanvas(cv) {
     const tries = [0.86, 0.74, 0.62, 0.5];
     let out = '';
     for (const q of tries) {
@@ -626,6 +644,85 @@
     if (!out) throw new Error('사진을 저장할 모양으로 만들지 못했어요');
     if (out.length > CUSTOM_CHAR_MAX_CHARS * 1.6) throw new Error('사진이 너무 커요 — 더 작은 사진으로 해보세요');
     return out;
+  }
+
+  let lastCharScan = 'photo';   // 'cut' = 배경을 지움, 'sticker' = 원래 투명, 'photo' = 그대로
+
+  function imageToCharDataURL(img) {
+    const w = img.naturalWidth || img.width || CUSTOM_CHAR_MAX;
+    const h = img.naturalHeight || img.height || CUSTOM_CHAR_MAX;
+    lastCharScan = 'photo';
+
+    /* 1) 사진 전체를 작업용 캔버스에 담는다 — 배경을 보고 나서 필요한 만큼만 오린다.
+       흰 바탕은 깔지 않는다: 투명 PNG 의 알파가 날아가지 않아야 한다. (v1.4.21) */
+    const k = Math.min(1, CUSTOM_CHAR_MAX / Math.max(1, Math.max(w, h)));
+    const ww = Math.max(1, Math.round(w * k));
+    const hh = Math.max(1, Math.round(h * k));
+    const work = document.createElement('canvas');
+    work.width = ww; work.height = hh;
+    const wctx = work.getContext('2d');
+    if (!wctx) throw new Error('사진을 줄이지 못했어요');
+    wctx.imageSmoothingEnabled = true;
+    wctx.imageSmoothingQuality = 'high';
+    wctx.clearRect(0, 0, ww, hh);
+    wctx.drawImage(img, 0, 0, ww, hh);
+
+    /* 2) 테두리를 훑어 배경을 지운다 (투명 PNG 는 그대로 둔다) */
+    let pixels = null;
+    try {
+      pixels = wctx.getImageData(0, 0, ww, hh);
+      const scan = scanImageEdges(pixels.data, ww, hh);
+      const alreadyClear = scan.clear > 0.25;
+      if (alreadyClear) {
+        lastCharScan = 'sticker';
+      } else if (scan.uniform >= BG_UNIFORM_MIN) {
+        const res = cutImageBackground(pixels.data, ww, hh, scan.bg);
+        if (res.ratio) {
+          softenCutEdges(pixels.data, ww, hh, res.cut, scan.bg);
+          wctx.putImageData(pixels, 0, 0);
+          lastCharScan = 'cut';
+        }
+      }
+    } catch (e) { pixels = null; }   // 캔버스를 못 읽는 사진 → 원본 그대로 넣는다
+
+    /* 3) 배경을 지웠거나 원래 투명한 그림이면, 남은 캐릭터만 정사각형에 꽉 차게 담는다 */
+    if (pixels && lastCharScan !== 'photo') {
+      const bb = alphaBounds(pixels.data, ww, hh) || { x: 0, y: 0, w: ww, h: hh };
+      if (bb.w * bb.h > ww * hh * 0.002) {
+        const side = CUSTOM_CHAR_MAX;
+        const pad = Math.round(side * 0.02);
+        const inner = side - pad * 2;
+        const scale = Math.min(inner / bb.w, inner / bb.h);
+        const dw = Math.max(1, Math.round(bb.w * scale));
+        const dh = Math.max(1, Math.round(bb.h * scale));
+        const cv = document.createElement('canvas');
+        cv.width = side; cv.height = side;
+        const ctx = cv.getContext('2d');
+        if (!ctx) throw new Error('사진을 줄이지 못했어요');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(work, bb.x, bb.y, bb.w, bb.h, Math.round((side - dw) / 2), Math.round((side - dh) / 2), dw, dh);
+        return encodeCharCanvas(cv);
+      }
+    }
+
+    /* 4) 배경을 못 지운 사진: 예전처럼 정사각형으로 잘라 담는다.
+       캐릭터가 놓이는 자리(히어로·미니·미리보기)는 모두 정사각형이라
+       사진도 정사각형이어야 찌그러지거나 얇은 띠처럼 보이지 않는다.
+       세로 사진은 얼굴이 있는 위쪽(32%)을 기준으로 잘라 낸다. */
+    const side0 = Math.min(w, h);
+    const px = Math.max(24, Math.min(CUSTOM_CHAR_MAX, Math.round(side0)));
+    const sx = Math.round((w - side0) / 2);
+    const focal = h > w * 1.1 ? 0.32 : 0.5;
+    const sy = Math.round(Math.min(Math.max(0, h * focal - side0 / 2), Math.max(0, h - side0)));
+    const cv = document.createElement('canvas');
+    cv.width = px; cv.height = px;
+    const ctx = cv.getContext('2d');
+    if (!ctx) throw new Error('사진을 줄이지 못했어요');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, sx, sy, side0, side0, 0, 0, px, px);
+    return encodeCharCanvas(cv);
   }
   async function applyCustomCharFile(file) {
     let img;
@@ -640,7 +737,9 @@
     save(true);
     refreshAll();
     renderDeco();
-    toast('내 사진을 캐릭터로 했어요');
+    toast(lastCharScan === 'cut'
+      ? '사진에서 캐릭터만 남기고 배경을 지웠어요'
+      : '내 사진을 캐릭터로 했어요');
     scheduleSyncPush();
     return true;
   }
@@ -648,7 +747,7 @@
     if (!(S.settings.customChar || S.settings.character === 'custom')) { toast('지울 내 이미지가 없어요'); return; }
     delete S.settings.customChar;
     S.settings.customCharAt = Date.now();   // 지운 시각 — 다른 기기의 사진이 되살아나지 않게
-    if (S.settings.character === 'custom') S.settings.character = 'husky';
+    if (S.settings.character === 'custom') S.settings.character = CHARACTER_DEFAULT;
     save(true);
     refreshAll();
     renderDeco();
@@ -683,7 +782,7 @@
         ddayName: '기말',
         ddayDate: '2026-12-08',
         theme: 'light',
-        character: 'husky',
+        character: CHARACTER_DEFAULT,
         customChar: '',   // 꾸미기에서 올린 내 사진 (data URL, v1.4.20)
         customCharAt: 0,  // 올리거나 지운 시각 — 기기 간 합치기 기준
         badge: '오늘도 화이팅',
@@ -875,8 +974,8 @@
     if (typeof cc !== 'string' || !/^data:image\/(png|jpeg|webp|gif);base64,/.test(cc) || cc.length > CUSTOM_CHAR_MAX_CHARS * 1.6) {
       delete base.settings.customChar;
     }
-    if (base.settings.character === 'custom' && !base.settings.customChar) base.settings.character = 'husky';
-    if (base.settings.character !== 'custom' && !CHARACTERS[base.settings.character]) base.settings.character = 'husky';
+    if (base.settings.character === 'custom' && !base.settings.customChar) base.settings.character = CHARACTER_DEFAULT;
+    if (base.settings.character !== 'custom' && !CHARACTERS[base.settings.character]) base.settings.character = CHARACTER_DEFAULT;
     /* 설정을 마지막으로 바꾼 시각 (v1.4.8) — 동기화 때 더 나중에 바꾼 기기의 설정을 쓴다 */
     base.settingsAt = Number(raw.settingsAt) || 0;
     /* v1.4.13 — 날짜를 박아 둔 배지('기말 D-8')는 자동 D-day 로 */
@@ -1005,14 +1104,14 @@
       $('decoPreview').innerHTML = `<div style="width:44px;height:44px">${charMarkup(key)}</div>
         <div class="pv"><b>${escapeHTML(badgeText())}</b>
         <span>시급 ${won(S.settings.wage)} · 하루 ${fmtHours(S.settings.goalHours)}</span></div>`;
-      const sv = $('decoPreview').querySelector('svg');
+      const sv = $('decoPreview').querySelector('svg, img.char-art, img.char-photo');
       if (sv) { sv.style.width = '44px'; sv.style.height = '44px'; }
     }
   }
 
   function renderDeco() {
     const list = $('charList');
-    /* 올린 사진이 있으면 기본 캐릭터들 옆에 한 칸 더 (v1.4.20) */
+    /* 올린 사진이 있으면 기본 캐릭터 옆에 한 칸 더 (v1.4.20) */
     const customOn = S.settings.character === 'custom' && !!S.settings.customChar;
     list.innerHTML = Object.keys(CHARACTERS).map(k =>
       `<button data-char="${k}" class="${k === S.settings.character ? 'on' : ''}">
@@ -1031,8 +1130,8 @@
       `<button data-badge="${escapeAttr(b)}" class="${b === S.settings.badge ? 'on' : ''}">${escapeHTML(badgeLabel(b))}</button>`).join('');
     if ($('charCustomHint')) {
       $('charCustomHint').textContent = S.settings.customChar
-        ? '사진을 바꾸려면 [내 이미지 올리기]를, 지우려면 [내 사진] 칸의 × 를 눌러요.'
-        : '사진을 올리면 그 사진이 캐릭터가 돼요. 얼굴이 잘 보이는 사진이면 더 좋아요. (최대 256×256)';
+        ? '사진을 바꾸려면 [내 이미지 올리기]를, 지우려면 [내 사진] 칸의 × 를 눌러요. (배경은 자동으로 지워 줘요)'
+        : '사진을 올리면 배경을 자동으로 지워서 캐릭터만 깔끔하게 띄워 줘요. (최대 256×256)';
     }
     $('badgeCustom').value = BADGE_PRESETS.includes(S.settings.badge) ? '' : S.settings.badge;
     if ($('badgeCustom')) $('badgeCustom').placeholder = '직접 쓰기 (날짜는 📅 D-day 자동을 골라 주세요)';
@@ -4145,7 +4244,7 @@
     out.settings = out.settings || {};
     if (pickChar) out.settings.customChar = pickChar; else delete out.settings.customChar;
     if (pickAt) out.settings.customCharAt = pickAt;
-    if (out.settings.character === 'custom' && !out.settings.customChar) out.settings.character = 'husky';
+    if (out.settings.character === 'custom' && !out.settings.customChar) out.settings.character = CHARACTER_DEFAULT;
     out.memos = unionList(out.memos, other.memos, (a, b) => (b.ts || 0) - (a.ts || 0));
     out.goals = unionList(out.goals, other.goals);
     out.updatedAt = Math.max(Number(out.updatedAt) || 0, Number(other.updatedAt) || 0);

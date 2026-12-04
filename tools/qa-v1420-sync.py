@@ -117,23 +117,23 @@ def main():
 
         # A) 내 사진은 있는데, 다른 기기가 테마만 바꿔 올림 (사진 정보 없음)
         local_a = base_state(photo, at=1000, theme="light", character="custom", settings_at=1000)
-        remote_a = base_state(None, at=9000, theme="dark", character="husky", settings_at=9000)
+        remote_a = base_state(None, at=9000, theme="dark", character="doodleDog", settings_at=9000)
         state, hero, qa, errs = run_case(b, url, local_a, remote_a)
         st = state.get("settings", {})
         check("동기화 확인(pull 1회 이상)", qa and qa.get("pulls", 0) >= 1, f"({qa})")
         check("다른 기기의 최신 설정(다크 테마) 반영", st.get("theme") == "dark", f"({st.get('theme')})")
         check("A) 테마만 바꾼 기기와 합쳐도 내 사진 유지", str(st.get("customChar", "")).startswith("data:image/"))
-        check("A) 사진은 남고 캐릭터 선택은 최신 설정(허스키)을 따름", st.get("character") == "husky", f"({st.get('character')})")
+        check("A) 사진은 남고 캐릭터 선택은 최신 설정(멍뭉이)을 따름", st.get("character") == "doodleDog", f"({st.get('character')})")
         check("A) 콘솔 오류 없음", not errs, f"({errs[:2]})")
 
         # B) 이 기기에서 사진을 지운 게 더 나중 — 다른 기기의 사진이 되살아나면 안 됨
-        local_b = base_state(None, at=9000, theme="light", character="husky", settings_at=9000)
+        local_b = base_state(None, at=9000, theme="light", character="doodleDog", settings_at=9000)
         local_b["settings"]["customCharAt"] = 9500      # 지운 시각
         remote_b = base_state(photo, at=9000, theme="light", character="custom", settings_at=8000)
         state, hero, qa, errs = run_case(b, url, local_b, remote_b)
         st = state.get("settings", {})
         check("B) 지운 쪽이 더 나중이면 사진이 되살아나지 않음", not st.get("customChar"), f"({str(st.get('customChar'))[:24]})")
-        check("B) 캐릭터도 기본(허스키)", st.get("character") == "husky" and hero == 0, f"({st.get('character')}, hero img {hero})")
+        check("B) 캐릭터도 기본(멍뭉이)", st.get("character") == "doodleDog" and hero == 0, f"({st.get('character')}, hero img {hero})")
         check("B) 콘솔 오류 없음", not errs, f"({errs[:2]})")
 
         b.close()

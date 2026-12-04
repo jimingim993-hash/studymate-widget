@@ -209,6 +209,8 @@ html[data-theme="dark"] .goalchip{background:rgba(255,255,255,.04)}
   filter:drop-shadow(0 3px 4px rgba(90,70,40,.18));
 }
 .walker svg{display:block;width:100%;height:100%;overflow:visible}
+/* v1.4.21 — 그림(png) 캐릭터는 투명 배경 그대로, 비율을 지켜 꽉 차게 */
+.walker img.char-art{display:block;width:100%;height:100%;object-fit:contain}
 .walker .body{animation:bob 1.6s ease-in-out infinite}
 .walker.walking .body{animation:bob .62s ease-in-out infinite}
 .walker .legL,.walker .legR{transform-box:fill-box;transform-origin:center top}
@@ -629,6 +631,7 @@ html[data-theme="dark"] .stodos .box{border-color:var(--line2)}
 .chars button:hover{transform:translateY(-1px)}
 .chars button.on{border-color:var(--accent);background:var(--accent-soft)}
 .chars svg{width:40px;height:40px;overflow:visible}
+.chars img.char-art{width:40px;height:40px;object-fit:contain}
 .chars span{font-size:9px;color:var(--ink2)}
 .chars button.on span{color:var(--accent-deep);font-weight:700}
 /* v1.4.20 — 내가 올린 사진(내 이미지) 캐릭터 */
@@ -651,12 +654,17 @@ html[data-theme="dark"] .stodos .box{border-color:var(--line2)}
 /* 내 사진 칸이 생기면 올리기 칸은 아래 한 줄 전체로 — 빈칸이 어색하지 않게 */
 .chars button.char-add.wide{grid-column:1 / -1;flex-direction:row;justify-content:center;gap:8px;padding:9px 10px}
 .chars .char-add.wide .char-add-plus{width:22px;height:22px;font-size:20px}
-/* 사진은 어떤 크기의 자리에서도 비율을 지켜 꽉 차게 */
-.char-photo{display:block;width:100%;height:100%;object-fit:contain;border-radius:30%;background:var(--card2)}
+/* 사진은 어떤 크기의 자리에서도 비율을 지켜 꽉 차게 —
+   배경을 지운 사진(투명 PNG·WebP)은 둥근 네모 틀 없이 위젯 위에 그대로 뜬다 (v1.4.21) */
+.char-photo{display:block;width:100%;height:100%;object-fit:contain;border-radius:0;background:transparent}
 .walker .char-photo{animation:bob 1.6s ease-in-out infinite}
+.walker img.char-art{animation:bob 1.6s ease-in-out infinite}
 .walker.walking .char-photo{animation:bob .62s ease-in-out infinite}
+.walker.walking img.char-art{animation:bob .62s ease-in-out infinite}
 .mini-char .char-photo{animation:bob 1.8s ease-in-out infinite}
+.mini-char img.char-art{animation:bob 1.8s ease-in-out infinite}
 .mini-char.walking .char-photo{animation:bob .62s ease-in-out infinite}
+.mini-char.walking img.char-art{animation:bob .62s ease-in-out infinite}
 .preview .char-photo{width:44px;height:44px}
 .char-file{display:none}
 
@@ -681,6 +689,7 @@ html[data-theme="dark"] .stodos .box{border-color:var(--line2)}
   display:flex;align-items:center;gap:10px;background:var(--card2);
 }
 .preview svg{width:44px;height:44px;overflow:visible}
+.preview img.char-art{width:44px;height:44px;object-fit:contain}
 .preview .pv{display:flex;flex-direction:column;gap:2px}
 .preview .pv b{font-size:11px}
 .preview .pv span{font-size:9px;color:var(--mute)}
@@ -756,6 +765,7 @@ body.collapsed .shell{display:none}
 body.collapsed .mini{display:flex}
 .mini-char{width:40px;height:40px}
 .mini-char svg{width:100%;height:100%;overflow:visible}
+.mini-char img.char-art{display:block;width:100%;height:100%;object-fit:contain}
 .mini-char .body{animation:bob 1.8s ease-in-out infinite}
 .mini-char.walking .body{animation:bob .62s ease-in-out infinite}
 .mini-char .legL,.mini-char .legR{transform-box:fill-box;transform-origin:center top}

@@ -26,6 +26,12 @@ html = html.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{css
 html = html.replace('<script src="app.js"></script>', f"<script>\n{js}\n</script>")
 html = re.sub(r'\s*<link rel="manifest"[^>]*>', "", html)
 
+# 캐릭터 그림(v1.4.21)도 파일 안에 넣어야 인터넷·폴더 없이 열린다
+char_png = APP / "assets" / "char-doodle-dog.png"
+if char_png.exists():
+    b64 = base64.b64encode(char_png.read_bytes()).decode()
+    html = html.replace("assets/char-doodle-dog.png", f"data:image/png;base64,{b64}")
+
 icon = APP / "icons" / "icon-192.png"
 if icon.exists():
     b64 = base64.b64encode(icon.read_bytes()).decode()
