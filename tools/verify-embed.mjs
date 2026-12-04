@@ -3,7 +3,7 @@
    data-app-version 이 모두 같은지, 과목 칩·명언 요소가 있는지 검사하고
    다르면 빌드를 멈춘다. npm install 의 postinstall 로 자동 실행된다.
    실행: node tools/verify-embed.mjs  */
-import { readFileSync } from 'node:fs';
+import { existsSync, statSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -56,7 +56,7 @@ need(/function setRunning\(on\)[\s\S]{0,1600}?syncPush\(\{ force: true \}\)/.tes
   'setRunning 이 시작/정지 직후 바로 올리지 않아요 (다른 기기가 몇 초 안에 따라와야 해요)');
 need(js.includes('remoteActiveSubject'), 'app/app.js 가 타이머를 따라갈 때 선택 과목도 맞추지 않아요');
 need(js.includes('unionStates'), 'app/app.js 에 기기 간 합치기(unionStates)가 없어요');
-need(/const CACHE = 'studymate-v28';/.test(sw), 'app/sw.js 캐시가 studymate-v28 이 아니에요');
+need(/const CACHE = 'studymate-v29';/.test(sw), 'app/sw.js 캐시가 studymate-v29 가 아니에요');
 need(read('app/manifest.webmanifest').includes('"standalone"'), 'manifest 의 display 가 standalone 이 아니에요');
 need(/function syncCalendarDate\(\)\s*\{\s*const k = studyKey\(\);/.test(js),
   'syncCalendarDate 가 todayKey 기준이에요 (새벽에 달력이 하루 먼저 넘어가는 회귀)');
@@ -150,6 +150,20 @@ need(js.includes('CUSTOM_CHAR_MAX = 256') && js.includes("toDataURL('image/webp'
 need(css.includes('.char-photo'), 'app/styles.css 에 올린 사진(.char-photo) 모양이 없어요');
 need(js.includes("customChar: ''"),
   'app/app.js DEFAULT().settings 에 customChar 기본값이 없어요');
+
+/* v1.4.21 — 기본 캐릭터는 낙서 멍뭉이 하나 · 올린 사진은 배경을 자동으로 지운다 */
+const charPng = path.join(root, 'app', 'assets', 'char-doodle-dog.png');
+need(existsSync(charPng) && statSync(charPng).size > 4000,
+  'app/assets/char-doodle-dog.png(멍뭉이 그림)이 없거나 너무 작아요');
+need(js.includes("const CHARACTER_DEFAULT = 'doodleDog'"), "app/app.js 의 기본 캐릭터가 doodleDog 가 아니에요");
+need(js.includes("'assets/char-doodle-dog.png'"), "app/app.js 가 멍뭉이 그림을 쓰지 않아요");
+need(/name: '멍뭉이'/.test(js), "app/app.js 에 '멍뭉이' 캐릭터가 없어요");
+need(!/\bhusky: \{/.test(js) && !/\brabbit: \{/.test(js),
+  'app/app.js 에 예전 SVG 캐릭터(husky/rabbit)가 남아 있어요 (v1.4.21 에서 뺐어요)');
+need(css.includes('img.char-art'), 'app/styles.css 에 그림 캐릭터(img.char-art) 모양이 없어요');
+need(js.includes('function cutImageBackground(') && js.includes('function scanImageEdges('),
+  'app/app.js 에 사진 배경 자동 지우기(cutImageBackground/scanImageEdges)가 없어요');
+need(sw.includes('./assets/char-doodle-dog.png'), 'app/sw.js 오프라인 캐시 목록에 멍뭉이 그림이 없어요');
 
 /* v1.4.10 — app.js 가 문법 오류 없이 읽히는지 (한 글자 실수로 앱 전체가 멈추지 않게) */
 try { new Function(js); } catch (e) { errors.push('app/app.js 에 문법 오류가 있어요: ' + e.message); }
