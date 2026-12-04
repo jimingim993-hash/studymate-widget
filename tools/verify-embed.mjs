@@ -56,7 +56,7 @@ need(/function setRunning\(on\)[\s\S]{0,1600}?syncPush\(\{ force: true \}\)/.tes
   'setRunning 이 시작/정지 직후 바로 올리지 않아요 (다른 기기가 몇 초 안에 따라와야 해요)');
 need(js.includes('remoteActiveSubject'), 'app/app.js 가 타이머를 따라갈 때 선택 과목도 맞추지 않아요');
 need(js.includes('unionStates'), 'app/app.js 에 기기 간 합치기(unionStates)가 없어요');
-need(/const CACHE = 'studymate-v32';/.test(sw), 'app/sw.js 캐시가 studymate-v32 가 아니에요');
+need(/const CACHE = 'studymate-v33';/.test(sw), 'app/sw.js 캐시가 studymate-v33 가 아니에요');
 need(read('app/manifest.webmanifest').includes('"standalone"'), 'manifest 의 display 가 standalone 이 아니에요');
 need(/function syncCalendarDate\(\)\s*\{\s*const k = studyKey\(\);/.test(js),
   'syncCalendarDate 가 todayKey 기준이에요 (새벽에 달력이 하루 먼저 넘어가는 회귀)');
@@ -165,7 +165,8 @@ need(js.includes('function cutImageBackground(') && js.includes('function scanIm
   'app/app.js 에 사진 배경 자동 지우기(cutImageBackground/scanImageEdges)가 없어요');
 need(sw.includes('./assets/char-doodle-dog.png'), 'app/sw.js 오프라인 캐시 목록에 멍뭉이 그림이 없어요');
 
-/* v1.4.23 — 기본 캐릭터 일곱(멍뭉이 + 미어캣·후드·학생·고양이·토끼·곰돌이) */
+/* v1.4.23 — 기본 캐릭터 일곱(멍뭉이 + 미어캣·후드·학생·고양이·토끼·곰돌이)
+   v1.4.25 — 주디(서류)·주디(노트북) 둘을 더해 아홉 */
 const CHAR_LIST = [
   ['doodleDog', '멍뭉이', 'char-doodle-dog.png'],
   ['doodleMeerkat', '미어캣', 'char-doodle-meerkat.png'],
@@ -174,19 +175,21 @@ const CHAR_LIST = [
   ['doodleCat', '고양이', 'char-doodle-cat.png'],
   ['doodleRabbit', '토끼', 'char-doodle-rabbit.png'],
   ['doodleBear', '곰돌이', 'char-doodle-bear.png'],
+  ['judyPapers', '주디(서류)', 'char-judy-papers.png'],
+  ['judyLaptop', '주디(노트북)', 'char-judy-laptop.png'],
 ];
+const charsBlock = (js.match(/const CHARACTERS = \{[\s\S]*?\n  \};/) || [''])[0];
 for (const [key, label, file] of CHAR_LIST) {
   const png = path.join(root, 'app', 'assets', file);
   need(existsSync(png) && statSync(png).size > 4000,
     `app/assets/${file}(${label} 그림)이 없거나 너무 작아요`);
-  need(new RegExp(`${key}: \\{[\\s\\S]{0,120}?'assets/${file.replace('.', '\\.')}'`).test(js),
-    `app/app.js 의 ${key}(${label}) 가 assets/${file} 를 쓰지 않아요`);
-  need(new RegExp(`${key}: \\{[\\s\\S]{0,80}?name: '${label}'`).test(js),
-    `app/app.js 의 ${key} 이름이 '${label}' 이 아니에요`);
+  const entry = (charsBlock.match(new RegExp(key + ": \\{[^}]*\\}")) || [''])[0];
+  need(entry.includes(`name: '${label}'`) && entry.includes(`img: 'assets/${file}'`),
+    `app/app.js 의 ${key} 는 name: '${label}' · img: 'assets/${file}' 여야 해요`);
   need(sw.includes(`./assets/${file}`), `app/sw.js 오프라인 캐시 목록에 ${label} 그림이 없어요`);
 }
-need((js.match(/img: 'assets\/char-doodle-[a-z]+\.png'/g) || []).length === 7,
-  'app/app.js 의 기본 캐릭터가 일곱이 아니에요');
+need((js.match(/img: 'assets\/char-[a-z-]+\.png'/g) || []).length === 9,
+  'app/app.js 의 기본 캐릭터가 아홉이 아니에요');
 
 /* v1.4.10 — app.js 가 문법 오류 없이 읽히는지 (한 글자 실수로 앱 전체가 멈추지 않게) */
 try { new Function(js); } catch (e) { errors.push('app/app.js 에 문법 오류가 있어요: ' + e.message); }
@@ -196,4 +199,4 @@ if (errors.length) {
   errors.forEach((e) => console.error('  · ' + e));
   process.exit(1);
 }
-console.log(`OK — v${version} (과목 탭·하위 할 일·학기·공부 명언 366선·시트 뒤로가기·강제 다크 차단·기본 캐릭터 7종) 화면이 exe 안에 그대로 들어갑니다.`);
+console.log(`OK — v${version} (과목 탭·하위 할 일·학기·공부 명언 366선·시트 뒤로가기·강제 다크 차단·기본 캐릭터 9종) 화면이 exe 안에 그대로 들어갑니다.`);

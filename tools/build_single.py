@@ -26,8 +26,8 @@ html = html.replace('<link rel="stylesheet" href="styles.css">', f"<style>\n{css
 html = html.replace('<script src="app.js"></script>', f"<script>\n{js}\n</script>")
 html = re.sub(r'\s*<link rel="manifest"[^>]*>', "", html)
 
-# 캐릭터 그림(v1.4.21~)도 파일 안에 넣어야 인터넷·폴더 없이 열린다 — 일곱 장 모두
-for char_png in sorted((APP / "assets").glob("char-doodle-*.png")):
+# 캐릭터 그림(v1.4.21~)도 파일 안에 넣어야 인터넷·폴더 없이 열린다 — 아홉 장 모두
+for char_png in sorted((APP / "assets").glob("char-*.png")):
     b64 = base64.b64encode(char_png.read_bytes()).decode()
     html = html.replace(f"assets/{char_png.name}", f"data:image/png;base64,{b64}")
 

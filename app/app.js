@@ -429,10 +429,11 @@
   ];
   const QUOTE_STEP = 137; // QUOTES.length(366)와 서로소 → 366일 내내 하루도 겹치지 않는다
 
-  /* ─────────────── 캐릭터 (v1.4.23) ───────────────
-     지민 님이 고른 낙서 친구 일곱. svg 로 그리던 예전 친구들
+  /* ─────────────── 캐릭터 (v1.4.23 → v1.4.25 아홉) ───────────────
+     지민 님이 고른 낙서 친구 아홉. svg 로 그리던 예전 친구들
      (허스키·토끼·고양이·병아리·곰)은 빼고, 흰 바탕을 지운 그림 한 장씩을
      기본 캐릭터로 둔다(v1.4.21 의 배경 지우기와 같은 방식으로 다듬은 PNG).
+     v1.4.25 에서 주디(서류)·주디(노트북) 두 장을 더했다.
      저장된 설정에 옛 이름이 남아 있으면 merge() 가 멍뭉이로 바꾼다. */
   const CHARACTER_DEFAULT = 'doodleDog';
   const CHARACTERS = {
@@ -470,6 +471,16 @@
       name: '곰돌이',
       title: '책상에 엎드려 조는 곰돌이',
       img: 'assets/char-doodle-bear.png'
+    },
+    judyPapers: {
+      name: '주디(서류)',
+      title: '서류 더미를 안고 있는 주디',
+      img: 'assets/char-judy-papers.png'
+    },
+    judyLaptop: {
+      name: '주디(노트북)',
+      title: '노트북 앞에 앉은 주디',
+      img: 'assets/char-judy-laptop.png'
     }
   };
 
