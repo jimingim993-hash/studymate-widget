@@ -1265,3 +1265,15 @@ html[data-theme="dark"] body.collapsed .mini{box-shadow:0 6px 18px rgba(0,0,0,.4
 .sc-palette button:hover{transform:scale(1.12)}
 .sc-palette button.on{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
 @media (max-width: 520px) and (pointer: coarse){ .sc-color{width:20px;height:20px} .sc-palette{gap:10px} }
+
+/* ── 그날 한 일 (v1.4.22) — 요약 카드·달력 아래 ── */
+.pl-done{margin-top:8px;padding:7px 9px;border-radius:10px;background:var(--card2);border:1px solid var(--line)}
+.pl-done b{display:block;font-size:10px;color:var(--accent-deep);margin-bottom:3px}
+.pl-done ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.pl-done li{display:flex;align-items:baseline;gap:5px;font-size:10px;color:var(--ink)}
+.pl-done li i{flex:0 0 auto;width:7px;height:7px;border-radius:2px;transform:translateY(-1px)}
+.pl-done li em{margin-left:auto;font-style:normal;font-size:8.5px;color:var(--mute);white-space:nowrap}
+@media (max-width: 520px) and (pointer: coarse){ .pl-done li{font-size:12px} .pl-done b{font-size:11.5px} }
+.pl-done li .ck{flex:0 0 auto;width:11px;font-weight:800;color:var(--mute)}
+.pl-done li.on .ck{color:var(--accent-deep)}
+.pl-done li:not(.on){color:var(--ink2)}

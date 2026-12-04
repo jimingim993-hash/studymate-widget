@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.21';
+  const APP_VERSION = '1.4.22';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -912,7 +912,54 @@
   function todoDay(x) {
     return (x && typeof x.day === 'string' && x.day) ? x.day : studyKey(Number(x && x.created) || Date.now());
   }
+  /* ── 그날 할 일 기록 (v1.4.22) ──
+     과목·자유공부에 적은 할 일을 '적은 공부일'의 day.todoLog 에 모두 남긴다 (체크 여부 포함).
+     카드의 할 일은 다음 날 아침 비워지지만, 기록은 날짜에 남아 플래너·주간/월간 리포트에 나온다.
+     todoLog: [{ id, t: 할 일, s: 과목, done, at: 적은 ms, doneAt }] */
+  function dayIn(t, key) {
+    t.days = t.days || {};
+    if (!t.days[key]) t.days[key] = { seconds: 0, earned: 0, memo: '', events: [], firstStart: '' };
+    return t.days[key];
+  }
+  function logTodo(t, x, subjName) {
+    if (!x || !x.text) return;
+    const d = dayIn(t, todoDay(x));
+    const list = Array.isArray(d.todoLog) ? d.todoLog : (d.todoLog = []);
+    let e = list.find(y => y && y.id === x.id);
+    if (!e) { e = { id: x.id }; list.push(e); }
+    e.t = x.text;
+    e.s = subjName;
+    e.done = !!x.done;
+    e.at = Number(x.created) || e.at || Date.now();
+    e.doneAt = x.done ? (Number(x.doneAt) || e.doneAt || Date.now()) : 0;
+  }
+  function logAllTodos() {
+    termList().forEach(t => {
+      (t.subjects || []).forEach(sj => (sj.todos || []).forEach(x => logTodo(t, x, sj.name)));
+      (t.freeTodos || []).forEach(x => logTodo(t, x, '자유공부'));
+    });
+  }
+  function unlogTodo(id) {
+    termList().forEach(t => Object.values(t.days || {}).forEach(d => {
+      if (d && Array.isArray(d.todoLog)) d.todoLog = d.todoLog.filter(y => y && y.id !== id);
+    }));
+  }
+  /* 두 기기의 기록 합치기 — 같은 할 일은 하나로, 어느 쪽에서든 끝냈으면 끝낸 것으로 */
+  function mergeTodoLog(a, b) {
+    const map = new Map();
+    [].concat(Array.isArray(a) ? a : [], Array.isArray(b) ? b : []).forEach(x => {
+      if (!x || !x.id) return;
+      const e = map.get(x.id);
+      if (!e) { map.set(x.id, Object.assign({}, x)); return; }
+      if (x.done && !e.done) { e.done = true; e.doneAt = x.doneAt || e.doneAt; }
+      if (!e.t && x.t) e.t = x.t;
+    });
+    return [...map.values()].sort((p, q) => (p.at || 0) - (q.at || 0));
+  }
+
   function purgeOldTodos() {
+    /* 비우기 전에 그날 기록부터 남긴다 — 그래서 지난 할 일도 플래너에는 그대로 */
+    logAllTodos();
     const k = studyKey();
     let removed = 0;
     const keep = (list) => {
@@ -1426,6 +1473,7 @@
     if (!arr) return false;
     if (arr.some(t => !t.done && t.text === v)) { toast('이미 있는 할 일이에요'); return false; }
     arr.push({ id: uid(), text: v, done: false, created: Date.now(), day: studyKey() });
+    logAllTodos();
     save(true);
     renderSubjectTab(true);
     toast('할 일을 추가했어요');
@@ -1438,9 +1486,11 @@
     if (!t) return;
     t.done = !t.done;
     t.doneAt = t.done ? Date.now() : null;
+    logAllTodos();
     save(true);
     renderSubjectTab(true);
-    if (t.done) toast('할 일 완료 ✓');
+    renderCalendar();
+    if (t.done) toast('할 일 완료 ✓ · 플래너에도 체크했어요');
   }
 
   function deleteTodo(sid, tid) {
@@ -1450,7 +1500,9 @@
     if (!t) return;
     const i = arr.indexOf(t);
     arr.splice(i, 1);
+    unlogTodo(tid);
     save(true);
+    renderCalendar();
     renderSubjectTab(true);
     toast('할 일을 지웠어요');
   }
@@ -1699,6 +1751,19 @@
     const q = quoteOf(key);
     if (!q.t) return '';
     return `<p class="${cls || 'pl-quote'}">“${escapeHTML(q.t)}”${q.s ? ` <span>— ${escapeHTML(q.s)}</span>` : ''}</p>`;
+  }
+
+  /* 그날 할 일 (v1.4.22) — 적은 할 일 전부, 끝낸 것은 ✓ */
+  function todoLogOf(key) {
+    let list = [];
+    termList().forEach(t => { const d = (t.days || {})[key]; if (d && Array.isArray(d.todoLog)) list = list.concat(d.todoLog); });
+    return mergeTodoLog(list, []).filter(x => x && x.t);
+  }
+  function doneHtml(key, cls) {
+    const list = todoLogOf(key);
+    if (!list.length) return '';
+    const n = list.filter(x => x.done).length;
+    return `<div class="${cls || 'pl-done'}"><b>📝 할 일 ${list.length}개 · 끝낸 것 ${n}개</b><ul>${list.map(x => `<li class="${x.done ? 'on' : ''}"><span class="ck">${x.done ? '✓' : '○'}</span><i style="background:${subjectColor(x.s)}"></i>${escapeHTML(x.t)}<em>${escapeHTML(x.s || '')}</em></li>`).join('')}</ul></div>`;
   }
 
   let lastQuoteSig = '';
@@ -2094,10 +2159,11 @@
     const ddSes = $('ddSessions');
     if (ddSes) {
       const list = sessionsOf(key);
-      ddSes.innerHTML = list.length
-        ? `<div class="dd-plan">${plannerHtml(key, { compact: true, list })}</div><div class="pl-legend">${plannerLegend(list)}</div><div class="dd-ses">${list.map(r => `<span><b>${rangeLabel(r)}</b>${escapeHTML(r.n || '자유공부')}</span>`).join('')}</div>${quoteHtml(key)}`
-        : '';
-      ddSes.hidden = !list.length;
+      const doneBox = doneHtml(key);
+      ddSes.innerHTML = (list.length
+        ? `<div class="dd-plan">${plannerHtml(key, { compact: true, list })}</div><div class="pl-legend">${plannerLegend(list)}</div><div class="dd-ses">${list.map(r => `<span><b>${rangeLabel(r)}</b>${escapeHTML(r.n || '자유공부')}</span>`).join('')}</div>`
+        : '') + doneBox + (list.length || doneBox ? quoteHtml(key) : '');
+      ddSes.hidden = !list.length && !doneBox;
     }
     $('ddEvents').innerHTML = (rec.events || []).map(e =>
       `<span class="ev">${escapeHTML(e.text)}<button data-del-ev="${e.id}">×</button></span>`).join('') ||
@@ -3026,6 +3092,7 @@
       <p class="tl-sum"><b>${fmtDur(sesSec)}</b> · ${won(sesWon)}</p>
       <div class="tl-plan">${plannerHtml(info.key, { compact: true, list: info.list })}</div>
       <div class="pl-legend">${plannerLegend(info.list)}</div>
+      ${doneHtml(info.key)}
       ${quoteHtml(info.key)}
       <p class="tl-today">오늘 합계 <b>${fmtDur(info.totalSec)}</b> · ${won(info.earned)} · 공부 구간 ${info.list.length}개</p>
       ${rows ? `<ul class="tl-list">${rows}</ul>` : ''}
@@ -3200,7 +3267,7 @@
   }
   /* 여러 학기에 흩어진 그날 기록을 하나로 */
   function dayAll(key) {
-    const out = { seconds: 0, earned: 0, memo: '', subjects: {}, sessions: [] };
+    const out = { seconds: 0, earned: 0, memo: '', subjects: {}, sessions: [], done: todoLogOf(key) };
     termList().forEach(t => {
       const d = (t.days || {})[key];
       if (!d) return;
@@ -3247,7 +3314,7 @@
       const cellsByDay = days.map(d => plannerCells(d.key, d.sessions));
       let grid = '<div class="wk"><div class="wk-hcol"><div class="wk-head"></div>';
       for (let h = from; h < to; h++) grid += `<div class="wk-h">${pad(h % 24)}</div>`;
-      grid += '<div class="wk-foot">합계</div><div class="wk-memo-h">한 줄 메모</div></div>';
+      grid += '<div class="wk-foot">합계</div><div class="wk-memo-h">한 줄 메모</div><div class="wk-done-h">할 일</div></div>';
       days.forEach((d, i) => {
         const today0 = d.key === studyKey();
         grid += `<div class="wk-col${today0 ? ' today' : ''}"><div class="wk-head"><b>${wlabel(d.key)}</b> ${dlabel(d.key)}</div>`;
@@ -3261,7 +3328,8 @@
         }
         grid += `<div class="wk-foot">${d.seconds >= 60 ? fmtDur(d.seconds) : '—'}</div>`;
         const wq = quoteOf(d.key);
-        grid += `<div class="wk-memo">${d.memo ? esc(d.memo) : ''}</div>${wq.t ? `<div class="wk-quote">“${esc(wq.t)}”</div>` : ''}</div>`;
+        const wd = d.done || [];
+        grid += `<div class="wk-memo">${d.memo ? esc(d.memo) : ''}</div><div class="wk-done">${wd.map(x => `<span class="${x.done ? 'on' : ''}"><i style="background:${subjectColor(x.s)}"></i>${esc(x.t)}</span>`).join('')}</div>${wq.t ? `<div class="wk-quote">“${esc(wq.t)}”</div>` : ''}</div>`;
       });
       grid += '</div>';
       body = grid;
@@ -3290,6 +3358,7 @@
           <div class="mo-top"><b class="${dd.getDay() === 0 ? 'sun' : dd.getDay() === 6 ? 'sat' : ''}">${dd.getDate()}</b><span>${d.seconds >= 60 ? fmtDur(d.seconds) : ''}</span></div>
           <div class="mo-strip">${strip}</div>
           ${d.memo ? `<div class="mo-memo">${esc(d.memo)}</div>` : ''}
+          ${(d.done || []).length ? `<div class="mo-done">✓ ${(d.done || []).filter(x => x.done).length}/${(d.done || []).length} · ${(d.done || []).slice(0, 2).map(x => esc(x.t)).join(', ')}${(d.done || []).length > 2 ? ' …' : ''}</div>` : ''}
           ${quoteOf(d.key).t ? `<div class="mo-quote">“${esc(quoteOf(d.key).t)}”</div>` : ''}
         </div>`;
       });
@@ -3328,6 +3397,14 @@
   .wk-foot{height:20px;line-height:20px;font-size:10px;text-align:center;font-weight:700;color:#5d554c}
   .wk-hcol .wk-foot{font-weight:400;color:#a39a90;font-size:8.5px;text-align:right;padding-right:3px}
   .wk-memo-h{font-size:8.5px;color:#a39a90;text-align:right;padding-right:3px}
+  .wk-done-h{font-size:8.5px;color:#a39a90;text-align:right;padding-right:3px;margin-top:6px}
+  .wk-done{margin-top:4px;min-height:34px;border:1px solid #eee6da;border-radius:6px;padding:4px 5px;display:flex;flex-direction:column;gap:2px;background:#fdfaf5}
+  .wk-done span{font-size:9px;line-height:1.35;color:#3f3934;display:flex;gap:4px;align-items:baseline;word-break:keep-all;overflow-wrap:anywhere}
+  .wk-done i{flex:0 0 auto;width:6px;height:6px;border-radius:2px;transform:translateY(-1px)}
+  .wk-done span::before{content:'○';color:#b3a89b;font-weight:700}
+  .wk-done span.on::before{content:'✓';color:#6f9c7d}
+  .wk-done span.on{color:#3f3934}
+  .wk-done span:not(.on){color:#8a8178}
   .wk-quote{margin-top:4px;font-size:8.5px;line-height:1.4;color:#8a8178;font-style:italic;word-break:keep-all;overflow-wrap:anywhere}
   .wk-memo{min-height:42px;font-size:9.5px;line-height:1.4;color:#5d554c;border:1px dashed #e8dfd2;border-radius:6px;padding:4px 5px;word-break:keep-all;overflow-wrap:anywhere}
   /* 월간 플래너 */
@@ -3343,6 +3420,7 @@
   .mo-top span{font-weight:700;color:#5d554c;font-variant-numeric:tabular-nums}
   .mo-strip{display:grid;grid-template-columns:repeat(24,1fr);height:7px;border-radius:2px;overflow:hidden;background:#f1ebe2}
   .mo-strip i{display:block}
+  .mo-done{font-size:8.5px;line-height:1.35;color:#3f6b4c;font-weight:600;word-break:keep-all;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .mo-quote{margin-top:auto;font-size:7.5px;line-height:1.3;color:#a39a90;font-style:italic;word-break:keep-all;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .mo-memo{font-size:9px;line-height:1.35;color:#5d554c;word-break:keep-all;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .hint{font-size:9px;color:#a39a90;margin:6px 0 0}
@@ -4205,6 +4283,7 @@
         if (od.closedAt && !ld.closedAt) ld.closedAt = od.closedAt;
         ld.events = unionList(ld.events, od.events);
         ld.sessions = mergeSessions(ld.sessions, od.sessions);
+        ld.todoLog = mergeTodoLog(ld.todoLog, od.todoLog);
         const os2 = od.subjects || {};
         const ls2 = ld.subjects || (ld.subjects = {});
         const subKeyByName = {};
@@ -4685,6 +4764,8 @@
     /* 렌더링이 오늘 칸을 비우는 것은 '변경'이 아니다 — 여기서 기준을 잡아야
        새 기기가 자기 빽 자료를 더 새롭다고 올리지 않는다 */
     if (!S.updatedAt) lastContentSig = sigOf(S);
+    /* 지금 남아 있는 할 일(오늘 적은 것)을 바로 그날 기록에 넣는다 (v1.4.22) */
+    logAllTodos();
     save(true);   // 첫 실행·이전 버전 마이그레이션 결과를 바로 남긴다
 
     /* 접은 상자 모양 — 놓은 방향(오른쪽·왼쪽·위·아래·가운데)에 맞춘다 (v1.4.14) */
