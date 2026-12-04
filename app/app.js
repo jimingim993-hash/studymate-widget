@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.22';
+  const APP_VERSION = '1.4.23';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -429,15 +429,47 @@
   ];
   const QUOTE_STEP = 137; // QUOTES.length(366)와 서로소 → 366일 내내 하루도 겹치지 않는다
 
-  /* ─────────────── 캐릭터 (v1.4.21) ───────────────
-     지민 님이 고른 낙서 멍뭉이 한 마리. svg 로 그리던 예전 친구들
-     (허스키·토끼·고양이·병아리·곰)은 빼고 이 아이만 기본 캐릭터로 둔다.
+  /* ─────────────── 캐릭터 (v1.4.23) ───────────────
+     지민 님이 고른 낙서 친구 일곱. svg 로 그리던 예전 친구들
+     (허스키·토끼·고양이·병아리·곰)은 빼고, 흰 바탕을 지운 그림 한 장씩을
+     기본 캐릭터로 둔다(v1.4.21 의 배경 지우기와 같은 방식으로 다듬은 PNG).
      저장된 설정에 옛 이름이 남아 있으면 merge() 가 멍뭉이로 바꾼다. */
   const CHARACTER_DEFAULT = 'doodleDog';
   const CHARACTERS = {
     doodleDog: {
       name: '멍뭉이',
+      title: '노트북 앞 낙서 멍뭉이',
       img: 'assets/char-doodle-dog.png'
+    },
+    doodleMeerkat: {
+      name: '미어캣',
+      title: '헤드셋 낀 미어캣',
+      img: 'assets/char-doodle-meerkat.png'
+    },
+    doodleHoodie: {
+      name: '후드',
+      title: '후드 뒤집어쓴 멍한 사람',
+      img: 'assets/char-doodle-hoodie.png'
+    },
+    doodleStudent: {
+      name: '학생',
+      title: '턱 괴고 멍때리는 학생',
+      img: 'assets/char-doodle-student.png'
+    },
+    doodleCat: {
+      name: '고양이',
+      title: '노트북 앞 통통 고양이',
+      img: 'assets/char-doodle-cat.png'
+    },
+    doodleRabbit: {
+      name: '토끼',
+      title: '턱 괸 축 처진 귀 토끼',
+      img: 'assets/char-doodle-rabbit.png'
+    },
+    doodleBear: {
+      name: '곰돌이',
+      title: '책상에 엎드려 조는 곰돌이',
+      img: 'assets/char-doodle-bear.png'
     }
   };
 
@@ -1161,7 +1193,7 @@
     /* 올린 사진이 있으면 기본 캐릭터 옆에 한 칸 더 (v1.4.20) */
     const customOn = S.settings.character === 'custom' && !!S.settings.customChar;
     list.innerHTML = Object.keys(CHARACTERS).map(k =>
-      `<button data-char="${k}" class="${k === S.settings.character ? 'on' : ''}">
+      `<button data-char="${k}" class="${k === S.settings.character ? 'on' : ''}" title="${escapeAttr(CHARACTERS[k].title || CHARACTERS[k].name)}">
         ${charMarkup(k)}<span>${CHARACTERS[k].name}</span></button>`).join('')
       + (S.settings.customChar
         ? `<button data-char="custom" class="char-custom ${customOn ? 'on' : ''}" title="내 사진으로 공부하기">

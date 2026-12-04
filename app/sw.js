@@ -3,7 +3,7 @@
    끊겼을 때만 캐시로 동작한다.
    HTML·JS·CSS 는 브라우저 HTTP 캐시도 건너뛰고(cache: 'no-store')
    매번 서버에서 새로 받아, 새 버전을 올리면 다음 새로고침에 바로 반영된다. */
-const CACHE = 'studymate-v30';
+const CACHE = 'studymate-v31';
 const ASSETS = [
   './',
   './index.html',
@@ -11,6 +11,12 @@ const ASSETS = [
   './app.js',
   './manifest.webmanifest',
   './assets/char-doodle-dog.png',
+  './assets/char-doodle-meerkat.png',
+  './assets/char-doodle-hoodie.png',
+  './assets/char-doodle-student.png',
+  './assets/char-doodle-cat.png',
+  './assets/char-doodle-rabbit.png',
+  './assets/char-doodle-bear.png',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];
