@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.22';
+  const APP_VERSION = '1.4.23';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -4776,8 +4776,39 @@
       window.studymate.onMiniDock(applyDock);
       try { applyDock(await window.studymate.getMiniDock()); } catch (e) { applyDock('right'); }
     }
+    /* 창 이동 영역 다시 계산 (v1.4.23) — 1px 짜리 이동 영역을 잠깐 붙였다 떼면 Electron 이 영역을 새로 받는다.
+       접었다 펼친 뒤 예전 영역이 남아 ‹ 같은 버튼이 안 눌리던 문제 대비 */
+    const refreshRegions = () => {
+      const d = document.createElement('div');
+      d.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;-webkit-app-region:drag';
+      document.body.appendChild(d);
+      requestAnimationFrame(() => requestAnimationFrame(() => d.remove()));
+      setTimeout(() => d.remove(), 120);   // 화면을 그리지 않는 동안에도 확실히 뗀다
+    };
+    if (window.studymate && window.studymate.onRegionsRefresh) window.studymate.onRegionsRefresh(refreshRegions);
+    window.addEventListener('focus', () => { if (window.studymate) refreshRegions(); });
+    /* 접은 상자는 창 이동 영역 대신 직접 끌어 옮긴다 */
+    const miniEl = $('mini');
+    if (miniEl && window.studymate && window.studymate.dragStart) {
+      miniEl.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || e.target.closest('.mini-open')) return;
+        e.preventDefault();
+        try { miniEl.setPointerCapture(e.pointerId); } catch (err) {}
+        window.studymate.dragStart();
+        const end = () => {
+          window.studymate.dragEnd();
+          miniEl.removeEventListener('pointerup', end);
+          miniEl.removeEventListener('pointercancel', end);
+          miniEl.removeEventListener('lostpointercapture', end);
+        };
+        miniEl.addEventListener('pointerup', end);
+        miniEl.addEventListener('pointercancel', end);
+        miniEl.addEventListener('lostpointercapture', end);
+      });
+    }
     if (window.studymate && window.studymate.onCollapsed) {
       window.studymate.onCollapsed((v) => {
+        if (!v) refreshRegions();
         document.body.classList.toggle('collapsed', !!v);
         renderHero();
       });

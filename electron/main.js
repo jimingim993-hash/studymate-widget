@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, screen, nativeImage, Notificati
 const path = require('node:path');
 const fs = require('node:fs');
 
-const APP_VERSION = '1.4.22';
+const APP_VERSION = '1.4.23';
 
 const WIN_W = 400;
 const WIN_H = 740;
@@ -426,6 +426,16 @@ function keepMiniOnScreen() {
   saveState();
 }
 
+let miniDrag = null, miniDragTimer = null;
+function stopMiniDrag(fit) {
+  clearInterval(miniDragTimer);
+  miniDragTimer = null;
+  const was = miniDrag;
+  miniDrag = null;
+  /* 놓은 자리에 맞춰 가장자리에 붙이고 모양을 바꾼다 (예전 'moved' 이벤트가 하던 일) */
+  if (fit && was && collapsed) keepMiniOnScreen();
+}
+
 function setCollapsed(next) {
   if (!win || next === collapsed) return;
   if (next) {
@@ -448,6 +458,10 @@ function setCollapsed(next) {
   collapsed = next;
   applyOnTop();
   if (win.webContents) win.webContents.send('collapsed', collapsed);
+  /* 펼친 직후 창 이동 영역을 다시 계산하게 한다 (예전 영역이 남아 버튼이 안 눌리는 일 방지) */
+  if (!collapsed) [60, 300, 900].forEach(ms => setTimeout(() => {
+    if (win && !win.isDestroyed() && win.webContents) win.webContents.send('regions-refresh');
+  }, ms));
   saveState();
   refreshTrayMenu();     // 트레이의 '화면 끝에 넣기'가 지금 상태를 보여 준다 (v1.4.20)
 }
@@ -832,6 +846,24 @@ function bindIpc() {
   });
 
   ipcMain.on('win:collapse', (_e, v) => setCollapsed(!!v));
+
+  /* 접은 상자 끌어 옮기기 (v1.4.23) — 창 이동 영역(-webkit-app-region:drag) 대신 직접 옮긴다.
+     Windows 에서 접었다 펼치면 상자의 이동 영역이 예전 자리에 남아 ‹(돌아가기) 같은 버튼 클릭을
+     '창 끌기'로 먹어 버리는 일이 있었다. 이동 영역을 아예 쓰지 않으면 남을 것도 없다. */
+  ipcMain.on('win:dragStart', () => {
+    if (!win || win.isDestroyed() || !collapsed) return;
+    const c = screen.getCursorScreenPoint();
+    const b = win.getBounds();
+    miniDrag = { cx: c.x, cy: c.y, x: b.x, y: b.y, t: Date.now() };
+    clearInterval(miniDragTimer);
+    miniDragTimer = setInterval(() => {
+      if (!win || win.isDestroyed() || !miniDrag) return stopMiniDrag(false);
+      if (Date.now() - miniDrag.t > 2 * 60 * 1000) return stopMiniDrag(true);   // 손을 놓친 경우 안전장치
+      const p = screen.getCursorScreenPoint();
+      win.setPosition(Math.round(miniDrag.x + p.x - miniDrag.cx), Math.round(miniDrag.y + p.y - miniDrag.cy));
+    }, 16);
+  });
+  ipcMain.on('win:dragEnd', () => stopMiniDrag(true));
   ipcMain.handle('win:isCollapsed', () => collapsed);
   ipcMain.handle('win:togglePin', () => { setPinned(!pinned); return pinned; });
   ipcMain.handle('win:isPinned', () => pinned);
