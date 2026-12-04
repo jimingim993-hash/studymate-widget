@@ -1281,3 +1281,9 @@ html[data-theme="dark"] body.collapsed .mini{box-shadow:0 6px 18px rgba(0,0,0,.4
 /* 접은 상자는 창 이동 영역 없이 직접 끌어 옮긴다 (v1.4.23) — 펼친 뒤 남은 영역이 버튼 클릭을 먹지 않게 */
 html.has-bridge .mini{-webkit-app-region:no-drag !important;cursor:grab;touch-action:none}
 html.has-bridge .mini:active{cursor:grabbing}
+/* 그날 할 일을 과목별로 묶어 보이기 (v1.4.26) */
+.pl-dg + .pl-dg{margin-top:5px;padding-top:5px;border-top:1px dashed var(--line)}
+.pl-dg-h{display:flex;align-items:center;gap:5px;font-size:9.5px;font-weight:700;color:var(--ink);margin-bottom:2px}
+.pl-dg-h i{flex:0 0 auto;width:7px;height:7px;border-radius:2px}
+.pl-dg-h em{margin-left:auto;font-style:normal;font-weight:600;font-size:8.5px;color:var(--mute)}
+.pl-dg ul{padding-left:12px !important}

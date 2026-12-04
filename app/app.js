@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.24';
+  const APP_VERSION = '1.4.26';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -1800,13 +1800,27 @@
   function todoLogOf(key) {
     let list = [];
     termList().forEach(t => { const d = (t.days || {})[key]; if (d && Array.isArray(d.todoLog)) list = list.concat(d.todoLog); });
-    return mergeTodoLog(list, []).filter(x => x && x.t);
+    return groupTodos(mergeTodoLog(list, []).filter(x => x && x.t)).reduce((a, g) => a.concat(g.items), []);
+  }
+  /* 과목별로 묶기 (v1.4.26) — 과목 목록 순서대로, 나중에 적은 할 일도 같은 과목 칸에 붙는다.
+     과목 목록에 없는 이름(지운 과목 등)은 그 뒤, 자유공부는 맨 끝. 과목 안에서는 적은 순서. */
+  function groupTodos(list) {
+    const order = [];
+    const t0 = term();
+    [t0].concat(termList().filter(t => t !== t0)).forEach(t => (t && t.subjects || []).forEach(sj => { if (sj && sj.name && !order.includes(sj.name)) order.push(sj.name); }));
+    const rank = (n) => n === '자유공부' ? 1e6 : (order.indexOf(n) >= 0 ? order.indexOf(n) : 1e5);
+    const map = new Map();
+    (list || []).forEach(x => { const k = x.s || '자유공부'; if (!map.has(k)) map.set(k, []); map.get(k).push(x); });
+    return [...map.entries()]
+      .map(([s, items]) => ({ s, items: items.slice().sort((p, q) => (p.at || 0) - (q.at || 0)) }))
+      .sort((a, b) => (rank(a.s) - rank(b.s)) || ((a.items[0].at || 0) - (b.items[0].at || 0)));
   }
   function doneHtml(key, cls) {
     const list = todoLogOf(key);
     if (!list.length) return '';
     const n = list.filter(x => x.done).length;
-    return `<div class="${cls || 'pl-done'}"><b>📝 할 일 ${list.length}개 · 끝낸 것 ${n}개</b><ul>${list.map(x => `<li class="${x.done ? 'on' : ''}"><span class="ck">${x.done ? '✓' : '○'}</span><i style="background:${subjectColor(x.s)}"></i>${escapeHTML(x.t)}<em>${escapeHTML(x.s || '')}</em></li>`).join('')}</ul></div>`;
+    const groups = groupTodos(list);
+    return `<div class="${cls || 'pl-done'}"><b>📝 할 일 ${list.length}개 · 끝낸 것 ${n}개</b>${groups.map(g => `<div class="pl-dg"><div class="pl-dg-h"><i style="background:${subjectColor(g.s)}"></i>${escapeHTML(g.s)}<em>${g.items.filter(x => x.done).length}/${g.items.length}</em></div><ul>${g.items.map(x => `<li class="${x.done ? 'on' : ''}"><span class="ck">${x.done ? '✓' : '○'}</span>${escapeHTML(x.t)}</li>`).join('')}</ul></div>`).join('')}</div>`;
   }
 
   let lastQuoteSig = '';
@@ -3372,7 +3386,7 @@
         grid += `<div class="wk-foot">${d.seconds >= 60 ? fmtDur(d.seconds) : '—'}</div>`;
         const wq = quoteOf(d.key);
         const wd = d.done || [];
-        grid += `<div class="wk-memo">${d.memo ? esc(d.memo) : ''}</div><div class="wk-done">${wd.map(x => `<span class="${x.done ? 'on' : ''}"><i style="background:${subjectColor(x.s)}"></i>${esc(x.t)}</span>`).join('')}</div>${wq.t ? `<div class="wk-quote">“${esc(wq.t)}”</div>` : ''}</div>`;
+        grid += `<div class="wk-memo">${d.memo ? esc(d.memo) : ''}</div><div class="wk-done">${groupTodos(wd).map(g => `<div class="wk-dg"><b><i style="background:${subjectColor(g.s)}"></i>${esc(g.s)}</b>${g.items.map(x => `<span class="${x.done ? 'on' : ''}">${esc(x.t)}</span>`).join('')}</div>`).join('')}</div>${wq.t ? `<div class="wk-quote">“${esc(wq.t)}”</div>` : ''}</div>`;
       });
       grid += '</div>';
       body = grid;
@@ -3443,7 +3457,11 @@
   .wk-done-h{font-size:8.5px;color:#a39a90;text-align:right;padding-right:3px;margin-top:6px}
   .wk-done{margin-top:4px;min-height:34px;border:1px solid #eee6da;border-radius:6px;padding:4px 5px;display:flex;flex-direction:column;gap:2px;background:#fdfaf5}
   .wk-done span{font-size:9px;line-height:1.35;color:#3f3934;display:flex;gap:4px;align-items:baseline;word-break:keep-all;overflow-wrap:anywhere}
-  .wk-done i{flex:0 0 auto;width:6px;height:6px;border-radius:2px;transform:translateY(-1px)}
+  .wk-done i{flex:0 0 auto;width:6px;height:6px;border-radius:2px;display:inline-block;margin-right:3px;transform:translateY(-1px)}
+  .wk-dg{display:flex;flex-direction:column;gap:1px}
+  .wk-dg + .wk-dg{margin-top:3px;padding-top:3px;border-top:1px dashed #eee6da}
+  .wk-dg b{font-size:8.5px;color:#6f665d;font-weight:700;word-break:keep-all}
+  .wk-dg span{padding-left:2px}
   .wk-done span::before{content:'○';color:#b3a89b;font-weight:700}
   .wk-done span.on::before{content:'✓';color:#6f9c7d}
   .wk-done span.on{color:#3f3934}
