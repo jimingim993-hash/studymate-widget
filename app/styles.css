@@ -1043,6 +1043,7 @@ html[data-theme="dark"] .sync-warn{border-color:#6A4A35;background:color-mix(in 
 @keyframes tlBlink{50%{opacity:.55}}
 .tl-card .ask-card{max-width:340px;max-height:calc(100% - 24px);overflow-y:auto}
 .tl-head{display:flex;align-items:center;justify-content:space-between}
+.tl-card,.tl-card *{-webkit-app-region:no-drag !important}
 .tl-x{width:30px;height:30px;border-radius:9px;color:var(--mute);font-size:12px}
 .tl-x:hover{background:var(--card2);color:var(--ink)}
 .tl-kicker{font-size:9.5px !important;color:var(--mute) !important;margin:2px 0 0 !important}

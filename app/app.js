@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.26';
+  const APP_VERSION = '1.4.27';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -1050,6 +1050,7 @@
     if (src && src.activeSubject && (src.activeSubject === SUBJECT_ALL || t.subjects.some(s => s.id === src.activeSubject))) {
       t.activeSubject = src.activeSubject;
     }
+    dropDeletedTodos(t);
     return t;
   }
 
@@ -1544,9 +1545,14 @@
     const i = arr.indexOf(t);
     arr.splice(i, 1);
     unlogTodo(tid);
+    /* 지웠다는 사실을 남겨, 다른 기기·클라우드의 같은 할 일이 동기화로 되살아나지 않게 (v1.4.27) */
+    const tm = term();
+    tm.deleted = normDeleted(tm.deleted);
+    tm.deleted.todos[tid] = Date.now();
     save(true);
     renderCalendar();
     renderSubjectTab(true);
+    pushSubjectsNow();
     toast('할 일을 지웠어요');
   }
 
@@ -1664,11 +1670,17 @@
      t.deleted = { ids: { 과목id: 지운ms }, names: { 과목이름: 지운ms } } 를 남기고, 합칠 때 빼 준다.
      이름으로도 남기는 건 처음 깔 때 기본으로 생긴 과목(수어 등)이 기기마다 id 가 달라서다.
      지운 뒤에 같은 이름으로 새로 만들면(만든 시각이 더 나중) 그대로 살아 있다. */
+  /* 지운 할 일도 기억한다 (v1.4.27) — t.deleted.todos = { 할일id: 지운ms }.
+     예전엔 지워도 다른 기기·클라우드에 남은 같은 할 일이 동기화로 다시 들어와 되살아났다.
+     할 일은 그날 몫이라 90일 지난 기록은 버린다. */
+  const TODO_TOMB_MS = 90 * 24 * 3600 * 1000;
   function normDeleted(d) {
-    const out = { ids: {}, names: {} };
+    const out = { ids: {}, names: {}, todos: {} };
     if (d && typeof d === 'object') {
       Object.keys(d.ids || {}).forEach(k => { const v = Number(d.ids[k]); if (v > 0) out.ids[k] = v; });
       Object.keys(d.names || {}).forEach(k => { const v = Number(d.names[k]); if (v > 0) out.names[k] = v; });
+      const old = Date.now() - TODO_TOMB_MS;
+      Object.keys(d.todos || {}).forEach(k => { const v = Number(d.todos[k]); if (v > old) out.todos[k] = v; });
     }
     return out;
   }
@@ -1676,7 +1688,17 @@
     const out = normDeleted(a), o = normDeleted(b);
     Object.keys(o.ids).forEach(k => { out.ids[k] = Math.max(out.ids[k] || 0, o.ids[k]); });
     Object.keys(o.names).forEach(k => { out.names[k] = Math.max(out.names[k] || 0, o.names[k]); });
+    Object.keys(o.todos).forEach(k => { out.todos[k] = Math.max(out.todos[k] || 0, o.todos[k]); });
     return out;
+  }
+  /* 지운 할 일을 과목 카드·자유공부·그날 플래너 기록에서 모두 뺀다 */
+  function dropDeletedTodos(t) {
+    const gone = t && t.deleted && t.deleted.todos;
+    if (!gone || !Object.keys(gone).length) return;
+    const keep = (list) => Array.isArray(list) ? list.filter(x => !(x && gone[x.id])) : list;
+    (t.subjects || []).forEach(s => { s.todos = keep(s.todos) || []; });
+    t.freeTodos = keep(t.freeTodos) || [];
+    Object.values(t.days || {}).forEach(d => { if (d && Array.isArray(d.todoLog)) d.todoLog = keep(d.todoLog); });
   }
   function isDeletedSubject(t, sj, sameIds) {
     const d = t && t.deleted;
@@ -2947,7 +2969,7 @@
 
   /* ═══════════ 공부 타임랩스 · 공부 끝 요약 · PDF 리포트 (v1.4.9) ═══════════
      설정 → '공부 타임랩스': 끔 / 타임라인 / 타임라인+카메라 (기기마다 따로 저장)
-       · 타임라인: 이 기기에서 [일시정지]를 누르면 '14:05 ~ 16:20 · 2시간 15분 · ₩23,220' 요약 카드
+       · 타임라인: 공부한 시간대를 플래너(홈 달력 아래)에 칠한다 — 일시정지 때 요약 창은 띄우지 않는다 (v1.4.27)
        · +카메라: 공부하는 동안 5초마다 한 장씩 찍어 빨리 감기 영상으로 만들고, 요약 카드에서 저장
          (사진·영상은 이 기기에만 있고 어디로도 보내지 않는다. 카드를 닫으면 메모리에서 지운다)
      설정 → '공부 리포트(PDF)': 이번 주·지난 주·이번 달·지난 달 */
@@ -2981,7 +3003,7 @@
     if (hint) hint.textContent = m === 'off'
       ? '끔 — 공부한 시간대는 그대로 기록돼 달력 아래 플래너와 PDF 리포트에 나와요.'
       : m === 'timeline'
-        ? '플래너 — [일시정지]를 누르면 오늘 공부한 10분 칸을 과목 색으로 칠한 플래너를 보여 줘요.'
+        ? '플래너 — 오늘 공부한 10분 칸을 과목 색으로 칠한 플래너가 홈 달력 아래에 나와요.'
         : '플래너+카메라 — 플래너와 함께, 공부하는 동안 5초마다 한 장씩 찍어 빨리 감기 영상도 만들어요. 사진·영상은 이 기기에만 있어요.';
     renderFoldSums();
   }
@@ -3088,12 +3110,14 @@
   function tlOnStart() {
     if (tlMode() === 'camera') tlStartCamera();
   }
+  /* v1.4.27 — 일시정지할 때 '수고했어요' 요약 창을 더는 자동으로 띄우지 않는다
+     (사용자 요청: 닫기가 잘 안 눌려 방해됨). 오늘 플래너는 홈 달력 아래에 그대로 보인다.
+     카메라 타임랩스를 찍은 경우에만, 영상을 저장할 수 있게 창을 띄운다. */
   function tlOnStop() {
-    const mode = tlMode();
     const hadCam = !!tlStream || tlFrames.length > 0;
     tlStopCamera();
-    if (mode === 'off' && !hadCam) return;
-    showSessionCard(hadCam);
+    if (!hadCam) return;
+    showSessionCard(true);
   }
 
   /* 이번 공부(방금 끝난 구간)와 오늘 전체 */
@@ -3552,6 +3576,10 @@
     if (card) card.addEventListener('click', (e) => {
       if (e.target.closest('#tlSave')) { saveTlVideo(); return; }
       if (e.target.closest('[data-tl-close]') || e.target === card) closeSessionCard();
+    });
+    /* Esc 로도 닫힌다 */
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && card && !card.hidden) closeSessionCard();
     });
     renderTlSeg();
   }
@@ -4363,6 +4391,8 @@
       const otot = ot.total || {};
       ltot.seconds = Math.max(Number(ltot.seconds) || 0, Number(otot.seconds) || 0);
       ltot.earned = Math.max(Number(ltot.earned) || 0, Number(otot.earned) || 0);
+      /* 어느 쪽에서든 지운 할 일은 합친 결과에 남기지 않는다 (v1.4.27) */
+      dropDeletedTodos(lt);
     });
     /* 설정(D-day·시급·목표·테마…)은 통째로 '더 나중에 바꾼 기기' 것을 쓴다 (v1.4.8)
        — 예전엔 올리는 쪽 설정이 늘 이겨서, 폰에서 바꾼 D-day 가 PC 의 5초 올리기에 덮였다 */

@@ -1,7 +1,7 @@
 {
   "name": "studymate-widget",
   "productName": "StudyMate",
-  "version": "1.4.26",
+  "version": "1.4.27",
   "description": "공부한 시간이 최저시급만큼 쌓이는 데스크톱 공부 위젯",
   "main": "electron/main.js",
   "author": "StudyMate",
@@ -11,8 +11,8 @@
     "start": "electron .",
     "dist": "electron-builder --win portable nsis --publish never",
     "pack": "electron-builder --dir",
-    "verify": "node tools/verify-embed.mjs && node tools/test-quotes.mjs && node tools/test-main-load.mjs",
-    "postinstall": "node tools/verify-embed.mjs && node tools/test-quotes.mjs && node tools/test-main-load.mjs"
+    "verify": "node tools/verify-embed.mjs && node tools/test-quotes.mjs && node tools/test-main-load.mjs && node tools/test-todo-delete.mjs",
+    "postinstall": "node tools/verify-embed.mjs && node tools/test-quotes.mjs && node tools/test-main-load.mjs && node tools/test-todo-delete.mjs"
   },
   "devDependencies": {
     "electron": "^32.2.7",
