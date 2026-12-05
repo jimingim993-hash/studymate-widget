@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.27';
+  const APP_VERSION = '1.4.28';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -2378,6 +2378,8 @@
   function openSheet(name) {
     ['deco', 'settings', 'guide', 'term', 'bug'].forEach(n => $('sheet-' + n).classList.toggle('open', n === name));
     [...$('menu').querySelectorAll('[data-nav]')].forEach(b => b.classList.toggle('on', b.dataset.nav === name));
+    /* v1.4.28 — 시트가 열려 있는 동안 홈 상단 바·히어로의 창 이동 영역을 끈다 (styles.css html.sheet-open) */
+    document.documentElement.classList.add('sheet-open');
     if (name === 'deco') renderDeco();
     if (name === 'settings') renderSettings();
     if (name === 'term') renderTerm();
@@ -2386,6 +2388,7 @@
   function closeSheets() {
     ['deco', 'settings', 'guide', 'term', 'bug'].forEach(n => $('sheet-' + n).classList.remove('open'));
     [...$('menu').querySelectorAll('[data-nav]')].forEach(b => b.classList.toggle('on', b.dataset.nav === 'home'));
+    document.documentElement.classList.remove('sheet-open');
   }
   /* 지금 열려 있는 시트가 있는가 (Escape·머리줄 클릭 처리에 쓴다) */
   function sheetsOpen() {
@@ -4878,6 +4881,14 @@
     };
     if (window.studymate && window.studymate.onRegionsRefresh) window.studymate.onRegionsRefresh(refreshRegions);
     window.addEventListener('focus', () => { if (window.studymate) refreshRegions(); });
+    /* 시트(꾸미기·설정·사용법…)가 미끄러져 올라오는 애니메이션 동안에는 Electron 이 이동 영역을
+       다시 계산하지 않아, 상단 바(0~36px)의 이동 영역이 남아 ‹ 클릭을 '창 끌기'로 먹었다 (v1.4.28).
+       다 열리거나 닫힌 뒤 한 번 더 새로 받는다. */
+    if (window.studymate) {
+      document.querySelectorAll('.sheet').forEach(sh => sh.addEventListener('transitionend', (e) => {
+        if (e.target === sh && e.propertyName === 'transform') refreshRegions();
+      }));
+    }
     /* 접은 상자는 창 이동 영역 대신 직접 끌어 옮긴다 */
     const miniEl = $('mini');
     if (miniEl && window.studymate && window.studymate.dragStart) {
