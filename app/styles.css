@@ -33,6 +33,7 @@ html,body,.shell,.card,.mini,.sheet,.toast{forced-color-adjust:none}
   --accent:var(--sage);
   --accent-soft:var(--sage-soft);
   --accent-deep:var(--sage-deep);
+  --accent-on:#FFFFFF;
 }
 html[data-theme="dark"]{
   color-scheme:dark;
@@ -173,6 +174,11 @@ html[data-theme="dark"] .goalchip{background:rgba(255,255,255,.04)}
   transition:background .18s,border-color .18s;
 }
 .termchip span{overflow:hidden;text-overflow:ellipsis}
+/* 과목 탭 안 학기 버튼 (v1.5.1) */
+.subj-top .termchip{height:24px;padding:0 9px;font-size:9.5px}
+.subj-top .termchip span{font-size:9.5px;color:inherit}
+.subj-top{align-items:center}
+.money-head .money-badge{font-size:8px;padding:2px 6px;max-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .termchip i{font-style:normal;font-size:7px;opacity:.75}
 .termchip:hover{background:color-mix(in srgb,var(--accent) 24%,transparent)}
 .hero-body{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:1px}
@@ -453,7 +459,7 @@ html[data-theme="dark"] .cell.has.lv3 .time,html[data-theme="dark"] .cell.has.lv
 .quick input{flex:1;height:34px;border-radius:11px;border:1px solid var(--line2);background:var(--card);padding:0 11px;font-size:10.5px;-webkit-app-region:no-drag;user-select:text;pointer-events:auto}
 .quick input:focus{border-color:var(--accent);background:var(--card)}
 .quick .send{width:34px;height:34px;border-radius:11px;background:var(--accent-soft);color:var(--accent-deep);font-size:14px;font-weight:700;-webkit-app-region:no-drag}
-.quick .send:hover{background:var(--accent);color:#fff}
+.quick .send:hover{background:var(--accent);color:var(--accent-on)}
 
 .list{list-style:none;margin:0;padding:0}
 .list li{
@@ -472,7 +478,7 @@ html[data-theme="dark"] .cell.has.lv3 .time,html[data-theme="dark"] .cell.has.lv
   display:flex;align-items:center;justify-content:center;flex:0 0 auto;
   font-size:9px;color:transparent;transition:all .18s;
 }
-.todos li.done .box{background:var(--accent);border-color:var(--accent);color:#fff}
+.todos li.done .box{background:var(--accent);border-color:var(--accent);color:var(--accent-on)}
 .todos li.done .txt{color:var(--mute);text-decoration:line-through}
 
 /* goals */
@@ -550,7 +556,7 @@ html[data-theme="dark"] .sc-pick{background:rgba(255,255,255,.04)}
   font-size:9px;color:transparent;transition:all .18s;
 }
 html[data-theme="dark"] .stodos .box{border-color:var(--line2)}
-.stodos .st.done .box{background:var(--accent);border-color:var(--accent);color:#fff}
+.stodos .st.done .box{background:var(--accent);border-color:var(--accent);color:var(--accent-on)}
 .stodos .del{flex:0 0 auto;font-size:11px;line-height:1;color:var(--line2);padding:0 2px}
 .stodos .del:hover{color:#C08472}
 .stodos .st-empty{font-size:8.5px;color:var(--mute);padding:7px 0 5px;text-align:center;border-bottom:0}
@@ -558,7 +564,7 @@ html[data-theme="dark"] .stodos .box{border-color:var(--line2)}
 .st-add input{flex:1 1 auto;height:27px;border-radius:9px;border:1px solid var(--line);background:var(--card2);padding:0 8px;font-size:9.5px;-webkit-app-region:no-drag;user-select:text;pointer-events:auto}
 .st-add input:focus{border-color:var(--accent);background:var(--card)}
 .st-add button{flex:0 0 auto;width:27px;height:27px;border-radius:9px;background:var(--accent-soft);color:var(--accent-deep);font-size:12px;font-weight:700}
-.st-add button:hover{background:var(--accent);color:#fff}
+.st-add button:hover{background:var(--accent);color:var(--accent-on)}
 .sc-empty{list-style:none;padding:14px 0;border:1px dashed var(--line2);border-radius:12px;text-align:center;font-size:9px;color:var(--mute)}
 
 .dd-subj{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
@@ -724,6 +730,11 @@ html.sheet-open .hero,html.sheet-open .hero *{-webkit-app-region:no-drag !import
 .guide li{font-size:10.5px;line-height:1.7;color:var(--ink2);margin-bottom:6px}
 .guide li b{color:var(--ink)}
 .keys{font-size:9px;color:var(--mute);margin-top:12px;letter-spacing:-.01em}
+/* 사용법 시트 — 자주 묻는 질문 한 가지 (v1.5.1) */
+.guide .qa{margin-top:12px;padding:9px 10px;border-radius:11px;background:var(--card2);border:1px solid var(--line)}
+.guide .qa .q{margin:0 0 3px;font-size:10.5px;font-weight:700;color:var(--ink);line-height:1.5}
+.guide .qa .a{margin:0;font-size:10px;line-height:1.65;color:var(--ink2)}
+.guide .qa .a b{color:var(--ink)}
 
 /* ── 학기 · 과목 시트 ────────────────────────────────────── */
 .term-now{display:flex;gap:6px}
@@ -844,7 +855,7 @@ html[data-theme="dark"] .badge.warn{background:#46302A;color:#E7A78F}
 }
 .install-banner[hidden]{display:none}
 .install-banner .ib-txt{flex:1;min-width:0;font-size:9.5px;color:var(--accent-deep);line-height:1.35}
-.install-banner .ib-go{flex:0 0 auto;height:26px;padding:0 10px;border-radius:8px;background:var(--accent);color:#fff;font-size:9.5px;font-weight:700}
+.install-banner .ib-go{flex:0 0 auto;height:26px;padding:0 10px;border-radius:8px;background:var(--accent);color:var(--accent-on);font-size:9.5px;font-weight:700}
 .install-banner .ib-x{flex:0 0 auto;font-size:13px;color:var(--accent-deep);opacity:.6;padding:0 2px}
 
 /* PC 앱(Electron)이 아니면 위젯 전용 버튼은 감춘다 —
@@ -959,7 +970,7 @@ textarea.bug-in{min-height:96px;resize:vertical}
 .bug-btns{display:flex;flex-direction:column;gap:7px;margin-top:16px}
 .bug-send{
   height:42px;border-radius:12px;font-size:12px;font-weight:700;letter-spacing:-.01em;
-  background:var(--accent);color:#fff;box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 30%,transparent);
+  background:var(--accent);color:var(--accent-on);box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 30%,transparent);
 }
 html[data-theme="dark"] .bug-send{color:#1F1B17}
 .bug-send:disabled{opacity:.6;cursor:default}
@@ -986,7 +997,7 @@ html[data-theme="dark"] .bug-send{color:#1F1B17}
   box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 16%,transparent);
 }
 .sc-rename button{flex:0 0 auto;height:26px;padding:0 9px;border-radius:99px;font-size:9px;white-space:nowrap}
-.sc-rn-ok{background:var(--accent);color:#fff;font-weight:700}
+.sc-rn-ok{background:var(--accent);color:var(--accent-on);font-weight:700}
 html[data-theme="dark"] .sc-rn-ok{color:#1F1B17}
 .sc-rn-cancel{border:1px solid var(--line2);color:var(--ink2)}
 .sc-rename,.sc-rename *,.sc-edit{-webkit-app-region:no-drag !important}
@@ -998,6 +1009,9 @@ html[data-theme="dark"] .sc-rn-ok{color:#1F1B17}
 
 /* ── 접었을 때 항상 위에 (v1.4.6) — PC 앱에서만 ─────────────── */
 html:not(.has-bridge) .desk-only{display:none !important}
+/* 환경 나누기 (v1.5.1) — PC 앱에서만 / 웹·폰 앱에서만 보이는 것 */
+html.is-desktop .web-only{display:none !important}
+html.is-web .desk-only{display:none !important}
 .ask{
   position:absolute;inset:0;z-index:40;border-radius:24px;
   display:flex;align-items:center;justify-content:center;padding:18px;
@@ -1013,7 +1027,7 @@ html:not(.has-bridge) .desk-only{display:none !important}
 .ask-card b{font-size:13px;letter-spacing:-.01em;color:var(--ink)}
 .ask-card p{margin:0;font-size:10.5px;line-height:1.55;color:var(--ink2)}
 .ask-btns{display:flex;flex-direction:column;gap:6px;margin-top:4px}
-.ask-yes{height:38px;border-radius:12px;background:var(--accent);color:#fff;font-size:12px;font-weight:700}
+.ask-yes{height:38px;border-radius:12px;background:var(--accent);color:var(--accent-on);font-size:12px;font-weight:700}
 html[data-theme="dark"] .ask-yes{color:#1F1B17}
 .ask-no{height:36px;border-radius:12px;font-size:11px}
 .ask-card .ask-note{font-size:9px;color:var(--mute);text-align:center}
@@ -1308,11 +1322,8 @@ html.has-bridge .mini:active{cursor:grabbing}
 .modechip[hidden]{display:none !important}
 .modechip span:last-child{overflow:hidden;text-overflow:ellipsis}
 .modechip:hover{background:color-mix(in srgb,var(--accent) 24%,transparent)}
-/* 일반 모드에서는 학기 칩을 그대로, 다른 모드에서는 모드 칩을 보인다 */
-html[data-mode="college"] .termchip,html[data-mode="high"] .termchip,
-html[data-mode="job"] .termchip,html[data-mode="exam"] .termchip,
-html[data-mode="worker"] .termchip{display:none}
-html[data-mode="general"] .modechip{display:none !important}
+/* v1.5.1 — 모드 칩은 어느 모드에서나 위쪽에 두고(모드 바꾸기 입구),
+   학기 칩은 과목 탭 안으로 내렸다 */
 
 /* 연속 ○일 배지 */
 .streak{
@@ -1366,7 +1377,7 @@ html[data-theme="dark"] .mn-main{background:linear-gradient(180deg,color-mix(in 
 .madd input[type="datetime-local"]{flex:1 1 130px;padding:0 5px}
 .madd select{flex:0 0 auto;padding:0 3px;font-size:8.5px}
 .madd button{flex:0 0 auto;height:27px;padding:0 8px;border-radius:8px;background:var(--accent-soft);color:var(--accent-deep);font-size:8.5px;font-weight:700;white-space:nowrap}
-.madd button:hover{background:var(--accent);color:#fff}
+.madd button:hover{background:var(--accent);color:var(--accent-on)}
 .madd input:focus,.madd select:focus{border-color:var(--accent);background:var(--card)}
 
 .mrow{display:flex;align-items:center;gap:5px;padding:5px 0;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
@@ -1377,7 +1388,7 @@ html[data-theme="dark"] .mn-main{background:linear-gradient(180deg,color-mix(in 
 .mtxt{flex:1 1 auto;min-width:0;font-size:9.5px;line-height:1.4;word-break:break-word;user-select:text}
 .mrow.plan.done .mtxt{color:var(--mute);text-decoration:line-through}
 .mcheck{flex:0 0 auto;width:15px;height:15px;border-radius:5px;border:1.4px solid var(--line2);font-size:9px;line-height:1;color:transparent;display:flex;align-items:center;justify-content:center}
-.mcheck.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.mcheck.on{background:var(--accent);border-color:var(--accent);color:var(--accent-on)}
 
 /* 대학생 — 시간표 */
 .tt{display:flex;flex-direction:column;gap:3px}
@@ -1409,6 +1420,41 @@ dkind{flex:0 0 auto}
 .mrow .gname{flex:1 1 auto}
 .mrow .gcredit{flex:0 0 52px;text-align:right;font-variant-numeric:tabular-nums}
 .mrow select{flex:0 0 52px}
+
+/* 학기 바 — 학기 넘기기 · 새 학기 · 이름 바꾸기 · 삭제 (v1.5.1) */
+.sem-bar{padding:1px 2px 9px}
+.sem-chips{display:flex;gap:5px;overflow-x:auto;padding:2px 0;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.sem-chips::-webkit-scrollbar{display:none}
+.sem-chip{
+  flex:0 0 auto;height:25px;padding:0 10px;border-radius:99px;
+  border:1px solid var(--line2);background:var(--card);
+  font-size:9px;font-weight:700;color:var(--ink2);white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+.sem-chip:hover{border-color:var(--accent);color:var(--accent-deep)}
+.sem-chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-on);box-shadow:0 2px 7px rgba(100,78,50,.13)}
+.sem-tools{display:flex;gap:5px;margin-top:5px;flex-wrap:wrap}
+.sem-tools button{
+  height:23px;padding:0 8px;border-radius:8px;border:1px solid var(--line);
+  background:var(--card);font-size:8.5px;font-weight:700;color:var(--ink2);
+}
+.sem-tools button:hover{border-color:var(--accent);color:var(--accent-deep);background:var(--accent-soft)}
+.sem-tools button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-deep)}
+.sem-tools button[data-sem-act="del"]:hover{border-color:#D9705E;color:#A4473A;background:rgba(217,112,94,.12)}
+.sem-edit{display:flex;gap:4px;align-items:center;margin-top:6px}
+.sem-edit input{
+  flex:1 1 auto;min-width:0;height:27px;border-radius:8px;border:1px solid var(--accent);
+  background:var(--card2);padding:0 7px;font-size:9px;font-family:inherit;color:var(--ink);
+}
+.sem-edit button{flex:0 0 auto;height:27px;padding:0 9px;border-radius:8px;background:var(--accent-soft);color:var(--accent-deep);font-size:8.5px;font-weight:700}
+.sem-edit button.ghost{background:transparent;border:1px solid var(--line);color:var(--mute)}
+.sem-hint{margin:6px 0 0;font-size:8px;line-height:1.45;color:var(--mute)}
+/* 전체 학기 누적 평점 */
+.gpa-total{display:flex;align-items:baseline;gap:5px;padding:5px 8px;margin:0 0 6px;border-radius:9px;background:var(--card2);border:1px solid var(--line)}
+.gpa-total span:first-child{font-size:8.5px;font-weight:700;color:var(--ink2)}
+.gpa-total b{font-size:15px;font-weight:800;letter-spacing:-.03em;color:var(--ink);font-variant-numeric:tabular-nums}
+.gpa-total span:last-child{font-size:8.5px;color:var(--mute)}
+
 /* 고등학생 — 교시 */
 .p-list{display:flex;flex-direction:column;gap:2px}
 .p-row{padding:4px 0}
@@ -1672,7 +1718,64 @@ html[data-mode="worker"] .topbar{background:linear-gradient(180deg,rgba(99,167,1
   font-size:8px;font-weight:700;color:var(--ink2);background:var(--card);
 }
 .colors button.accent-auto.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-deep)}
+/* ＋ 내 색 — 누르면 컬러차트가 열린다 (v1.5.1) */
+.colors button.accent-pick{
+  width:auto;height:26px;padding:0 8px;border-radius:99px;border:1px dashed var(--line2);
+  font-size:8px;font-weight:700;color:var(--ink2);background:var(--card);
+}
+.colors button.accent-pick.on{border-style:solid;border-color:var(--ink);color:var(--accent-on);text-shadow:0 1px 2px rgba(0,0,0,.25)}
+/* 내 색 고르기 — 색상·명도 차트 + 색조 막대 + HEX (v1.5.1) */
+.accent-studio{display:none;margin-top:8px;padding:9px;border:1px solid var(--line);border-radius:12px;background:var(--card2)}
+.accent-studio.open{display:block}
+.as-head{display:flex;align-items:center;gap:7px}
+.as-swatch{position:relative;flex:0 0 auto;width:28px;height:28px;border-radius:9px;border:1px solid var(--line2);overflow:hidden;cursor:pointer;box-shadow:inset 0 0 0 2px #FFF}
+.as-swatch input{position:absolute;left:-30%;top:-30%;width:160%;height:160%;padding:0;border:0;opacity:0;cursor:pointer}
+.as-title{font-size:9.5px;font-weight:700;color:var(--ink)}
+.as-hex{
+  margin-left:auto;width:86px;height:27px;border-radius:8px;border:1px solid var(--line2);
+  background:var(--card);padding:0 7px;font-size:10px;font-family:inherit;color:var(--ink);
+  letter-spacing:.03em;text-transform:uppercase;font-variant-numeric:tabular-nums;
+}
+.as-hex:focus{border-color:var(--accent);outline:0;background:var(--card)}
+.as-chart{display:flex;flex-direction:column;gap:7px;margin-top:8px}
+.as-sv{
+  position:relative;height:82px;border-radius:10px;border:1px solid var(--line2);
+  background:linear-gradient(to top,#000,rgba(0,0,0,0)),linear-gradient(to right,#FFF,#86AFCB);
+  cursor:crosshair;touch-action:none;
+}
+.as-sv:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.as-dot{
+  position:absolute;left:35%;top:20%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;
+  border:2px solid #FFF;box-shadow:0 0 0 1px rgba(0,0,0,.28),0 1px 4px rgba(0,0,0,.25);pointer-events:none;
+}
+.as-hue{
+  -webkit-appearance:none;appearance:none;width:100%;height:10px;border-radius:99px;border:0;padding:0;
+  background:linear-gradient(to right,#F0503C,#F0C63C,#6CD05A,#43C9C3,#4B8FE0,#9B6FDB,#E060A8,#F0503C);
+  outline:0;
+}
+.as-hue::-webkit-slider-thumb{
+  -webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#FFF;
+  border:2px solid var(--ink2);box-shadow:0 1px 4px rgba(0,0,0,.28);cursor:pointer;
+}
+.as-hue::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:#FFF;border:2px solid var(--ink2);cursor:pointer}
+.accent-studio .hint{margin:7px 0 0;font-size:8.5px;line-height:1.45;color:var(--mute)}
 
+/* 추천 글꼴 칩 (v1.5.1) */
+.font-presets{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:7px}
+.font-chip{
+  height:27px;padding:0 10px;border-radius:99px;border:1px solid var(--line2);
+  background:var(--card);font-size:9.5px;font-weight:600;color:var(--ink2);
+  letter-spacing:-.01em;
+}
+.font-chip:hover{border-color:var(--accent);color:var(--accent-deep)}
+.font-chip.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-deep);font-weight:700}
+/* 고른 추천 글꼴을 위젯 전체에 — 내가 올린 파일 글꼴이 있으면 그쪽이 우선(아래 규칙) */
+html[data-font="gothic"] body,html[data-font="gothic"] button,html[data-font="gothic"] input,html[data-font="gothic"] textarea,html[data-font="gothic"] select,
+html[data-font="serif"] body,html[data-font="serif"] button,html[data-font="serif"] input,html[data-font="serif"] textarea,html[data-font="serif"] select,
+html[data-font="round"] body,html[data-font="round"] button,html[data-font="round"] input,html[data-font="round"] textarea,html[data-font="round"] select,
+html[data-font="hand"] body,html[data-font="hand"] button,html[data-font="hand"] input,html[data-font="hand"] textarea,html[data-font="hand"] select{
+  font-family:var(--sm-preset-font) !important;
+}
 /* 내 글꼴 */
 html.has-custom-font body,html.has-custom-font button,html.has-custom-font input,html.has-custom-font textarea,html.has-custom-font select{
   font-family:var(--sm-font) !important;

@@ -19,7 +19,7 @@ function grab(name) {
 }
 const constLine = (name) => (src.match(new RegExp(`const ${name} = [^;]+;`)) || [])[0] || '';
 
-const names = ['normModeData', 'defaultModeData', 'defaultPeriods', 'uid',
+const names = ['normModeData', 'defaultModeData', 'defaultPeriods', 'uid', 'semNameFor', 'semNextName', 'newSemester',
   'normDeleted', 'mergeDeleted', 'dropDeletedTodos', 'isDeletedSubject',
   'unionTodos', 'mergeTodoLog', 'unionList', 'mergeSessions', 'unionStates'];
 const code = [
@@ -44,13 +44,14 @@ const check = (label, cond, extra = '') => { console.log((cond ? 'PASS' : 'FAIL'
 const a = { terms: {}, settingsAt: 1000, settings: { mode: 'college', modeChosen: true, accentPreset: true }, modeData: defaultModeData() };
 const b = { terms: {}, settingsAt: 2000, settings: { mode: 'college', modeChosen: true, accentPreset: true }, modeData: defaultModeData() };
 a.modeData.college.at = 1000;
-a.modeData.college.classes.push({ id: 'c1', name: '청소년문제론', day: 1, start: '09:00', end: '10:30', room: '302' });
+a.modeData.college.semesters[0].classes.push({ id: 'c1', name: '청소년문제론', day: 1, start: '09:00', end: '10:30', room: '302' });
 b.modeData.worker.at = 2000;
 b.modeData.worker.tasks.push({ id: 't1', text: '보고서', done: false, created: 1 });
 b.settings.mode = 'worker';
 
 const m = unionStates(a, b);
-check('기기 A 의 대학생 시간표가 남음', m.modeData.college.classes.some(c => c.name === '청소년문제론'));
+check('기기 A 의 대학생 시간표가 남음',
+  m.modeData.college.semesters.some(s => s.classes.some(c => c.name === '청소년문제론')));
 check('기기 B 의 직장인 업무가 남음', m.modeData.worker.tasks.some(t => t.text === '보고서'));
 check('모드 선택은 더 나중에 바꾼 기기(B=직장인)', m.settings.mode === 'worker', m.settings.mode);
 
@@ -69,6 +70,30 @@ const old = { terms: {} };
 const m3 = unionStates(old, a);
 check('예전 저장과 합쳐도 모드 자료가 생김', m3.modeData && ['college', 'high', 'job', 'exam', 'worker'].every(k => m3.modeData[k]));
 check('모드 자료 기본값(고등학생 교시)이 있음', Array.isArray(m3.modeData.high.periods) && m3.modeData.high.periods.length > 0);
+
+/* v1.5.1 — 예전 저장(단일 배열)은 첫 학기로 옮겨지고, 학기 두 개는 따로 남는다 */
+const legacy = { terms: {}, modeData: {
+  college: { at: 900, classes: [{ id: 'c9', name: '평생교육방법론', day: 2, start: '11:00', end: '12:30', room: '105' }],
+             assignments: [{ id: 'a9', title: '발표자료', kind: '과제', due: '2026-12-11' }],
+             grades: [{ id: 'g9', name: '평생교육방법론', credits: 3, grade: 'B+' }] } } };
+const m4 = unionStates(legacy, old);
+const sem4 = m4.modeData.college.semesters[0];
+check('예전 저장 — 첫 학기로 옮겨짐',
+  m4.modeData.college.semesters.length === 1 && sem4.classes.length === 1 && sem4.grades.length === 1,
+  JSON.stringify(m4.modeData.college).slice(0, 120));
+check('예전 저장 — 학기 이름이 지금 학기', /^\d{4}-[12]학기$/.test(sem4.name), sem4.name);
+
+const two = { terms: {}, modeData: defaultModeData() };
+two.modeData.college.currentSemesterId = 'smA';
+two.modeData.college.semesters = [
+  { id: 'smA', name: '2026-2학기', classes: [], assignments: [], grades: [{ id: 'g1', name: '수어', credits: 2, grade: 'A' }] },
+  { id: 'smB', name: '2027-1학기', classes: [], assignments: [], grades: [{ id: 'g2', name: '청소년상담', credits: 3, grade: 'B' }] }
+];
+two.modeData.college.at = 7000;
+const m5 = unionStates(a, two);
+check('학기 두 개가 합치기 뒤에도 남음', m5.modeData.college.semesters.length === 2,
+  m5.modeData.college.semesters.map(s => s.name).join(','));
+check('지금 학기 표시도 따라옴', m5.modeData.college.currentSemesterId === 'smA', String(m5.modeData.college.currentSemesterId));
 
 console.log(ok ? '\nALL PASS' : '\nSOME FAILED');
 process.exit(ok ? 0 : 1);

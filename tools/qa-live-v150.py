@@ -69,7 +69,7 @@ def main():
 
         # 모드 고르기 시트 (처음 켤 때)
         ctx, pg = open_state(None)
-        check("라이브 버전 1.5.0", pg.evaluate("document.documentElement.dataset.appVersion") == "1.5.0",
+        check("라이브 버전 1.5.x", str(pg.evaluate("document.documentElement.dataset.appVersion")).startswith("1.5."),
               pg.evaluate("document.documentElement.dataset.appVersion"))
         check("첫 실행 — 모드 고르기 시트", pg.evaluate("document.querySelector('#sheet-mode').classList.contains('open')"))
         pg.screenshot(path=str(OUT / "v150-live-mode-picker.png"))

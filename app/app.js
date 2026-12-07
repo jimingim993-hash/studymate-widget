@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.5.0';
+  const APP_VERSION = '1.5.1';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -38,6 +38,76 @@
     gold:     { name: '골드',   main: '#D9A441', deep: '#98701F' },
     teal:     { name: '청록',   main: '#63A79D', deep: '#3F7C74' }
   };
+  /* ── 내 색 고르기 (v1.5.1) — 직접 고른 한 색에서 진한 강조·연한 배경·글자색을 파생한다 ── */
+  const HEX_RE = /^#[0-9a-f]{6}$/i;
+  function hexRgb(h) {
+    const s = String(h || '');
+    if (!HEX_RE.test(s)) return null;
+    return [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
+  }
+  function rgbHex(r, g, b) {
+    const f = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+    return '#' + f(r) + f(g) + f(b);
+  }
+  function mixHex(a, b, t) {
+    const A = hexRgb(a), B = hexRgb(b);
+    if (!A || !B) return String(a || '');
+    return rgbHex(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t);
+  }
+  function relLum(h) {
+    const c = hexRgb(h);
+    if (!c) return 0.5;
+    const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  }
+  function customAccent() {
+    const h = String((S.settings && S.settings.accentCustom) || '');
+    return HEX_RE.test(h) ? h.toLowerCase() : '';
+  }
+  /* 화면에 쓸 세 가지 색 — main(포인트) · deep(진한 글자·강조) · on(포인트 위 글자) */
+  function accentColors() {
+    const c = customAccent();
+    const dark = S.settings.theme === 'dark';
+    if (!c) {
+      const a = ACCENTS[S.settings.accent] || ACCENTS.sage;
+      return { main: a.main, deep: dark ? a.main : a.deep, on: '#FFFFFF' };
+    }
+    /* 다크에서는 밝게, 라이트에서는 어둡게 — 어떤 색을 골라도 배경 위에서 읽히게 */
+    const deep = dark ? mixHex(c, '#FFFFFF', 0.5) : mixHex(c, '#2B2620', 0.46);
+    /* 포인트 색 위에 올릴 글자는 흰색·어두운색 중 잘 보이는 쪽 (파스텔이면 어두운 글자) */
+    const L = relLum(c);
+    const cWhite = 1.05 / (L + 0.05);
+    const cInk = (L + 0.05) / (relLum('#2B2620') + 0.05);
+    return { main: c, deep, on: cWhite >= cInk ? '#FFFFFF' : '#2B2620' };
+  }
+  /* HEX ↔ HSV (컬러차트 조작용) */
+  function hexToHsv(h) {
+    const c = hexRgb(h) || [0, 0, 0];
+    const r = c[0] / 255, g = c[1] / 255, b = c[2] / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let hue = 0;
+    if (d) {
+      if (mx === r) hue = ((g - b) / d) % 6;
+      else if (mx === g) hue = (b - r) / d + 2;
+      else hue = (r - g) / d + 4;
+      hue *= 60;
+      if (hue < 0) hue += 360;
+    }
+    return { h: Math.round(hue), s: mx ? d / mx : 0, v: mx };
+  }
+  function hsvToHex(hue, s, v) {
+    const c = v * s;
+    const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+    const m = v - c;
+    let r = 0, g = 0, b = 0;
+    if (hue < 60) { r = c; g = x; }
+    else if (hue < 120) { r = x; g = c; }
+    else if (hue < 180) { g = c; b = x; }
+    else if (hue < 240) { g = x; b = c; }
+    else if (hue < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    return rgbHex((r + m) * 255, (g + m) * 255, (b + m) * 255);
+  }
   /* 배지 문구 — 'D-day'는 고정 글자가 아니라 설정의 D-day 날짜로 매일 계산한다 (v1.4.13)
      (예전 프리셋 '기말 D-8' 은 날짜가 지나도 그대로라 아래 '오늘 번 돈'의 D-day 와 어긋났다) */
   const BADGE_DDAY = '__dday__';
@@ -885,7 +955,9 @@
         modeChosen: false,
         customChar2: '',
         customChar2At: 0,
-        accentPreset: true   // 모드에 어울리는 기본 색을 쓴다 (직접 고르면 false)
+        accentPreset: true,  // 모드에 어울리는 기본 색을 쓴다 (직접 고르면 false)
+        accentCustom: '',    // 꾸미기에서 직접 고른 색 #rrggbb (v1.5.1)
+        fontPreset: 'default'  // 꾸미기 추천 글꼴 (v1.5.1)
       },
       modeData: (typeof defaultModeData === 'function' ? defaultModeData() : {}),
       terms: { [seed.id]: seed },
@@ -1127,6 +1199,13 @@
       base.settings.accentPreset = !(raw.settings.accent && raw.settings.accent !== want);
     }
     base.settings.accentPreset = base.settings.accentPreset !== false;
+    /* 직접 고른 포인트 색 (v1.5.1) — #rrggbb 모양만 살린다 */
+    base.settings.accentCustom = HEX_RE.test(String(base.settings.accentCustom || ''))
+      ? String(base.settings.accentCustom).toLowerCase() : '';
+    if (base.settings.accentCustom) base.settings.accentPreset = false;
+    /* 추천 글꼴 (v1.5.1) — 아는 이름만 */
+    base.settings.fontPreset = FONT_PRESETS.some(p => p.id === base.settings.fontPreset)
+      ? base.settings.fontPreset : 'default';
     base.settings.modeChosen = !!base.settings.modeChosen || base.settings.mode !== 'general';
     if (base.settings.character === 'custom' && !base.settings.customChar) base.settings.character = CHARACTER_DEFAULT;
     if (base.settings.character === 'custom2' && !(base.settings.customChar && base.settings.customChar2)) {
@@ -1241,17 +1320,19 @@
     const tcMeta = document.getElementById('themeColorMeta') ||
       document.querySelector('meta[name="theme-color"]');
     if (tcMeta) tcMeta.setAttribute('content', theme === 'dark' ? '#181613' : '#FBF6EE');
-    $('themeBtn').textContent = S.settings.theme === 'dark' ? '라이트' : '다크';
+    if ($('themeBtn')) $('themeBtn').textContent = S.settings.theme === 'dark' ? '라이트' : '다크';
+    if (typeof applyFontPreset === 'function') applyFontPreset();
     const seg = $('themeSeg');
     if (seg) [...seg.children].forEach(b => b.classList.toggle('on', b.dataset.themeSet === S.settings.theme));
     applyAccent();
   }
 
   function applyAccent() {
-    const a = ACCENTS[S.settings.accent] || ACCENTS.sage;
+    const a = accentColors();
     const root = document.documentElement.style;
     root.setProperty('--accent', a.main);
-    root.setProperty('--accent-deep', S.settings.theme === 'dark' ? a.main : a.deep);
+    root.setProperty('--accent-deep', a.deep);
+    root.setProperty('--accent-on', a.on);
     root.setProperty('--accent-soft', S.settings.theme === 'dark'
       ? `color-mix(in srgb, ${a.main} 22%, transparent)`
       : `color-mix(in srgb, ${a.main} 22%, #FFFFFF)`);
@@ -1309,13 +1390,151 @@
         : '사진을 올리면 배경을 자동으로 지워서 캐릭터만 깔끔하게 띄워 줘요. (최대 256×256) 한 장 더 올리면 두 장이 번갈아 움직여요.';
     }
     renderFontRow();
+    renderFontPresets();
     $('badgeCustom').value = BADGE_PRESETS.includes(S.settings.badge) ? '' : S.settings.badge;
     if ($('badgeCustom')) $('badgeCustom').placeholder = '직접 쓰기 (날짜는 📅 D-day 자동을 골라 주세요)';
-    $('colorList').innerHTML = Object.keys(ACCENTS).map(k =>
-      `<button data-accent="${k}" class="${k === S.settings.accent ? 'on' : ''}"
-        style="background:${ACCENTS[k].main}" title="${ACCENTS[k].name}"></button>`).join('')
-      + `<button type="button" class="accent-auto${S.settings.accentPreset ? ' on' : ''}" id="accentAuto" title="모드에 어울리는 색으로">모드 색</button>`;
+    /* v1.5.1 — 고정 프리셋 동그라미는 빼고, 모드 색 + 컬러차트(내 색)만 남긴다 */
+    $('colorList').innerHTML =
+      `<button type="button" class="accent-auto${S.settings.accentPreset && !customAccent() ? ' on' : ''}" id="accentAuto" title="모드에 어울리는 색으로">모드 색</button>`
+      + `<button type="button" class="accent-pick${customAccent() ? ' on' : ''}" id="accentCustomBtn" title="원하는 색 직접 고르기" style="${customAccent() ? `background:${customAccent()}` : ''}">＋ 내 색</button>`;
+    renderAccentStudio();
     applyCharacter();
+  }
+
+  /* ── 내 색 고르기 — 컬러차트·HEX·네이티브 피커를 한 색으로 묶는다 (v1.5.1) ── */
+  let accentHsv = { h: 205, s: 0.35, v: 0.8 };
+  function setCustomAccent(hex, doSave) {
+    const v = String(hex || '').toLowerCase();
+    if (!HEX_RE.test(v)) return false;
+    S.settings.accentCustom = v;
+    S.settings.accentPreset = false;
+    applyAccent();
+    if (doSave) save(true);
+    return true;
+  }
+  function syncAccentStudio(hex, hsv) {
+    const sv = $('accentSV'), dot = $('accentDot'), pick = $('accentPick'),
+          hexIn = $('accentHex'), hue = $('accentHue'), sw = $('accentSwatch');
+    if (sw) sw.style.background = hex;
+    if (pick && pick.value.toLowerCase() !== hex) pick.value = hex;
+    if (hexIn && document.activeElement !== hexIn) hexIn.value = hex.toUpperCase();
+    if (hue && Number(hue.value) !== Math.round(hsv.h)) hue.value = String(Math.round(hsv.h));
+    if (sv) {
+      sv.style.background =
+        `linear-gradient(to top, #000, rgba(0,0,0,0)), linear-gradient(to right, #FFF, ${hsvToHex(hsv.h, 1, 1)})`;
+    }
+    if (dot) {
+      dot.style.left = (hsv.s * 100).toFixed(2) + '%';
+      dot.style.top = ((1 - hsv.v) * 100).toFixed(2) + '%';
+      dot.style.background = hex;
+      dot.style.borderColor = relLum(hex) > 0.6 ? 'rgba(43,38,32,.55)' : 'rgba(255,255,255,.9)';
+    }
+  }
+  /* 색 칩의 켜짐 표시만 다시 — renderDeco 로 목록을 통째로 다시 그리면
+     그 사이 마우스 클릭이 사라질 수 있어(blur 뒤 클릭) 글자·칩만 손본다 (v1.5.1) */
+  function refreshAccentChips() {
+    const c = customAccent();
+    const auto = $('accentAuto');
+    if (auto) auto.classList.toggle('on', S.settings.accentPreset && !c);
+    const btn = $('accentCustomBtn');
+    if (btn) {
+      btn.classList.toggle('on', !!c);
+      btn.style.background = c || '';
+    }
+  }
+  function renderAccentStudio() {
+    if (!$('accentSV')) return;
+    const panel = $('accentStudio');
+    if (panel && customAccent()) panel.classList.add('open');
+    const hex = customAccent() || accentColors().main;
+    const hsv = hexToHsv(hex);
+    accentHsv = { h: hsv.h, s: hsv.s, v: hsv.v };
+    syncAccentStudio(hex, accentHsv);
+    refreshAccentChips();
+  }
+  function applyHsv(hsv, doSave, rerender) {
+    accentHsv = { h: hsv.h, s: Math.min(1, Math.max(0, hsv.s)), v: Math.min(1, Math.max(0, hsv.v)) };
+    const hex = hsvToHex(accentHsv.h, accentHsv.s, accentHsv.v);
+    setCustomAccent(hex, doSave);
+    syncAccentStudio(hex, accentHsv);
+    if (rerender) refreshAccentChips();
+  }
+  function bindAccentStudio() {
+    const sv = $('accentSV');
+    if (sv) {
+      let dragging = false;
+      const pick = (ev) => {
+        const r = sv.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        const x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
+        const y = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height));
+        applyHsv({ h: accentHsv.h, s: x, v: 1 - y }, false, false);
+      };
+      sv.addEventListener('pointerdown', (ev) => {
+        dragging = true;
+        try { sv.setPointerCapture(ev.pointerId); } catch (e) {}
+        pick(ev);
+      });
+      sv.addEventListener('pointermove', (ev) => { if (dragging) { ev.preventDefault(); pick(ev); } });
+      const end = () => {
+        if (!dragging) return;
+        dragging = false;
+        save(true);
+        refreshAccentChips();
+      };
+      sv.addEventListener('pointerup', end);
+      sv.addEventListener('pointercancel', end);
+      /* 키보드로도 고를 수 있게 — 위/아래는 명도, 좌/우는 색상 */
+      sv.addEventListener('keydown', (ev) => {
+        const step = ev.shiftKey ? 0.1 : 0.02;
+        let done = true;
+        if (ev.key === 'ArrowUp') applyHsv({ h: accentHsv.h, s: accentHsv.s, v: accentHsv.v + step }, true, false);
+        else if (ev.key === 'ArrowDown') applyHsv({ h: accentHsv.h, s: accentHsv.s, v: accentHsv.v - step }, true, false);
+        else if (ev.key === 'ArrowLeft') applyHsv({ h: (accentHsv.h + 360 - 4) % 360, s: accentHsv.s, v: accentHsv.v }, true, false);
+        else if (ev.key === 'ArrowRight') applyHsv({ h: (accentHsv.h + 4) % 360, s: accentHsv.s, v: accentHsv.v }, true, false);
+        else done = false;
+        if (done) { ev.preventDefault(); refreshAccentChips(); }
+      });
+    }
+    const hue = $('accentHue');
+    if (hue) {
+      hue.addEventListener('input', (ev) => {
+        applyHsv({ h: Number(ev.target.value) || 0, s: accentHsv.s, v: accentHsv.v }, false, false);
+      });
+      hue.addEventListener('change', () => { save(true); refreshAccentChips(); });
+    }
+    const pick = $('accentPick');
+    if (pick) {
+      pick.addEventListener('input', (ev) => {
+        const hex = String(ev.target.value || '').toLowerCase();
+        if (!HEX_RE.test(hex)) return;
+        const hsv = hexToHsv(hex);
+        accentHsv = { h: hsv.h, s: hsv.s, v: hsv.v };
+        setCustomAccent(hex, false);
+        const hexIn = $('accentHex');
+        if (hexIn) hexIn.value = hex.toUpperCase();
+        syncAccentStudio(hex, accentHsv);
+      });
+      pick.addEventListener('change', () => { save(true); refreshAccentChips(); });
+    }
+    const hexIn = $('accentHex');
+    if (hexIn) {
+      const commit = (doSave) => {
+        let v = String(hexIn.value || '').trim().replace(/^#?/, '#');
+        if (/^#[0-9a-f]{3}$/i.test(v)) v = '#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
+        if (!HEX_RE.test(v)) { hexIn.value = (customAccent() || accentColors().main).toUpperCase(); return false; }
+        v = v.toLowerCase();
+        const hsv = hexToHsv(v);
+        accentHsv = { h: hsv.h, s: hsv.s, v: hsv.v };
+        setCustomAccent(v, doSave);
+        syncAccentStudio(v, accentHsv);
+        return true;
+      };
+      hexIn.addEventListener('input', () => { commit(false); });
+      hexIn.addEventListener('change', () => { if (commit(true)) refreshAccentChips(); });
+      hexIn.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); if (commit(true)) refreshAccentChips(); } });
+      hexIn.addEventListener('blur', () => { if (commit(true)) refreshAccentChips(); });
+    }
   }
 
   /* ─────────────── 렌더: 히어로 · 머니 ─────────────── */
@@ -1363,7 +1582,7 @@
     $('subjNow').classList.toggle('free', !selSubject);
     $('termName').textContent = term().name;
     $('clock').innerHTML = `<b>${h}</b><i>시간</i><b>${pad(m)}</b><i>분</i><em>${pad(sec)}초</em>`;
-    $('goalChip').textContent = badgeText();
+    if ($('goalChip')) $('goalChip').textContent = badgeText();
     $('pctText').textContent = pctText;
     $('leftText').textContent = leftText;
     $('lapBadge').textContent = lapBadge;
@@ -1536,7 +1755,7 @@
     if (!force && subjectInputBusy(list)) { paintSubjectTimes(); return; }
     scardSig = sig;
 
-    $('subjTermName').textContent = t.name;
+    if ($('termName')) $('termName').textContent = t.name;
     $('subjSum').textContent = `과목 ${t.subjects.length}개 · 오늘 ${fmtShort(today().seconds || 0)}`;
 
     const cards = t.subjects.map(s => subjectCard(s.id, s.name, false)).join('');
@@ -2404,7 +2623,7 @@
   /* 설정 접기 상자 (v1.4.10) — '기록 · 부가 기능' / '동기화 · 백업' 묶음.
      처음 열면 접힌 채로 두어 기본 설정만 보이게 하고, 열어 둔 상태는
      이 화면을 쓰는 동안만 기억한다(앱을 다시 켜면 다시 접힘). */
-  const setFoldOpen = { record: false, sync: false };
+  const setFoldOpen = { time: false, record: false, sync: false };
 
   function applyFoldState() {
     document.querySelectorAll('#sheet-settings .set-fold').forEach((sec) => {
@@ -2425,6 +2644,14 @@
       const tl = m === 'camera' ? '플래너+카메라' : m === 'timeline' ? '플래너 켬' : '플래너 끔';
       const text = tl + ' · 주간/월간 플래너 PDF';
       if (rec.textContent !== text) rec.textContent = text;
+    }
+    const tm = $('foldTimeSum');
+    if (tm) {
+      const hs = Number(S.settings.dayStart);
+      const hh = Number.isFinite(hs) && hs >= 0 && hs <= 12 ? hs : 7;
+      const name = String(S.settings.ddayName || 'D-day').trim() || 'D-day';
+      const text = `${hh === 0 ? '자정' : (hh < 12 ? '오전 ' + hh + '시' : (hh === 12 ? '낮 12시' : '오후 ' + (hh - 12) + '시'))} 초기화 · ${won(S.settings.wage)} · ${name}`;
+      if (tm.textContent !== text) tm.textContent = text;
     }
     const sy = $('foldSyncSum');
     if (sy) {
@@ -2697,11 +2924,12 @@
     });
     $('termAddBtn').addEventListener('click', () => addTerm($('newTermYear').value, $('newTermHalf').value));
 
-    // 테마
-    $('themeBtn').addEventListener('click', () => {
+    // 테마 (v1.5.1 — 위쪽 '다크' 버튼은 없어지고 설정·단축키 D 로 바꾼다)
+    function toggleTheme() {
       S.settings.theme = S.settings.theme === 'dark' ? 'light' : 'dark';
       applyTheme(); save(true); renderDeco();
-    });
+    }
+    if ($('themeBtn')) $('themeBtn').addEventListener('click', toggleTheme);
     $('themeSeg').addEventListener('click', (e) => {
       const b = e.target.closest('[data-theme-set]');
       if (!b) return;
@@ -2725,6 +2953,20 @@
     bindModePanels();
 
     // 내 글꼴 (v1.5.0)
+    if ($('fontPresetList')) $('fontPresetList').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-font-preset]');
+      if (!b) return;
+      const id = fontPreset(b.dataset.fontPreset).id;
+      if (fontPreset(S.settings.fontPreset).id === id) return;
+      S.settings.fontPreset = id;
+      applyFontPreset();
+      save(true);
+      renderDeco();
+      toast(id === 'default' ? '기본 글꼴로 돌아갔어요'
+        : (document.documentElement.classList.contains('has-custom-font')
+          ? `${fontPreset(id).name}로 바꿨어요 · 올린 내 파일 글꼴이 우선이에요`
+          : `${fontPreset(id).name}로 바꿨어요`));
+    });
     if ($('fontPick')) $('fontPick').addEventListener('click', () => { const f = $('fontFile'); if (f) f.click(); });
     if ($('fontFile')) $('fontFile').addEventListener('change', async (e) => {
       const f = e.target.files && e.target.files[0];
@@ -2932,17 +3174,34 @@
     $('colorList').addEventListener('click', (e) => {
       if (e.target.closest('#accentAuto')) {
         S.settings.accentPreset = true;
+        S.settings.accentCustom = '';
         S.settings.accent = MODE_ACCENT[S.settings.mode] || 'sage';
         applyAccent(); save(true); renderDeco();
         toast('모드에 어울리는 색으로 바꿨어요');
         return;
       }
+      /* ＋ 내 색 — 컬러차트를 연다 (버튼은 renderDeco 가 그리므로 여기서 받는다) */
+      if (e.target.closest('#accentCustomBtn')) {
+        const panel = $('accentStudio');
+        if (!panel) return;
+        panel.classList.toggle('open');
+        renderAccentStudio();
+        if (panel.classList.contains('open')) {
+          try { panel.scrollIntoView({ block: 'nearest' }); } catch (err) {}
+          const p = $('accentPick');
+          if (p) { try { p.focus(); } catch (err2) {} }
+        }
+        renderDeco();
+        return;
+      }
       const b = e.target.closest('[data-accent]');
       if (!b) return;
       S.settings.accent = b.dataset.accent;
+      S.settings.accentCustom = '';
       S.settings.accentPreset = false;   // 직접 고른 색은 모드를 바꿔도 그대로 (v1.5.0)
       applyAccent(); save(true); renderDeco();
     });
+    bindAccentStudio();
 
     // 설정 접기 상자 (v1.4.10) — 제목 줄을 누르면 펼치고 접는다
     const settingsSheet = $('sheet-settings');
@@ -3046,7 +3305,7 @@
       const tag = (e.target.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea' || e.target.isContentEditable) return;
       if (e.code === 'Space') { e.preventDefault(); setRunning(!S.timer.running); }
-      else if (e.key === 'd' || e.key === 'D') { $('themeBtn').click(); }
+      else if (e.key === 'd' || e.key === 'D') { toggleTheme(); }
       else if (e.key === 'f' || e.key === 'F') { toggleCollapse(); }
     });
 
@@ -3399,9 +3658,14 @@
     list.forEach(r => {
       const name = r.n || '자유공부';
       const color = subjectColor(name);
-      let t = Math.floor((r.s - base) / 600000) * 600000 + base;
-      for (; t < r.e; t += 600000) {
-        const s0 = Math.max(r.s, t), e0 = Math.min(r.e, t + 600000);
+      /* 아래 목록(rangeLabel)과 똑같은 분 단위 구간으로 칠한다 (v1.5.1)
+         — 예전엔 원시 r.s·r.e 를 반올림해 `17:00~17:20` 기록이 칸에서 17:01~17:21 로 밀렸다 */
+      const sp = sessionSpan(r);
+      const rs = sp.start, re = sp.end;
+      if (!(re > rs)) return;
+      let t = Math.floor((rs - base) / 600000) * 600000 + base;
+      for (; t < re; t += 600000) {
+        const s0 = Math.max(rs, t), e0 = Math.min(re, t + 600000);
         const ov = e0 - s0;
         if (ov < 30000) continue;                 // 30초 미만 조각은 칠하지 않는다
         const slot = Math.round((t - base) / 600000);
@@ -5087,9 +5351,31 @@
     ];
   }
 
+  /* ── 대학생 학기 (v1.5.1) ──
+     학기가 끝나면 지난 과목을 지우지 않고 학기를 하나 더 만들어 넘어간다.
+     시간표·과제/시험·성적이 학기마다 따로 쌓이고, 평점은 이번 학기와 전체 누적으로 본다. */
+  function semNameFor(dt) {
+    const d = dt instanceof Date ? dt : new Date();
+    const mo = d.getMonth() + 1;
+    const year = d.getFullYear();
+    /* 3~8월은 1학기, 9~2월은 2학기 (겨울 계절학기는 2학기에 붙여 둔다) */
+    return `${year}-${(mo >= 3 && mo <= 8) ? 1 : 2}학기`;
+  }
+  /* '2026-2학기' 다음은 '2027-1학기' — 새 학기 이름을 미리 채워 준다 */
+  function semNextName(name) {
+    const m = String(name || '').match(/(\d{4})\s*-?\s*([12])\s*학기/);
+    if (!m) return semNameFor();
+    const y = Number(m[1]), t = Number(m[2]);
+    return t === 1 ? `${y}-2학기` : `${y + 1}-1학기`;
+  }
+  function newSemester(name) {
+    return { id: 'sm' + uid(), name: str(name, 20) || semNameFor(), classes: [], assignments: [], grades: [] };
+  }
+
   function defaultModeData() {
+    const sem = { id: 'smbase', name: semNameFor(), classes: [], assignments: [], grades: [] };
     return {
-      college: { at: 0, classes: [], assignments: [], grades: [] },
+      college: { at: 0, currentSemesterId: sem.id, semesters: [sem] },
       high: {
         at: 0, periods: defaultPeriods(), lessons: {}, plans: [], mocks: [],
         school: { name: '', code: '', office: '' }, meals: {}
@@ -5116,19 +5402,59 @@
 
     const c = src.college || {};
     d.college.at = atOf(c);
-    d.college.classes = pickArr(c.classes, []).map(x => ({
+    const normClass = (x) => ({
       id: str(x.id, 20) || 'c' + uid(), name: str(x.name, 40), day: Math.min(6, Math.max(0, Math.round(num(x.day)))),
       start: timeStr(x.start) || '09:00', end: timeStr(x.end) || '10:00', room: str(x.room, 30)
-    })).filter(x => x.name);
-    d.college.assignments = pickArr(c.assignments, []).map(x => ({
+    });
+    const normAssign = (x) => ({
       id: str(x.id, 20) || 'a' + uid(), title: str(x.title, 60),
       kind: x.kind === '시험' ? '시험' : '과제', subject: str(x.subject, 30), due: dateStr(x.due)
-    })).filter(x => x.title);
-    d.college.grades = pickArr(c.grades, []).map(x => ({
+    });
+    const normGrade = (x) => ({
       id: str(x.id, 20) || 'g' + uid(), name: str(x.name, 40),
       credits: Math.min(12, Math.max(0, num(x.credits))),
       grade: GRADE_POINTS[x.grade] != null ? x.grade : 'A'
-    })).filter(x => x.name);
+    });
+    const normSem = (s) => ({
+      id: str(s.id, 20) || 'sm' + uid(), name: str(s.name, 20) || semNameFor(),
+      classes: pickArr(s.classes, []).map(normClass).filter(x => x.name).slice(0, 80),
+      assignments: pickArr(s.assignments, []).map(normAssign).filter(x => x.title).slice(0, 120),
+      grades: pickArr(s.grades, []).map(normGrade).filter(x => x.name).slice(0, 80)
+    });
+    /* v1.5.1 — 학기별 저장. 예전 저장(v1.5.0 이하)의 college.classes·assignments·grades 는
+       첫 학기(기본 이름: 지금 학기)로 유실 없이 옮긴다. */
+    const sems = (arr(c.semesters) || []).map(normSem).filter(x => x.name);
+    const legacy = {
+      classes: pickArr(c.classes, []).map(normClass).filter(x => x.name),
+      assignments: pickArr(c.assignments, []).map(normAssign).filter(x => x.title),
+      grades: pickArr(c.grades, []).map(normGrade).filter(x => x.name)
+    };
+    const legacyN = legacy.classes.length + legacy.assignments.length + legacy.grades.length;
+    if (!sems.length) {
+      const first = newSemester(str(c.semesterName, 20) || semNameFor());
+      first.classes = legacy.classes;
+      first.assignments = legacy.assignments;
+      first.grades = legacy.grades;
+      d.college.semesters = [first];
+    } else {
+      if (legacyN) {
+        /* 구버전 기기가 예전 모양으로 보내 온 자료 — 덮어쓰지 않고 첫 학기에 없던 것만 더한다 */
+        const first = sems[0];
+        const seen = new Set();
+        sems.forEach(s => {
+          s.classes.forEach(x => seen.add('c' + x.id));
+          s.assignments.forEach(x => seen.add('a' + x.id));
+          s.grades.forEach(x => seen.add('g' + x.id));
+        });
+        legacy.classes.forEach(x => { if (!seen.has('c' + x.id)) { first.classes.push(x); seen.add('c' + x.id); } });
+        legacy.assignments.forEach(x => { if (!seen.has('a' + x.id)) { first.assignments.push(x); seen.add('a' + x.id); } });
+        legacy.grades.forEach(x => { if (!seen.has('g' + x.id)) { first.grades.push(x); seen.add('g' + x.id); } });
+      }
+      d.college.semesters = sems;
+    }
+    const want = str(c.currentSemesterId, 20);
+    d.college.currentSemesterId = d.college.semesters.some(s => s.id === want)
+      ? want : d.college.semesters[0].id;
 
     const h = src.high || {};
     d.high.at = atOf(h);
@@ -5208,9 +5534,58 @@
     d.at = Date.now();
     S.updatedAt = Date.now();
   }
+  /* 대학생 학기 목록 — 비어 있으면 지금 학기 하나를 만들어 준다.
+     배열을 새로 갈아끼우지 않는다(불러온 쪽이 push 한 학기가 사라지지 않게). */
+  function collegeSems() {
+    const c = modeData('college');
+    if (!Array.isArray(c.semesters)) c.semesters = [];
+    const list = c.semesters;
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (!list[i] || typeof list[i] !== 'object') list.splice(i, 1);
+    }
+    if (!list.length) {
+      const s = newSemester(semNameFor());
+      list.push(s);
+      c.currentSemesterId = s.id;
+    }
+    list.forEach(s => {
+      if (!Array.isArray(s.classes)) s.classes = [];
+      if (!Array.isArray(s.assignments)) s.assignments = [];
+      if (!Array.isArray(s.grades)) s.grades = [];
+    });
+    return list;
+  }
+  /* 지금 보고 있는 학기 — 시간표·과제·성적은 모두 이 학기 것을 쓴다 */
+  function collegeCur() {
+    const c = modeData('college');
+    const sems = collegeSems();
+    let s = sems.find(x => x.id === c.currentSemesterId);
+    if (!s) { s = sems[0]; c.currentSemesterId = s.id; }
+    return s;
+  }
+  /* 학기 평점 — 이수학점(분모)과 평점 합 */
+  function semGpa(sem) {
+    let cr = 0, cp = 0;
+    ((sem && sem.grades) || []).forEach(g => {
+      cr += num(g.credits);
+      cp += num(g.credits) * (GRADE_POINTS[g.grade] || 0);
+    });
+    return { cr, gpa: cr > 0 ? cp / cr : 0 };
+  }
+  /* 전체 학기 누적 평점 — 학기별 (평점×학점)을 모두 더해 나눈다 */
+  function collegeTotalGpa() {
+    let cr = 0, cp = 0, sems = 0;
+    collegeSems().forEach(s => {
+      const r = semGpa(s);
+      if (r.cr > 0) sems++;
+      cr += r.cr;
+      cp += r.cr * r.gpa;
+    });
+    return { cr, gpa: cr > 0 ? cp / cr : 0, sems };
+  }
   function todayClasses() {
     const day = new Date().getDay();
-    return modeData('college').classes.filter(c => num(c.day) === day).sort((a, b) => a.start.localeCompare(b.start));
+    return collegeCur().classes.filter(c => num(c.day) === day).sort((a, b) => a.start.localeCompare(b.start));
   }
   function hoursToday(key) {
     return Number((today() && today().seconds) || 0) / 3600;
@@ -5354,8 +5729,9 @@
       if (cur) main = `지금 ${cur.name} · 끝까지 ${fmtLeftMin(hmToMin(cur.end) - nm)}`;
       else if (next) main = `${next.name} 시작까지 ${fmtLeftMin(hmToMin(next.start) - nm)}`;
       else if (list.length) main = '오늘 수업은 다 끝났어요';
-      const due = modeData('college').assignments.filter(a => a.due).sort((a, b) => a.due.localeCompare(b.due))[0];
-      const sub = `오늘 수업 ${list.length}개` + (due ? ` · ${due.title} ${ddayLabel(due.due)}` : '');
+      const due = collegeCur().assignments.filter(a => a.due).sort((a, b) => a.due.localeCompare(b.due))[0];
+      const semName = collegeCur().name;
+      const sub = `${semName} · 오늘 수업 ${list.length}개` + (due ? ` · ${due.title} ${ddayLabel(due.due)}` : '');
       return { icon: '🎓', main, sub, tab: 'school', left: remain };
     }
     if (m === 'high') {
@@ -5478,28 +5854,52 @@
     else el.innerHTML = '';
   }
 
+  let semUi = '';   /* 학기 이름 입력칸: '' | 'add' | 'rename' */
+
   function collegeHtml() {
-    const c = modeData('college');
-    const days = [...new Set(c.classes.map(x => num(x.day)))].sort((a, b) => (a === 0 ? 7 : a) - (b === 0 ? 7 : b));
+    const sems = collegeSems();
+    const sem = collegeCur();
+    const semName = sem.name;
+    const many = sems.length > 1;
+
+    const chips = sems.map(s => `<button type="button" class="sem-chip${s.id === sem.id ? ' on' : ''}" data-sem-pick="${escapeAttr(s.id)}" aria-pressed="${s.id === sem.id ? 'true' : 'false'}">${escapeHTML(s.name)}</button>`).join('');
+    const editor = semUi ? `
+      <form class="sem-edit" data-form="sem-${semUi}">
+        <input name="name" maxlength="20" value="${escapeAttr(semUi === 'add' ? semNextName(semName) : semName)}" placeholder="2027-1학기" aria-label="학기 이름" required>
+        <button type="submit">${semUi === 'add' ? '만들기' : '저장'}</button>
+        <button type="button" class="ghost" data-sem-act="cancel">취소</button>
+      </form>` : '';
+
+    const days = [...new Set(sem.classes.map(x => num(x.day)))].sort((a, b) => (a === 0 ? 7 : a) - (b === 0 ? 7 : b));
     const dayHtml = days.length ? days.map(d => {
-      const list = c.classes.filter(x => num(x.day) === d).sort((a, b) => a.start.localeCompare(b.start));
+      const list = sem.classes.filter(x => num(x.day) === d).sort((a, b) => a.start.localeCompare(b.start));
       return `<div class="tt-row"><i class="tt-day${d === 0 ? ' sun' : d === 6 ? ' sat' : ''}">${DAY7[d]}</i>
         <div class="tt-list">${list.map(x =>
           `<div class="tt-item"><b>${escapeHTML(x.name)}</b>
             <span>${escapeHTML(x.start)}~${escapeHTML(x.end)}${x.room ? ' · ' + escapeHTML(x.room) : ''}</span>
             <button type="button" class="mdel" data-act="class-del" data-id="${escapeAttr(x.id)}" aria-label="지우기">×</button></div>`).join('')}
         </div></div>`;
-    }).join('') : '<p class="mempty">아직 수업이 없어요. 아래에서 이번 학기 수업을 넣어 주세요.</p>';
+    }).join('') : `<p class="mempty">${escapeHTML(semName)}에 넣은 수업이 아직 없어요. 아래에서 이번 학기 수업을 넣어 주세요.</p>`;
 
-    const tasks = c.assignments.filter(a => a.due).sort((a, b) => a.due.localeCompare(b.due));
-    const gradeRows = c.grades;
-    let cr = 0, cp = 0;
-    gradeRows.forEach(g => { cr += g.credits; cp += g.credits * (GRADE_POINTS[g.grade] || 0); });
-    const gpa = cr > 0 ? (cp / cr) : 0;
+    const tasks = sem.assignments.filter(a => a.due).sort((a, b) => a.due.localeCompare(b.due));
+    const gradeRows = sem.grades;
+    const cur = semGpa(sem);
+    const all = collegeTotalGpa();
 
     return `
+    <div class="sem-bar">
+      <div class="sem-chips">${chips}</div>
+      <div class="sem-tools">
+        <button type="button" data-sem-act="add"${semUi === 'add' ? ' class="on"' : ''}>＋ 새 학기</button>
+        <button type="button" data-sem-act="rename"${semUi === 'rename' ? ' class="on"' : ''}>✎ 이름 바꾸기</button>
+        ${many ? '<button type="button" data-sem-act="del">이 학기 삭제</button>' : ''}
+      </div>
+      ${editor}
+      <p class="sem-hint">${many ? `${sems.length}개 학기 · ` : ''}학기를 넘겨도 지난 학기 시간표·과제·성적은 그대로 남아요.</p>
+    </div>
+
     <div class="mcard">
-      <div class="mc-head"><b>🎓 이번 주 수업</b><span>월~일 · 밤 9시까지</span></div>
+      <div class="mc-head"><b>🎓 이번 주 수업</b><span>${escapeHTML(semName)} · 밤 9시까지</span></div>
       <div class="tt">${dayHtml}</div>
       <form class="madd wrap" data-form="class">
         <input name="name" maxlength="40" placeholder="과목명" required>
@@ -5513,7 +5913,7 @@
     </div>
 
     <div class="mcard">
-      <div class="mc-head"><b>📌 과제 · 시험 D-day</b><span>${tasks.length}개</span></div>
+      <div class="mc-head"><b>📌 과제 · 시험 D-day</b><span>${escapeHTML(semName)} · ${tasks.length}개</span></div>
       ${tasks.length ? tasks.map(a => `
         <div class="dday-row ${ddayClass(a.due)}">
           <i class="dkind">${a.kind === '시험' ? '시험' : '과제'}</i>
@@ -5531,8 +5931,13 @@
     </div>
 
     <div class="mcard">
-      <div class="mc-head"><b>🧮 학점 평균</b><span>${cr ? `총 ${cr}학점` : '4.5 만점'}</span></div>
-      <div class="gpa-sum"><b>${gpa ? gpa.toFixed(2) : '—'}</b><span>평점${cr ? ` · ${cr}학점` : ''}</span></div>
+      <div class="mc-head"><b>🧮 학점 평균</b><span>${escapeHTML(semName)}${cur.cr ? ` · ${cur.cr}학점` : ' · 4.5 만점'}</span></div>
+      <div class="gpa-sum"><b>${cur.gpa ? cur.gpa.toFixed(2) : '—'}</b><span>이번 학기 평점${cur.cr ? ` · ${cur.cr}학점` : ''}</span></div>
+      <div class="gpa-total">
+        <span>전체 누적</span>
+        <b>${all.gpa ? all.gpa.toFixed(2) : '—'}</b>
+        <span>${all.cr ? `총 ${all.cr}학점` : '아직 성적 없음'}${all.sems > 1 ? ` · ${all.sems}개 학기` : ''}</span>
+      </div>
       ${gradeRows.map(g => `
         <div class="mrow">
           <input class="gname" data-grade-field="name" data-id="${escapeAttr(g.id)}" value="${escapeAttr(g.name)}" maxlength="40" aria-label="과목">
@@ -5550,6 +5955,43 @@
       </form>
       <p class="hint">과목·학점·성적을 넣으면 평점이 바로 계산돼요. (A+ 4.5 만점)</p>
     </div>`;
+  }
+
+  /* 학기 칩 고르기 · 새 학기 · 이름 바꾸기 · 학기 삭제 (v1.5.1) */
+  function semAction(kind, id) {
+    const c = modeData('college');
+    const sems = collegeSems();
+    const cur = collegeCur();
+    if (kind === 'pick') {
+      if (!id || id === cur.id) return;
+      if (!sems.some(s => s.id === id)) return;
+      c.currentSemesterId = id;
+      semUi = '';
+      touchMode('college');
+      save(true);
+      renderSchoolPanel();
+      renderModeNow();
+      toast(`📚 ${collegeCur().name} 화면이에요`);
+    } else if (kind === 'add' || kind === 'rename') {
+      semUi = semUi === kind ? '' : kind;
+      renderSchoolPanel();
+      const inp = document.querySelector('.sem-edit input[name="name"]');
+      if (inp) { try { inp.focus(); inp.select(); } catch (err) {} }
+    } else if (kind === 'cancel') {
+      semUi = '';
+      renderSchoolPanel();
+    } else if (kind === 'del') {
+      if (sems.length < 2) { toast('학기는 하나 이상 있어야 해요'); return; }
+      const name = cur.name;
+      if (!confirm(`'${name}' 학기를 지울까요?\n이 학기의 시간표·과제·성적이 함께 지워져요. (되돌릴 수 없어요)`)) return;
+      const i = sems.findIndex(s => s.id === cur.id);
+      const next = sems[i + 1] || sems[i - 1] || sems[0];
+      c.semesters = sems.filter(s => s.id !== cur.id);
+      c.currentSemesterId = next.id;
+      semUi = '';
+      afterModeEdit('college');
+      toast(`'${name}' 학기를 지웠어요`);
+    }
   }
 
   function highHtml() {
@@ -6017,16 +6459,37 @@
         if (!val('name')) return;
         if (!start || !end || hmToMin(end) <= hmToMin(start)) { toast('시작·끝 시각을 맞춰 주세요'); return; }
         if (hmToMin(end) > 21 * 60) { toast('수업은 밤 9시(21:00)까지 넣을 수 있어요'); return; }
-        modeData('college').classes.push({ id: 'c' + uid(), name: val('name'), day: num(val('day')), start, end, room: val('room') });
+        collegeCur().classes.push({ id: 'c' + uid(), name: val('name'), day: num(val('day')), start, end, room: val('room') });
         afterModeEdit('college', form);
       } else if (kind === 'assign' && m === 'college') {
         if (!val('title') || !dateStr(val('due'))) { toast('이름과 날짜를 넣어 주세요'); return; }
-        modeData('college').assignments.push({ id: 'a' + uid(), title: val('title'), kind: val('kind') === '시험' ? '시험' : '과제', subject: '', due: dateStr(val('due')) });
+        collegeCur().assignments.push({ id: 'a' + uid(), title: val('title'), kind: val('kind') === '시험' ? '시험' : '과제', subject: '', due: dateStr(val('due')) });
         afterModeEdit('college', form);
       } else if (kind === 'grade' && m === 'college') {
         if (!val('name')) return;
-        modeData('college').grades.push({ id: 'g' + uid(), name: val('name'), credits: num(val('credits')), grade: GRADE_POINTS[val('grade')] != null ? val('grade') : 'A' });
+        collegeCur().grades.push({ id: 'g' + uid(), name: val('name'), credits: num(val('credits')), grade: GRADE_POINTS[val('grade')] != null ? val('grade') : 'A' });
         afterModeEdit('college', form);
+      } else if ((kind === 'sem-add' || kind === 'sem-rename') && m === 'college') {
+        /* 학기 만들기 · 이름 바꾸기 (v1.5.1) */
+        const name = str(val('name'), 20);
+        if (!name) { toast('학기 이름을 넣어 주세요'); return; }
+        const c = modeData('college');
+        const sems = collegeSems();
+        const cur = collegeCur();
+        if (sems.some(s => s.id !== cur.id && s.name === name)) { toast('같은 이름의 학기가 이미 있어요'); return; }
+        if (kind === 'sem-add') {
+          const s = newSemester(name);
+          sems.push(s);
+          c.currentSemesterId = s.id;
+          semUi = '';
+          afterModeEdit('college');
+          toast(`📚 ${name}을(를) 만들었어요 · 이제 이 학기 시간표를 넣어요`);
+        } else {
+          if (cur.name !== name) cur.name = name;
+          semUi = '';
+          afterModeEdit('college');
+          toast(`학기 이름을 ${name}(으)로 바꿨어요`);
+        }
       } else if (kind === 'period' && m === 'high') {
         const start = timeStr(val('start')), end = timeStr(val('end'));
         if (!start || !end || hmToMin(end) <= hmToMin(start)) { toast('시작·끝 시각을 맞춰 주세요'); return; }
@@ -6084,13 +6547,20 @@
     });
 
     document.addEventListener('click', (e) => {
+      /* 학기 칩 · 학기 도구 — 데이터를 바꾸는 곳이라 다른 버튼보다 먼저 (v1.5.1) */
+      const pick = e.target.closest('[data-sem-pick]');
+      const semBtn = e.target.closest('[data-sem-act]');
+      if ((pick || semBtn) && S.settings.mode === 'college') {
+        semAction(pick ? 'pick' : semBtn.dataset.semAct, pick ? pick.dataset.semPick : '');
+        return;
+      }
       const b = e.target.closest('[data-act]');
       if (!b) return;
       const act = b.dataset.act, id = b.dataset.id;
       const m = S.settings.mode;
-      if (act === 'class-del' && m === 'college') { modeData('college').classes = modeData('college').classes.filter(x => x.id !== id); afterModeEdit('college'); }
-      else if (act === 'assign-del' && m === 'college') { modeData('college').assignments = modeData('college').assignments.filter(x => x.id !== id); afterModeEdit('college'); }
-      else if (act === 'grade-del' && m === 'college') { modeData('college').grades = modeData('college').grades.filter(x => x.id !== id); afterModeEdit('college'); }
+      if (act === 'class-del' && m === 'college') { const s = collegeCur(); s.classes = s.classes.filter(x => x.id !== id); afterModeEdit('college'); }
+      else if (act === 'assign-del' && m === 'college') { const s = collegeCur(); s.assignments = s.assignments.filter(x => x.id !== id); afterModeEdit('college'); }
+      else if (act === 'grade-del' && m === 'college') { const s = collegeCur(); s.grades = s.grades.filter(x => x.id !== id); afterModeEdit('college'); }
       else if (act === 'period-del' && m === 'high') { modeData('high').periods = modeData('high').periods.filter(x => x.id !== id); afterModeEdit('high'); }
       else if (act === 'plan-toggle' && m === 'high') {
         const p = modeData('high').plans.find(x => x.id === id);
@@ -6160,7 +6630,7 @@
         save();
         renderModeNow();
       } else if (t.matches('[data-grade-field]')) {
-        const g = modeData('college').grades.find(x => x.id === t.dataset.id);
+        const g = collegeCur().grades.find(x => x.id === t.dataset.id);
         if (g) {
           const f = t.dataset.gradeField;
           if (f === 'credits') g.credits = Math.min(12, Math.max(0, num(t.value)));
@@ -6238,6 +6708,60 @@
     renderModeNow();
   }
 
+  /* ── 추천 글꼴 (v1.5.1) — 파일 없이 눌러서 바로.
+     웹폰트는 고를 때만 불러오고(구글 폰트), 안 되면 시스템 글꼴로 자연스럽게 떨어진다. */
+  const FONT_PRESETS = [
+    { id: 'default', name: '기본', stack: '', link: '' },
+    {
+      id: 'gothic', name: '깔끔 고딕',
+      stack: '"Noto Sans KR", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif',
+      link: 'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap'
+    },
+    {
+      id: 'serif', name: '감성 명조',
+      stack: '"Gowun Batang", "Noto Serif KR", "Nanum Myeongjo", Batang, "Apple SD Gothic Neo", serif',
+      link: 'https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap'
+    },
+    {
+      id: 'round', name: '둥근체',
+      stack: '"Gowun Dodum", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif',
+      link: 'https://fonts.googleapis.com/css2?family=Gowun+Dodum&display=swap'
+    },
+    {
+      id: 'hand', name: '손글씨체',
+      stack: '"Gaegu", "Nanum Pen Script", "Segoe Print", "Comic Sans MS", "Apple SD Gothic Neo", cursive',
+      link: 'https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&display=swap'
+    }
+  ];
+  function fontPreset(id) {
+    const key = String(id || 'default');
+    return FONT_PRESETS.find(p => p.id === key) || FONT_PRESETS[0];
+  }
+  function applyFontPreset() {
+    const p = fontPreset(S.settings.fontPreset);
+    document.documentElement.dataset.font = p.id;
+    const root = document.documentElement.style;
+    if (p.stack) root.setProperty('--sm-preset-font', p.stack);
+    else root.removeProperty('--sm-preset-font');
+    if (p.link && !document.getElementById('fontPresetLink-' + p.id)) {
+      /* 웹폰트는 그 글꼴을 처음 고를 때 한 번만 받아 온다 (오프라인이면 시스템 글꼴로) */
+      const l = document.createElement('link');
+      l.id = 'fontPresetLink-' + p.id;
+      l.rel = 'stylesheet';
+      l.href = p.link;
+      l.crossOrigin = 'anonymous';
+      document.head.appendChild(l);
+    }
+  }
+  function renderFontPresets() {
+    const el = $('fontPresetList');
+    if (!el) return;
+    const cur = fontPreset(S.settings.fontPreset).id;
+    el.innerHTML = FONT_PRESETS.map(p =>
+      `<button type="button" class="font-chip${p.id === cur ? ' on' : ''}" data-font-preset="${p.id}"
+        style="font-family:${p.stack ? p.stack.replace(/"/g, '&quot;') : 'inherit'}">${p.name}</button>`).join('');
+  }
+
   /* ── 내 글꼴 (TTF·OTF) — 이 기기에만 저장 (v1.5.0)
      파일을 IndexedDB 에 넣고 FontFace 로 등록해 위젯 전체 글꼴을 바꾼다.
      동기화에는 싣지 않는다(폰트 파일은 큼). 다른 기기에서는 기본 글꼴로 보이고,
@@ -6253,8 +6777,8 @@
     if ($('fontClear')) $('fontClear').hidden = !(fontMeta && fontMeta.name);
     if ($('fontHint')) {
       $('fontHint').textContent = fontMeta && fontMeta.name
-        ? '이 글꼴은 이 기기에만 저장돼요. 지우면 기본 글꼴로 돌아가요.'
-        : '폰트 파일(.ttf·.otf)을 올리면 위젯 전체 글꼴로 바로 바뀌어요. (이 기기에만 저장)';
+        ? '올린 내 글꼴을 쓰는 중이에요 · 이 기기에만 저장 (추천 폰트를 눌러도 내 파일이 우선)'
+        : '추천 폰트는 눌러서 바로 · 내 파일(.ttf·.otf)을 올리면 그 글꼴이 우선해요';
     }
   }
   function fontDB() {
@@ -6428,7 +6952,13 @@
 
   /* ─────────────── 부팅 ─────────────── */
   async function boot() {
+    const isDesktopApp = !!(window.studymate && window.studymate.isDesktop);
     document.documentElement.classList.toggle('has-bridge', !!window.studymate);
+    /* PC(Electron 위젯)와 웹·폰 앱을 나눠 — PC 전용(접기·고정·×·단축키·자동 실행)은
+       웹에서, 웹 전용(앱 설치·알림)은 PC에서 보이지 않는다 (v1.5.1) */
+    document.documentElement.classList.toggle('is-desktop', isDesktopApp);
+    document.documentElement.classList.toggle('is-web', !isDesktopApp);
+    applyFontPreset();
     loadSyncCfg();
     await loadDesktopSyncCfg();
     let raw = null;
