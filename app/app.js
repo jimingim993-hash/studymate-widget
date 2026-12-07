@@ -2761,16 +2761,29 @@
     [...$('menu').querySelectorAll('[data-nav]')].forEach(b => b.classList.toggle('on', b.dataset.nav === name));
     /* v1.4.28 — 시트가 열려 있는 동안 홈 상단 바·히어로의 창 이동 영역을 끈다 (styles.css html.sheet-open) */
     document.documentElement.classList.add('sheet-open');
+    kickRegions();
     if (name === 'deco') renderDeco();
     if (name === 'mode') renderModeList();
     if (name === 'settings') renderSettings();
     if (name === 'term') renderTerm();
     if (name === 'bug') renderBugInfo();
   }
+  /* v1.5.3 — 시트가 열리고 닫힐 때 창 이동 영역을 바로 + 애니메이션 뒤에 한 번 더 새로 받는다
+     (transitionend 를 못 받는 경우에도 ‹ 가 '창 끌기'로 먹히지 않게) */
+  function kickRegions() {
+    if (!window.studymate) return;
+    [0, 350, 700].forEach(ms => setTimeout(() => {
+      const d = document.createElement('div');
+      d.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;-webkit-app-region:drag';
+      document.body.appendChild(d);
+      setTimeout(() => d.remove(), 60);
+    }, ms));
+  }
   function closeSheets() {
     ['deco', 'settings', 'guide', 'term', 'bug', 'mode'].forEach(n => $('sheet-' + n).classList.remove('open'));
     [...$('menu').querySelectorAll('[data-nav]')].forEach(b => b.classList.toggle('on', b.dataset.nav === 'home'));
     document.documentElement.classList.remove('sheet-open');
+    kickRegions();
   }
   /* 지금 열려 있는 시트가 있는가 (Escape·머리줄 클릭 처리에 쓴다) */
   function sheetsOpen() {
@@ -7362,6 +7375,26 @@
       document.querySelectorAll('.sheet').forEach(sh => sh.addEventListener('transitionend', (e) => {
         if (e.target === sh && e.propertyName === 'transform') refreshRegions();
       }));
+    }
+    /* 시트 머리줄 빈 곳(.spacer)으로 창 끌기 (v1.5.3) — 머리줄은 이동 영역이 없어서 ‹·제목·✕ 가 항상 눌린다 */
+    if (window.studymate && window.studymate.dragStart) {
+      document.querySelectorAll('.sheet-head .spacer').forEach(sp => {
+        sp.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          try { sp.setPointerCapture(e.pointerId); } catch (err) {}
+          window.studymate.dragStart();
+          const end = () => {
+            window.studymate.dragEnd();
+            sp.removeEventListener('pointerup', end);
+            sp.removeEventListener('pointercancel', end);
+            sp.removeEventListener('lostpointercapture', end);
+          };
+          sp.addEventListener('pointerup', end);
+          sp.addEventListener('pointercancel', end);
+          sp.addEventListener('lostpointercapture', end);
+        });
+      });
     }
     /* 접은 상자는 창 이동 영역 대신 직접 끌어 옮긴다 */
     const miniEl = $('mini');
