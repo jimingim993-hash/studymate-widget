@@ -149,8 +149,9 @@
     set('--card2', card ? mixHex(card, '#000000', dark ? 0.06 : 0.025) : '');
     set('--ink', text);
     const baseBg = bg || fallbackBg;
-    set('--ink2', text ? mixHex(text, baseBg, 0.36) : '');
-    set('--mute', text ? mixHex(text, baseBg, 0.58) : '');
+    /* 보조 글자(--ink2)·흐린 글자(--mute) — 테마 색을 골라도 읽히게 조금 더 진하게 (v1.5.2) */
+    set('--ink2', text ? mixHex(text, baseBg, 0.28) : '');
+    set('--mute', text ? mixHex(text, baseBg, 0.5) : '');
   }
   function renderPalette() {
     const parts = $('palParts');
