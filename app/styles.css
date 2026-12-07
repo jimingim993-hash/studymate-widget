@@ -12,6 +12,8 @@ html{color-scheme:only light}
 html,body,.shell,.card,.mini,.sheet,.toast{forced-color-adjust:none}
 
 :root{
+  /* 상단 메뉴 높이 — 시트는 이 아래에서 열려 '홈' 버튼을 가리지 않는다 (v1.5.2) */
+  --sheet-top:36px;
   /* 플래너 격자선 — 크림·베이지 바탕에서도 또렷하게 보이는 따뜻한 회갈색 (v1.4.17) */
   --pl-line:#D9C9B2;
   --pl-line2:#C4B096;
@@ -120,6 +122,7 @@ html[data-theme="dark"] .card{
 
 /* ── top bar ─────────────────────────────────────────────── */
 .topbar{
+  position:relative;z-index:30;
   flex:0 0 auto;
   height:36px;
   display:flex;align-items:center;justify-content:center;
@@ -580,11 +583,16 @@ html[data-theme="dark"] .stodos .box{border-color:var(--line2)}
 
 /* ── sheets (꾸미기·설정·사용법) ──────────────────────────── */
 .sheet{
-  position:absolute;inset:0;z-index:20;
+  /* v1.5.2 — 시트는 상단 메뉴(.topbar) 아래에서만 열린다.
+     예전엔 inset:0 이라 시트가 '홈 · 꾸미기 · 설정 · 사용법' 을 덮어,
+     시트를 연 채로 홈으로 돌아갈 수 없었다(blocked_by_overlay).
+     높이는 app.js 가 실제 .topbar 높이로 --sheet-top 에 넣어 준다. */
+  position:absolute;left:0;right:0;bottom:0;top:var(--sheet-top);z-index:20;
   display:flex;flex-direction:column;
   background:linear-gradient(180deg,var(--bg1),var(--bg2));
   transform:translateY(101%);transition:transform .32s cubic-bezier(.32,.86,.28,1);
-  border-radius:24px;visibility:hidden;
+  border-radius:0 0 24px 24px;visibility:hidden;
+  border-top:1px solid var(--line);
 }
 .sheet.open{transform:none;visibility:visible}
 /* v1.4.1 — 돌아가기(‹)·제목·닫기(✕)는 넉넉한 클릭 영역 + no-drag.
@@ -873,6 +881,8 @@ html:not(.has-bridge) #pinBtnHome{display:none}
   .shell{height:100vh;height:100dvh;padding:0}
   .card{height:100vh;height:100dvh;border-radius:0;border:0;box-shadow:none}
   .topbar{height:auto;min-height:44px;padding:calc(env(safe-area-inset-top) + 2px) 8px 2px}
+  /* 폰에서는 상단 메뉴가 safe-area 만큼 높아진다 — 시트도 그 아래에서 */
+  .sheet{--sheet-top:calc(44px + env(safe-area-inset-top))}
   .menu{gap:2px;flex-wrap:nowrap}
   .menu button{min-height:36px;padding:0 10px;font-size:11.5px;border-radius:10px}
   .menu .close{font-size:16px;padding:0 8px}
@@ -1793,7 +1803,8 @@ html[data-mode="worker"] .topbar{background:linear-gradient(180deg,rgba(168,221,
 .pal-part:hover{border-color:var(--accent);color:var(--accent-deep)}
 .pal-part.on{border-color:var(--ink);color:var(--ink);background:var(--card2);box-shadow:0 1px 4px rgba(80,60,40,.08)}
 .pal-grid{
-  display:grid;grid-template-columns:repeat(9,1fr);gap:4px;
+  /* v1.5.2 — 인스타 참고 이미지와 같은 8열 × 7행(56칸) */
+  display:grid;grid-template-columns:repeat(8,1fr);gap:4px;
   padding:7px;border-radius:12px;border:1px solid var(--line);background:var(--card);
 }
 .pal-tile{
@@ -1803,6 +1814,37 @@ html[data-mode="worker"] .topbar{background:linear-gradient(180deg,rgba(168,221,
 .pal-tile:hover{transform:scale(1.12)}
 .pal-tile.on{box-shadow:0 0 0 2px var(--card),0 0 0 3.5px var(--ink)}
 .pal-reset{margin-top:8px}
+
+/* ── 다크 모드 스위치 · 테마 카드 (v1.5.2 — 인스타 참고 이미지) ── */
+.deco-dark{
+  display:flex;align-items:center;justify-content:space-between;
+  margin:14px 0 0;padding:0 2px;height:34px;
+}
+.dd-label{display:inline-flex;align-items:center;gap:6px;font-size:10.5px;color:var(--ink2);font-weight:600}
+.dd-label i{font-style:normal;font-size:11px;opacity:.8}
+.switch{
+  position:relative;width:40px;height:23px;flex:0 0 auto;border-radius:99px;
+  background:var(--line2);transition:background .2s;
+}
+.switch i{
+  position:absolute;top:2.5px;left:2.5px;width:18px;height:18px;border-radius:50%;
+  background:#FFFFFF;box-shadow:0 1px 3px rgba(40,30,20,.28);transition:transform .2s;
+}
+.switch[aria-checked="true"]{background:var(--accent)}
+.switch[aria-checked="true"] i{transform:translateX(17px)}
+html[data-theme="dark"] .switch i{background:#F4ECE1}
+.theme-list{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.theme-card{
+  display:flex;flex-direction:column;gap:5px;padding:5px 5px 6px;
+  border-radius:10px;border:1px solid var(--line);background:var(--card);
+  transition:border-color .16s,box-shadow .16s,transform .1s;
+}
+.theme-card:hover{transform:translateY(-1px);border-color:var(--line2)}
+.theme-card.on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.theme-chips{display:flex;height:15px;border-radius:5px;overflow:hidden;box-shadow:inset 0 0 0 1px rgba(0,0,0,.07)}
+.theme-chips i{flex:1 1 0;min-width:0}
+.theme-card b{font-size:9px;font-weight:600;color:var(--ink2);letter-spacing:-.01em;text-align:left;padding:0 1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.theme-card.on b{color:var(--ink);font-weight:700}
 
 /* 추천 글꼴 드롭다운 (v1.5.1) */
 .font-row{align-items:center}

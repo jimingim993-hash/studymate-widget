@@ -118,10 +118,10 @@ def static_checks():
     app_js = (APP / "app.js").read_text(encoding="utf-8")
     html = (APP / "index.html").read_text(encoding="utf-8")
     sw = (APP / "sw.js").read_text(encoding="utf-8")
-    check("1a 버전 1.5.1 (package/main/app.js/index.html)",
-          pkg["version"] == "1.5.1" and "const APP_VERSION = '1.5.1';" in main_js
-          and "const APP_VERSION = '1.5.1';" in app_js and 'data-app-version="1.5.1"' in html)
-    check("1b 서비스워커 캐시 studymate-v40", "const CACHE = 'studymate-v40';" in sw)
+    check("1a 버전 1.5.2 (package/main/app.js/index.html)",
+          pkg["version"] == "1.5.2" and "const APP_VERSION = '1.5.2';" in main_js
+          and "const APP_VERSION = '1.5.2';" in app_js and 'data-app-version="1.5.2"' in html)
+    check("1b 서비스워커 캐시 studymate-v41", "const CACHE = 'studymate-v41';" in sw)
     check("1c 학기 자료 구조(semesters·currentSemesterId)", "semesters" in app_js and "currentSemesterId" in app_js)
     check("1d 예전 자료 이관 코드(normSem)", "const normSem" in app_js)
     check("1e 플래너 칸이 sessionSpan 을 쓴다 (v1.5.1 1분 일치)",
@@ -143,7 +143,7 @@ def static_checks():
     check("2e-2 설치 줄은 웹·앱 전용(web-only)", 'class="web-only"><b>폰에서 앱처럼</b>' in guide)
     check("2e-3 단축키 줄은 PC 전용", 'class="keys desk-only"' in guide)
     check("2f 오류 제보 버튼 유지", 'data-open-bug="1"' in guide)
-    check("2g 버전 표기 v1.5.1 유지", "v1.5.1" in guide)
+    check("2g 버전 표기 v1.5.2 유지", "v1.5.2" in guide)
 
     # 설정 — 첫 화면은 짧게, 세부 값은 접기 (v1.5.1)
     s0 = html.index('id="sheet-settings"')
@@ -418,10 +418,10 @@ def main():
         parts = pg.evaluate("[...document.querySelectorAll('.pal-part')].map(b => b.textContent.trim())")
         check("10a 부위 버튼 4개(포인트·카드·배경·글자)", parts == ["포인트", "카드", "배경", "글자"], str(parts))
         tiles = pg.evaluate("[...document.querySelectorAll('.pal-tile')].map(b => b.dataset.palColor)")
-        check("10b 타일 54칸(9열×6행)", len(tiles) == 54, str(len(tiles)))
-        check("10c 맨 아래 줄은 흰색→검정 9칸", tiles[-9:] == ['#ffffff', '#dfdfdf', '#bfbfbf', '#9f9f9f', '#808080', '#606060', '#404040', '#202020', '#000000'],
-              str(tiles[-9:]))
-        check("10d 첫 줄은 맑은 파스텔", lum_local(tiles[0]) > 0.8, tiles[0])
+        check("10b 타일 56칸(8열×7행)", len(tiles) == 56, str(len(tiles)))
+        check("10c 맨 아래 줄은 흰색→검정 8칸", tiles[-8:] == ['#ffffff', '#f1f1f1', '#dadada', '#bbbbbb', '#949494', '#666666', '#3a3a3a', '#1c1c1c'],
+              str(tiles[-8:]))
+        check("10d 첫 줄은 아주 연한 파스텔", lum_local(tiles[0]) > 0.8, tiles[0])
         pg.click('[data-pal-part="point"]')
         pg.click(f'[data-pal-color="{tiles[7]}"]')
         pg.wait_for_timeout(400)

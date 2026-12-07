@@ -61,7 +61,7 @@ def main():
             return ctx, pg
 
         ctx, pg = open_state(None)
-        check("라이브 버전 1.5.1", pg.evaluate("document.documentElement.dataset.appVersion") == "1.5.1",
+        check("라이브 버전 1.5.2", pg.evaluate("document.documentElement.dataset.appVersion") == "1.5.2",
               pg.evaluate("document.documentElement.dataset.appVersion"))
         ctx.close()
 
@@ -100,8 +100,8 @@ def main():
         check("라이브 — 부위 버튼 4개",
               pg.evaluate("[...document.querySelectorAll('.pal-part')].map(b => b.textContent.trim())") == ["포인트", "카드", "배경", "글자"])
         tiles = pg.evaluate("[...document.querySelectorAll('.pal-tile')].map(b => b.dataset.palColor)")
-        check("라이브 — 색 타일 54칸", len(tiles) == 54, str(len(tiles)))
-        check("라이브 — 맨 아래 줄 그레이스케일", tiles[-9] == '#ffffff' and tiles[-1] == '#000000', str(tiles[-9:]))
+        check("라이브 — 색 타일 56칸(8열×7행)", len(tiles) == 56, str(len(tiles)))
+        check("라이브 — 맨 아래 줄 그레이스케일", tiles[-8] == '#ffffff' and tiles[-1] == '#1c1c1c', str(tiles[-8:]))
         pg.click('[data-pal-part="point"]')
         pg.click(f'[data-pal-color="{tiles[7]}"]')
         pg.wait_for_timeout(500)

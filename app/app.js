@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.5.1';
+  const APP_VERSION = '1.5.2';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -58,18 +58,76 @@
     else if (h < 300) { r = x; b = c; } else { r = c; b = x; }
     return rgbHex((r + m) * 255, (g + m) * 255, (b + m) * 255);
   }
-  /* 9열 × 6행 — 위 5줄은 맑은 파스텔에서 톤온톤으로 깊어지고, 맨 아래 줄은 흰색→검정 */
-  const PALETTE_TILES = (() => {
-    const hues = [6, 26, 44, 88, 140, 172, 205, 244, 286];
-    const rows = [{ l: 0.94, s: 0.72 }, { l: 0.86, s: 0.70 }, { l: 0.76, s: 0.62 }, { l: 0.66, s: 0.56 }, { l: 0.54, s: 0.50 }];
-    const out = [];
-    rows.forEach(r => hues.forEach(h => out.push(hslToHex(h, r.s, r.l))));
-    for (let i = 0; i < 9; i++) {
-      const v = Math.round(255 * (1 - i / 8));
-      out.push(rgbHex(v, v, v));
-    }
-    return out;   // 5×9 + 9 = 54
-  })();
+  /* 8열 × 7행 = 56칸 (v1.5.2 — 인스타 참고 이미지의 색 배열 그대로)
+     좌→우: 버터노랑 · 살구주황 · 코랄레드 · 로즈핑크 · 라벤더 · 스카이블루 · 민트 · 세이지그린
+     위 6행: 아주 연한 파스텔 → 파스텔 → 소프트 → 미디엄 → 딥톤 → 다크톤 (채도 높은 원색이 아니라 차분한 뮤트 톤)
+     맨 아래 7행: 순백 → 밝은 회색 → 중간 회색 → 진한 회색 → 검정 */
+  const PALETTE_TILES = [
+    '#fff6d5', '#ffe8d6', '#fee1db', '#fde3ec', '#eee7f7', '#e2eefa', '#dff2ec', '#e8efdd',
+    '#f9e7a7', '#fdd2b0', '#fac1b8', '#f7c4d3', '#d8cdef', '#c6dcf3', '#c0e6d7', '#d1e0c1',
+    '#f2d77e', '#f4b98d', '#f2a595', '#eea6bc', '#c2b1e7', '#a8c9ea', '#9fd6c1', '#b9cea3',
+    '#dab95a', '#d8956a', '#d48479', '#ce8398', '#9d8bc5', '#7fa6cd', '#74b69b', '#93ad7d',
+    '#b5963d', '#ba7346', '#b66055', '#b05f76', '#7b68a6', '#5b85af', '#589079', '#72885f',
+    '#8c7742', '#8c6046', '#8c5a50', '#8a5a68', '#6a5c85', '#546e88', '#4c6a5c', '#5f6b4f',
+    '#ffffff', '#f1f1f1', '#dadada', '#bbbbbb', '#949494', '#666666', '#3a3a3a', '#1c1c1c'
+  ];
+
+  /* 테마 5종 (v1.5.2) — 카드의 3색 칩(배경·포인트·글자)과 같은 조합을 한 번에 적용한다 */
+  const THEMES = [
+    { id: 'mono',       name: '모노 블랙',     bg: '#F6F6F6', card: '#FFFFFF', point: '#9E9E9E', text: '#1C1C1C', chips: ['#FFFFFF', '#B9B9B9', '#1C1C1C'] },
+    { id: 'sage',       name: '세이지',        bg: '#F5F2E6', card: '#FFFDF6', point: '#A9BF9A', text: '#3F5238', chips: ['#F3F0E4', '#B7C9A8', '#4A5F45'] },
+    { id: 'terracotta', name: '테라코타',      bg: '#FAEDE3', card: '#FFF9F4', point: '#C4705A', text: '#5C3B2C', chips: ['#F7E7DC', '#C4705A', '#6B4634'] },
+    { id: 'lavender',   name: '더스티 라벤더', bg: '#F2EEF8', card: '#FCFAFE', point: '#A99BC4', text: '#4A3F63', chips: ['#ECE7F5', '#A99BC4', '#584C74'] },
+    { id: 'butter',     name: '버터 브라운',   bg: '#FBF5E3', card: '#FFFDF4', point: '#DCC08A', text: '#5A452C', chips: ['#FBF3D9', '#E4D3B0', '#6A5236'] }
+  ];
+  function themeById(id) { return THEMES.find(t => t.id === id) || null; }
+  /* 지금 팔레트가 어느 테마와 같은지 (하나라도 직접 바꿨으면 없음) */
+  function activeThemeId() {
+    const p = paletteOf();
+    if (!p.bg || !p.point || !p.text) return '';
+    const hit = THEMES.find(t => {
+      const want = themeValues(t);
+      return ['bg', 'card', 'point', 'text'].every(k => String(p[k]).toLowerCase() === String(want[k]).toLowerCase());
+    });
+    return hit ? hit.id : '';
+  }
+  /* 테마 색을 지금 다크/라이트에 맞춰 — 다크에서도 같은 분위기가 읽히게 */
+  function themeValues(t) {
+    if (S.settings.theme !== 'dark') return { bg: t.bg, card: t.card, point: t.point, text: t.text };
+    return {
+      bg: mixHex(t.bg, '#121110', 0.88),
+      card: mixHex(t.card, '#171512', 0.85),
+      point: mixHex(t.point, '#FFFFFF', 0.18),
+      text: mixHex(t.text, '#FFFFFF', 0.86)
+    };
+  }
+  function applyThemePreset(id, opts) {
+    const t = themeById(id);
+    if (!t) return;
+    const v = themeValues(t);
+    S.settings.palette = { point: v.point.toLowerCase(), card: v.card.toLowerCase(), bg: v.bg.toLowerCase(), text: v.text.toLowerCase() };
+    S.settings.accentPreset = false;
+    S.settings.accentCustom = '';
+    S.settings.themePreset = id;
+    applyPalette();
+    applyAccent();
+    save(true);
+    renderPalette();
+    renderThemes();
+    if (!opts || !opts.quiet) toast(`${t.name} 테마로 바꿨어요`);
+  }
+  function renderThemes() {
+    const list = $('themeList');
+    if (!list) return;
+    const on = activeThemeId();
+    list.innerHTML = THEMES.map(t =>
+      `<button type="button" class="theme-card${t.id === on ? ' on' : ''}" data-theme-id="${t.id}"
+        role="option" aria-selected="${t.id === on}" title="${escapeAttr(t.name)}">
+        <span class="theme-chips">${t.chips.map(c => `<i style="background:${c}"></i>`).join('')}</span>
+        <b>${escapeHTML(t.name)}</b></button>`).join('');
+    const dark = $('decoDark');
+    if (dark) dark.setAttribute('aria-checked', S.settings.theme === 'dark' ? 'true' : 'false');
+  }
   function paletteOf() {
     if (!S.settings.palette || typeof S.settings.palette !== 'object') S.settings.palette = { point: '', card: '', bg: '', text: '' };
     const p = S.settings.palette;
@@ -121,6 +179,7 @@
     if (palPart === 'point') applyAccent();
     save(true);
     renderPalette();
+    renderThemes();   // 테마와 달라졌으면 테마 카드 선택을 푼다 (v1.5.2)
     /* 글자를 배경과 거의 같은 색으로 고르면 안 보인다 — 한 번 알려 준다 */
     if (palPart === 'text') {
       const bg = p.bg || (S.settings.theme === 'dark' ? '#181613' : '#FFFCF7');
@@ -133,11 +192,13 @@
     S.settings.palette = { point: '', card: '', bg: '', text: '' };
     S.settings.accentCustom = '';
     S.settings.accentPreset = true;
+    S.settings.themePreset = '';
     S.settings.accent = MODE_ACCENT[S.settings.mode] || 'sage';
     applyAccent();
     applyPalette();
     save(true);
     renderPalette();
+    renderThemes();
     toast('모드 기본 색으로 돌아갔어요');
   }
 
@@ -1066,7 +1127,8 @@
         accentPreset: true,  // 모드에 어울리는 기본 색을 쓴다 (직접 고르면 false)
         accentCustom: '',    // 꾸미기에서 직접 고른 색 #rrggbb (v1.5.1)
         fontPreset: 'default', // 꾸미기 추천 글꼴 (v1.5.1)
-        palette: { point: '', card: '', bg: '', text: '' }   // 직접 바꾸기 (v1.5.1)
+        palette: { point: '', card: '', bg: '', text: '' },  // 직접 바꾸기 (v1.5.1)
+        themePreset: ''      // 고른 테마 (v1.5.2 — 모노 블랙·세이지·테라코타·더스티 라벤더·버터 브라운)
       },
       modeData: (typeof defaultModeData === 'function' ? defaultModeData() : {}),
       terms: { [seed.id]: seed },
@@ -1319,6 +1381,8 @@
       base.settings.palette[k] = HEX_RE.test(v) ? v.toLowerCase() : '';
     });
     if (base.settings.palette.point) base.settings.accentPreset = false;
+    /* 고른 테마 (v1.5.2) — 아는 테마만 살린다 */
+    base.settings.themePreset = THEMES.some(t => t.id === base.settings.themePreset) ? base.settings.themePreset : '';
     /* 추천 글꼴 (v1.5.1) — 아는 이름만 */
     base.settings.fontPreset = FONT_PRESETS.some(p => p.id === base.settings.fontPreset)
       ? base.settings.fontPreset : 'default';
@@ -1441,6 +1505,8 @@
     if (typeof applyPalette === 'function') applyPalette();
     const seg = $('themeSeg');
     if (seg) [...seg.children].forEach(b => b.classList.toggle('on', b.dataset.themeSet === S.settings.theme));
+    const dsw = $('decoDark');
+    if (dsw) dsw.setAttribute('aria-checked', theme === 'dark' ? 'true' : 'false');
     applyAccent();
   }
 
@@ -1511,6 +1577,7 @@
     $('badgeCustom').value = BADGE_PRESETS.includes(S.settings.badge) ? '' : S.settings.badge;
     if ($('badgeCustom')) $('badgeCustom').placeholder = '직접 쓰기 (날짜는 📅 D-day 자동을 골라 주세요)';
     /* v1.5.1 — 고정 프리셋 동그라미 대신 '직접 바꾸기' 타일 차트 (포인트·카드·배경·글자) */
+    renderThemes();
     renderPalette();
     applyCharacter();
   }
@@ -2679,7 +2746,16 @@
   }
 
   /* ─────────────── 시트 ─────────────── */
+  /* v1.5.2 — 시트는 상단 메뉴 높이만큼 내려서 연다. '홈' 버튼이 항상 위에 남는다. */
+  function syncSheetTop() {
+    const bar = document.querySelector('.topbar');
+    const h = bar ? Math.round(bar.getBoundingClientRect().height) : 0;
+    document.documentElement.style.setProperty('--sheet-top', (h > 0 ? h : 36) + 'px');
+  }
+  window.addEventListener('resize', syncSheetTop);
+  window.addEventListener('orientationchange', () => setTimeout(syncSheetTop, 120));
   function openSheet(name) {
+    syncSheetTop();
     ['deco', 'settings', 'guide', 'term', 'bug', 'mode'].forEach(n => $('sheet-' + n).classList.toggle('open', n === name));
     [...$('menu').querySelectorAll('[data-nav]')].forEach(b => b.classList.toggle('on', b.dataset.nav === name));
     /* v1.4.28 — 시트가 열려 있는 동안 홈 상단 바·히어로의 창 이동 영역을 끈다 (styles.css html.sheet-open) */
@@ -2904,15 +2980,21 @@
 
     // 테마 (v1.5.1 — 위쪽 '다크' 버튼은 없어지고 설정·단축키 D 로 바꾼다)
     function toggleTheme() {
+      const tid = activeThemeId();
       S.settings.theme = S.settings.theme === 'dark' ? 'light' : 'dark';
-      applyTheme(); save(true); renderDeco();
+      applyTheme();
+      if (tid) applyThemePreset(tid, { quiet: true });   // 고른 테마는 다크/라이트에 맞춰 다시 (v1.5.2)
+      save(true); renderDeco();
     }
     if ($('themeBtn')) $('themeBtn').addEventListener('click', toggleTheme);
     $('themeSeg').addEventListener('click', (e) => {
       const b = e.target.closest('[data-theme-set]');
       if (!b) return;
+      const tid = activeThemeId();
       S.settings.theme = b.dataset.themeSet;
-      applyTheme(); save(true); renderDeco();
+      applyTheme();
+      if (tid) applyThemePreset(tid, { quiet: true });   // 고른 테마는 다크/라이트에 맞춰 다시 (v1.5.2)
+      save(true); renderDeco();
     });
 
     // 공부 모드 (v1.5.0)
@@ -3160,6 +3242,21 @@
       setPaletteColor(t2.dataset.palColor);
     });
     if ($('palReset')) $('palReset').addEventListener('click', resetPalette);
+    /* 테마 5종 · 다크 모드 스위치 (v1.5.2) — 설정의 라이트/다크와 같은 값 */
+    if ($('themeList')) $('themeList').addEventListener('click', (e) => {
+      const c = e.target.closest('[data-theme-id]');
+      if (c) applyThemePreset(c.dataset.themeId);
+    });
+    if ($('decoDark')) $('decoDark').addEventListener('click', () => {
+      /* 테마를 골라 둔 상태면 다크/라이트에 맞는 같은 테마 색으로 다시 칠한다
+         (테마 id 는 지금 팔레트를 보므로 테마를 바꾸기 전에 읽는다) */
+      const tid = activeThemeId();
+      S.settings.theme = S.settings.theme === 'dark' ? 'light' : 'dark';
+      applyTheme();
+      if (tid) applyThemePreset(tid, { quiet: true });
+      save(true);
+      renderDeco();
+    });
 
     // 설정 접기 상자 (v1.4.10) — 제목 줄을 누르면 펼치고 접는다
     const settingsSheet = $('sheet-settings');
@@ -7214,6 +7311,7 @@
     applyTheme();
     applyCharacter();
     bind();
+    syncSheetTop();
     renderDeco();
     applyMode();
     loadStoredFont();

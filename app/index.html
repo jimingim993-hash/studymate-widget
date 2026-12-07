@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-theme="light" data-mode="general" data-app-version="1.5.1">
+<html lang="ko" data-theme="light" data-mode="general" data-app-version="1.5.2">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" id="viewport" content="width=400, initial-scale=1, viewport-fit=cover">
@@ -238,31 +238,43 @@
 
     <section class="sheet" id="sheet-deco">
       <div class="sheet-head"><button class="back" data-close="1" aria-label="뒤로">‹</button><b data-close="1">꾸미기</b><span class="spacer"></span><button class="x" data-close="1" aria-label="닫기">✕</button></div>
-      <div class="sheet-body">
-        <h4>함께 공부할 친구</h4>
-        <div class="chars" id="charList"></div>
-        <input type="file" id="charFile" class="char-file" accept="image/*" hidden>
-        <p class="hint" id="charCustomHint">사진을 올리면 배경을 자동으로 지워서 캐릭터만 깔끔하게 띄워 줘요. (최대 256×256으로 줄여 저장)</p>
-        <input type="file" id="charFile2" class="char-file" accept="image/*" hidden>
+      <div class="sheet-body deco">
+        <!-- v1.5.2 — 인스타 참고 이미지 그대로: 글꼴 → 다크 모드 → 테마 5종 → 직접 바꾸기(8×7) -->
         <h4>글꼴</h4>
         <div class="font-row">
           <select class="sel font-select" id="fontPresetSelect" aria-label="추천 글꼴"></select>
-          <button class="btn-ghost sm" id="fontPick">글꼴 올리기</button>
+          <button class="btn-ghost sm" id="fontPick">TTF 올림</button>
           <button class="btn-ghost sm" id="fontClear" hidden>지우기</button>
           <span class="sr-only" id="fontName">기본 글꼴</span>
           <input type="file" id="fontFile" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" hidden>
         </div>
         <p class="hint" id="fontHint">추천 글꼴을 고르거나 내 파일(.ttf·.otf)을 올려요 · 파일은 이 기기에만 저장</p>
-        <h4>오늘의 배지 문구</h4>
-        <div class="chips" id="badgeList"></div>
-        <input class="text" id="badgeCustom" maxlength="24" placeholder="직접 쓰기 (예: 12월 8일 기말)">
-        <!-- 직접 바꾸기 — 포인트·카드·배경·글자를 9×6 파스텔 타일로 (v1.5.1) -->
-        <h4>색 — 직접 바꾸기</h4>
+
+        <div class="deco-dark">
+          <span class="dd-label">다크 모드</span>
+          <button type="button" class="switch" id="decoDark" role="switch" aria-checked="false" aria-label="다크 모드"><i></i></button>
+        </div>
+
+        <h4>테마</h4>
+        <div class="theme-list" id="themeList" role="listbox" aria-label="테마"></div>
+
+        <h4>직접 바꾸기</h4>
         <div class="pal-parts" id="palParts"></div>
         <div class="pal-grid" id="palGrid" role="listbox" aria-label="색 타일"></div>
         <button type="button" class="btn-ghost sm wide pal-reset" id="palReset">모드 기본 색으로</button>
+
         <h4>미리보기</h4>
         <div class="preview" id="decoPreview"></div>
+
+        <h4>함께 공부할 친구</h4>
+        <div class="chars" id="charList"></div>
+        <input type="file" id="charFile" class="char-file" accept="image/*" hidden>
+        <p class="hint" id="charCustomHint">사진을 올리면 배경을 자동으로 지워서 캐릭터만 깔끔하게 띄워 줘요. (최대 256×256으로 줄여 저장)</p>
+        <input type="file" id="charFile2" class="char-file" accept="image/*" hidden>
+
+        <h4>오늘의 배지 문구</h4>
+        <div class="chips" id="badgeList"></div>
+        <input class="text" id="badgeCustom" maxlength="24" placeholder="직접 쓰기 (예: 12월 8일 기말)">
       </div>
     </section>
 
@@ -381,7 +393,7 @@
 
             <h4 class="set-sub">도움 · 정보</h4>
             <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
-            <p class="set-ver" id="setVersion">공부메이트 StudyMate · v1.5.1</p>
+            <p class="set-ver" id="setVersion">공부메이트 StudyMate · v1.5.2</p>
           </div>
         </div>
       </div>
@@ -432,7 +444,7 @@
         </div>
         <p class="keys desk-only">단축키 · Space 시작/일시정지 · D 다크 · F 접기 · Esc 화면 닫기</p>
         <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
-        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.5.1</p>
+        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.5.2</p>
       </div>
     </section>
 
