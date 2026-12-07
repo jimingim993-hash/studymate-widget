@@ -229,7 +229,7 @@ need(js.includes("const MODE_ACCENT =") && js.includes('accentPreset'),
   'app/app.js 에 모드별 기본 색 프리셋이 없어요');
 
 /* v1.5.1 — 학기별 저장 · 내 색 컬러차트 · 추천 글꼴 · PC/웹 화면 나누기 · 상단·설정·사용법 정리 */
-for (const id of ['accentStudio', 'accentSV', 'accentPick', 'accentHex', 'accentHue', 'fontPresetList', 'foldTimeBody']) {
+for (const id of ['palParts', 'palGrid', 'palReset', 'fontPresetSelect', 'foldTimeBody', 'termBtn']) {
   need(html.includes(`id="${id}"`), `app/index.html 에 v1.5.1 요소 #${id} 가 없어요`);
 }
 need(html.includes('class="set-fold-head"') && html.includes('data-fold="time"'),
@@ -244,14 +244,40 @@ need(js.includes('const FONT_PRESETS =') && js.includes('function applyFontPrese
   'app/app.js 에 추천 글꼴(FONT_PRESETS·applyFontPreset)이 없어요');
 need(js.includes('function accentColors(') && js.includes("setProperty('--accent-on'"),
   'app/app.js 에 내 색에서 파생하는 포인트 색(--accent-on)이 없어요');
-need(css.includes('.accent-studio') && css.includes('.font-chip') && css.includes('--accent-on'),
-  'app/styles.css 에 컬러차트·추천 글꼴·포인트 글자색 스타일이 없어요');
+need(css.includes('.pal-grid') && css.includes('.pal-tile') && css.includes('.font-select') && css.includes('--accent-on'),
+  'app/styles.css 에 색 타일·추천 글꼴·포인트 글자색 스타일이 없어요');
+need(js.includes('PALETTE_TILES') && js.includes('function setPaletteColor(') && js.includes('function applyPalette('),
+  'app/app.js 에 색 직접 바꾸기(팔레트)가 없어요');
+need(js.includes('function weekGridHtml(') && css.includes('.wk-blk'),
+  'app/app.js 에 대학생 주간 시간표 격자가 없어요');
+need(js.includes('function highWeekHtml(') && css.includes('.hg-cell'),
+  'app/app.js 에 고등학생 주간 교시표가 없어요');
 need(js.includes("is-desktop") && js.includes("'is-web'") && css.includes('.web-only') && css.includes('.desk-only'),
   'PC/웹 화면 나누기(is-desktop/is-web·desk-only/web-only)가 없어요');
 need(!html.includes('id="modeBtn"') && !html.includes('id="themeBtn"'),
   'app/index.html 상단 메뉴에 모드·다크 버튼이 아직 있어요 (v1.5.1 에서 뺐어요)');
 need(html.includes('id="panel-subject"') && html.indexOf('id="termBtn"') > html.indexOf('id="panel-subject"'),
   '학기 버튼(#termBtn)이 과목 탭 안으로 내려가지 않았어요');
+
+/* v1.5.2 — 홈 복귀(시트가 상단 메뉴를 덮지 않음) · 꾸미기 다크 모드/테마 5종/8×7 컬러차트 */
+const cssAll = read('app/styles.css');
+need(cssAll.includes('top:var(--sheet-top)') && cssAll.includes('--sheet-top:36px'),
+  'app/styles.css 의 .sheet 가 상단 메뉴 아래에서 열리지 않아요 (--sheet-top)');
+need(cssAll.includes('position:relative;z-index:30'),
+  'app/styles.css 의 .topbar 가 시트보다 위(z-index:30)에 있지 않아요');
+need(js.includes('function syncSheetTop('), 'app/app.js 에 시트 높이 맞춤(syncSheetTop)이 없어요');
+need(html.includes('id="decoDark"') && html.includes('role="switch"'),
+  'app/index.html 꾸미기 시트에 다크 모드 스위치(#decoDark)가 없어요');
+need(html.includes('id="themeList"') && js.includes('const THEMES = ['),
+  'app/index.html/app.js 에 테마 5종 카드(#themeList·THEMES)가 없어요');
+for (const t of ['모노 블랙', '세이지', '테라코타', '더스티 라벤더', '버터 브라운']) {
+  need(js.includes(t), `app/app.js 에 '${t}' 테마가 없어요`);
+}
+need(cssAll.includes('repeat(8,1fr)') && cssAll.includes('.theme-chips'),
+  'app/styles.css 에 8열 컬러차트·테마 3색 칩 스타일이 없어요');
+const tileBlock = js.slice(js.indexOf('const PALETTE_TILES = ['), js.indexOf('];', js.indexOf('const PALETTE_TILES = [')));
+need((tileBlock.match(/'#[0-9a-f]{6}'/g) || []).length === 56,
+  'app/app.js 의 컬러차트가 8열×7행(56칸)이 아니에요');
 
 /* v1.4.10 — app.js 가 문법 오류 없이 읽히는지 (한 글자 실수로 앱 전체가 멈추지 않게) */
 try { new Function(js); } catch (e) { errors.push('app/app.js 에 문법 오류가 있어요: ' + e.message); }

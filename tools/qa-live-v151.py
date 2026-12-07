@@ -61,7 +61,7 @@ def main():
             return ctx, pg
 
         ctx, pg = open_state(None)
-        check("라이브 버전 1.5.1", pg.evaluate("document.documentElement.dataset.appVersion") == "1.5.1",
+        check("라이브 버전 1.5.2", pg.evaluate("document.documentElement.dataset.appVersion") == "1.5.2",
               pg.evaluate("document.documentElement.dataset.appVersion"))
         ctx.close()
 
@@ -69,9 +69,14 @@ def main():
         ctx, pg = open_state(qa.base_state("college", qa.LEGACY_COLLEGE))
         panel = pg.inner_text("#panel-school")
         check("라이브 — 학기 칩 생김", "2026-2학기" in pg.inner_text(".sem-chips"), pg.inner_text(".sem-chips"))
-        check("라이브 — 수업·과제 그대로", "청소년문제론" in panel and "3장 요약" in panel)
+        check("라이브 — 시간표 격자에 수업", "청소년문제론" in panel)
+        check("라이브 — 주간 격자 수업 3개", pg.evaluate("document.querySelectorAll('.wk-blk').length") == 3)
+        pg.click('[data-col-view="gpa"]')
+        pg.wait_for_timeout(400)
         check("라이브 — 이번 학기 평점 4.00", "4.00" in pg.inner_text(".gpa-sum"))
         check("라이브 — 전체 누적 8학점", "8학점" in pg.inner_text(".gpa-total"), pg.inner_text(".gpa-total"))
+        pg.click('[data-col-view="tt"]')
+        pg.wait_for_timeout(300)
         pg.screenshot(path=str(OUT / "v151-live-college-semester.png"))
 
         # 새 학기 + 전체 누적
@@ -88,22 +93,22 @@ def main():
         check("라이브 — 학기 전환하면 지난 수업", "수어" in pg.inner_text("#panel-school"))
         ctx.close()
 
-        # 내 색 · 추천 글꼴
+        # 색 타일 · 추천 글꼴 드롭다운
         ctx, pg = open_state(qa.base_state("general"))
         pg.click("#menu [data-nav='deco']")
         pg.wait_for_timeout(500)
-        check("라이브 — 고정 프리셋 동그라미 없음",
-              pg.evaluate("document.querySelectorAll('#colorList [data-accent]').length") == 0)
-        pg.click("#accentCustomBtn")
-        pg.wait_for_timeout(400)
-        check("라이브 — 컬러차트 열림", pg.evaluate("document.querySelector('#accentStudio').classList.contains('open')"))
-        pg.fill("#accentHex", "#C8A2C8")
-        pg.dispatch_event("#accentHex", "change")
+        check("라이브 — 부위 버튼 4개",
+              pg.evaluate("[...document.querySelectorAll('.pal-part')].map(b => b.textContent.trim())") == ["포인트", "카드", "배경", "글자"])
+        tiles = pg.evaluate("[...document.querySelectorAll('.pal-tile')].map(b => b.dataset.palColor)")
+        check("라이브 — 색 타일 56칸(8열×7행)", len(tiles) == 56, str(len(tiles)))
+        check("라이브 — 맨 아래 줄 그레이스케일", tiles[-8] == '#ffffff' and tiles[-1] == '#1c1c1c', str(tiles[-8:]))
+        pg.click('[data-pal-part="point"]')
+        pg.click(f'[data-pal-color="{tiles[7]}"]')
         pg.wait_for_timeout(500)
-        check("라이브 — HEX 색 적용", pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()").lower() == "#c8a2c8")
-        chips = pg.evaluate("[...document.querySelectorAll('.font-chip')].map(b => b.textContent)")
-        check("라이브 — 추천 글꼴 5종", chips == ["기본", "깔끔 고딕", "감성 명조", "둥근체", "손글씨체"], str(chips))
-        pg.click('[data-font-preset="hand"]')
+        check("라이브 — 포인트 타일 적용", pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()").lower() == tiles[7])
+        opts = pg.evaluate("[...document.querySelectorAll('#fontPresetSelect option')].map(o => o.textContent)")
+        check("라이브 — 추천 글꼴 5종 드롭다운", opts == ["기본", "깔끔 고딕", "감성 명조", "둥근체", "손글씨체"], str(opts))
+        pg.select_option("#fontPresetSelect", "hand")
         pg.wait_for_timeout(700)
         check("라이브 — 손글씨체 적용", "Gaegu" in pg.evaluate("getComputedStyle(document.body).fontFamily"))
         pg.screenshot(path=str(OUT / "v151-live-deco.png"))

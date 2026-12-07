@@ -238,44 +238,43 @@
 
     <section class="sheet" id="sheet-deco">
       <div class="sheet-head"><button class="back" data-close="1" aria-label="뒤로">‹</button><b data-close="1">꾸미기</b><span class="spacer"></span><button class="x" data-close="1" aria-label="닫기">✕</button></div>
-      <div class="sheet-body">
+      <div class="sheet-body deco">
+        <!-- v1.5.2 — 인스타 참고 이미지 그대로: 글꼴 → 다크 모드 → 테마 5종 → 직접 바꾸기(8×7) -->
+        <h4>글꼴</h4>
+        <div class="font-row">
+          <select class="sel font-select" id="fontPresetSelect" aria-label="추천 글꼴"></select>
+          <button class="btn-ghost sm" id="fontPick">TTF 올림</button>
+          <button class="btn-ghost sm" id="fontClear" hidden>지우기</button>
+          <span class="sr-only" id="fontName">기본 글꼴</span>
+          <input type="file" id="fontFile" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" hidden>
+        </div>
+        <p class="hint" id="fontHint">추천 글꼴을 고르거나 내 파일(.ttf·.otf)을 올려요 · 파일은 이 기기에만 저장</p>
+
+        <div class="deco-dark">
+          <span class="dd-label">다크 모드</span>
+          <button type="button" class="switch" id="decoDark" role="switch" aria-checked="false" aria-label="다크 모드"><i></i></button>
+        </div>
+
+        <h4>테마</h4>
+        <div class="theme-list" id="themeList" role="listbox" aria-label="테마"></div>
+
+        <h4>직접 바꾸기</h4>
+        <div class="pal-parts" id="palParts"></div>
+        <div class="pal-grid" id="palGrid" role="listbox" aria-label="색 타일"></div>
+        <button type="button" class="btn-ghost sm wide pal-reset" id="palReset">모드 기본 색으로</button>
+
+        <h4>미리보기</h4>
+        <div class="preview" id="decoPreview"></div>
+
         <h4>함께 공부할 친구</h4>
         <div class="chars" id="charList"></div>
         <input type="file" id="charFile" class="char-file" accept="image/*" hidden>
         <p class="hint" id="charCustomHint">사진을 올리면 배경을 자동으로 지워서 캐릭터만 깔끔하게 띄워 줘요. (최대 256×256으로 줄여 저장)</p>
         <input type="file" id="charFile2" class="char-file" accept="image/*" hidden>
-        <h4>글꼴</h4>
-        <!-- 추천 폰트 — 파일 없이 바로 (v1.5.1) -->
-        <div class="font-presets" id="fontPresetList"></div>
-        <div class="font-row">
-          <span class="font-name" id="fontName">기본 글꼴</span>
-          <button class="btn-ghost sm" id="fontPick">글꼴 올리기</button>
-          <button class="btn-ghost sm" id="fontClear" hidden>지우기</button>
-          <input type="file" id="fontFile" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" hidden>
-        </div>
-        <p class="hint" id="fontHint">추천 폰트는 눌러서 바로 바꾸고, 내 파일(.ttf·.otf)을 올리면 그 글꼴이 우선해요. (파일은 이 기기에만 저장)</p>
+
         <h4>오늘의 배지 문구</h4>
         <div class="chips" id="badgeList"></div>
         <input class="text" id="badgeCustom" maxlength="24" placeholder="직접 쓰기 (예: 12월 8일 기말)">
-        <h4>포인트 색</h4>
-        <div class="colors" id="colorList"></div>
-        <!-- 내 색 고르기 — 컬러차트(색상·명도) · HEX 입력 · 네이티브 색 피커 (v1.5.1) -->
-        <div class="accent-studio" id="accentStudio">
-          <div class="as-head">
-            <label class="as-swatch" id="accentSwatch" title="브라우저 색 고르기">
-              <input type="color" id="accentPick" value="#86AFCB" aria-label="브라우저 색 고르기">
-            </label>
-            <span class="as-title">내 색 고르기</span>
-            <input class="as-hex" id="accentHex" maxlength="7" spellcheck="false" placeholder="#86AFCB" aria-label="색 코드(HEX)">
-          </div>
-          <div class="as-chart">
-            <div class="as-sv" id="accentSV" role="slider" aria-label="색상·명도" tabindex="0"><span class="as-dot" id="accentDot"></span></div>
-            <input class="as-hue" id="accentHue" type="range" min="0" max="360" step="1" value="205" aria-label="색상(색조)">
-          </div>
-          <p class="hint" id="accentHint">차트를 누르거나 끌어서 고르고, 코드(#8FB79B)를 직접 넣어도 돼요. 고른 색은 이 기기와 동기화되는 기기에 함께 저장돼요.</p>
-        </div>
-        <h4>미리보기</h4>
-        <div class="preview" id="decoPreview"></div>
       </div>
     </section>
 
