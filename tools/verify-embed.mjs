@@ -196,7 +196,7 @@ need((js.match(/img: 'assets\/char-[a-z-]+\.png'/g) || []).length === 9,
 
 
 /* v1.5.0 — 공부 모드 6종 · 모드별 디자인 · 사진 두 장 · 내 글꼴 · 미니 탭 순공 */
-for (const id of ['modeList', 'modeBtn', 'modeChip', 'modeNow', 'panel-school', 'panel-job', 'panel-exam', 'panel-work', 'charFile2', 'fontFile', 'miniInfo']) {
+for (const id of ['modeList', 'modeChip', 'modeNow', 'panel-school', 'panel-job', 'panel-exam', 'panel-work', 'charFile2', 'fontFile', 'miniInfo']) {
   need(html.includes(`id="${id}"`), `app/index.html 에 v1.5.0 요소 #${id} 가 없어요`);
 }
 for (const tab of ['school', 'job', 'exam', 'work']) {
@@ -227,6 +227,31 @@ for (const m of ['college', 'high', 'job', 'exam', 'worker']) {
 }
 need(js.includes("const MODE_ACCENT =") && js.includes('accentPreset'),
   'app/app.js 에 모드별 기본 색 프리셋이 없어요');
+
+/* v1.5.1 — 학기별 저장 · 내 색 컬러차트 · 추천 글꼴 · PC/웹 화면 나누기 · 상단·설정·사용법 정리 */
+for (const id of ['accentStudio', 'accentSV', 'accentPick', 'accentHex', 'accentHue', 'fontPresetList', 'foldTimeBody']) {
+  need(html.includes(`id="${id}"`), `app/index.html 에 v1.5.1 요소 #${id} 가 없어요`);
+}
+need(html.includes('class="set-fold-head"') && html.includes('data-fold="time"'),
+  'app/index.html 설정에 시간·시급·D-day 접기 섹션이 없어요 (v1.5.1)');
+need(js.includes('semesters') && js.includes('currentSemesterId') && js.includes('function collegeSems('),
+  'app/app.js 에 학기별 저장(semesters·currentSemesterId·collegeSems)가 없어요');
+need(js.includes('function collegeTotalGpa(') && js.includes('전체 누적'),
+  'app/app.js 에 전체 학기 누적 평점이 없어요');
+need(js.includes('const sp = sessionSpan(r);') && js.includes('const rs = sp.start, re = sp.end;'),
+  'app/app.js 플래너 칸(plannerCells)이 sessionSpan 을 쓰지 않아 1분이 어긋날 수 있어요');
+need(js.includes('const FONT_PRESETS =') && js.includes('function applyFontPreset(') && js.includes("fontPreset: 'default'"),
+  'app/app.js 에 추천 글꼴(FONT_PRESETS·applyFontPreset)이 없어요');
+need(js.includes('function accentColors(') && js.includes("setProperty('--accent-on'"),
+  'app/app.js 에 내 색에서 파생하는 포인트 색(--accent-on)이 없어요');
+need(css.includes('.accent-studio') && css.includes('.font-chip') && css.includes('--accent-on'),
+  'app/styles.css 에 컬러차트·추천 글꼴·포인트 글자색 스타일이 없어요');
+need(js.includes("is-desktop") && js.includes("'is-web'") && css.includes('.web-only') && css.includes('.desk-only'),
+  'PC/웹 화면 나누기(is-desktop/is-web·desk-only/web-only)가 없어요');
+need(!html.includes('id="modeBtn"') && !html.includes('id="themeBtn"'),
+  'app/index.html 상단 메뉴에 모드·다크 버튼이 아직 있어요 (v1.5.1 에서 뺐어요)');
+need(html.includes('id="panel-subject"') && html.indexOf('id="termBtn"') > html.indexOf('id="panel-subject"'),
+  '학기 버튼(#termBtn)이 과목 탭 안으로 내려가지 않았어요');
 
 /* v1.4.10 — app.js 가 문법 오류 없이 읽히는지 (한 글자 실수로 앱 전체가 멈추지 않게) */
 try { new Function(js); } catch (e) { errors.push('app/app.js 에 문법 오류가 있어요: ' + e.message); }
