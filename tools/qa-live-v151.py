@@ -121,8 +121,8 @@ def main():
         pg.click("#menu [data-nav='guide']")
         pg.wait_for_timeout(400)
         gt = pg.inner_text("#sheet-guide")
-        lines = [l for l in gt.split("\n") if l.strip()]
-        check("라이브 — 사용법 6~7줄", 6 <= len([l for l in lines if len(l) > 20]) <= 8, str(len(lines)))
+        n = pg.evaluate("document.querySelectorAll('#sheet-guide ol > li').length")
+        check("라이브 — 사용법 6~7줄", 6 <= n <= 7, f"{n}줄")
         check("라이브 — 방학 Q&A", "방학 때는 대학생 모드 대신 일반 모드를 쓰나요?" in gt)
         check("라이브 — 웹은 설치 안내·단축키 없음", "폰에서 앱처럼" in gt and "단축키" not in gt)
         ctx.close()
