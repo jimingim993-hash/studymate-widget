@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.28';
+  const APP_VERSION = '1.4.29';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -3370,7 +3370,66 @@
     if (out.seconds - used >= 60) out.subjects['자유공부'] = { seconds: out.seconds - used, earned: 0 };
     return out;
   }
-  function buildReportHtml(kind) {
+  /* ── PDF 리포트 ── (v1.4.29: A4 한 장에 무조건 맞추기 + 인쇄 영역 색 고정) */
+  /* A4 가로 한 장의 인쇄 영역(297×210mm 에서 여백 10mm씩)을 CSS px 로 (1인치 = 96px) — 1046.9 × 718.1
+     1~2px 는 여유로 깎아 둔다(프린터·미리보기의 반올림). */
+  const REPORT_PAGE = { w: 1046, h: 717 };
+  const REPORT_FIT_SAFE = 8;      // PC(맑은 고딕)와 다른 PC 폰트의 줄 높이 차이를 먹는 여유
+
+  /* 지면 높이를 실제로 재어 A4 한 장에 맞는 배율(k)을 구한다.
+     폭을 PAGE_W/k 로 넓힌 뒤 k 만큼 줄이면 폭은 지면을 꽉 채우고 높이는 h(k)*k 가 된다 → k 를 이분 탐색.
+     PDF 창은 javascript:false 로 열기 때문에(전자 앱), 배율은 여기서 미리 재어 HTML 에 박아 넣는다. */
+  function measureReportFit(probeHtml) {
+    const fallback = { k: 1, sw: REPORT_PAGE.w, fw: REPORT_PAGE.w, fh: REPORT_PAGE.h };
+    return new Promise((resolve) => {
+      let frame = null, settled = false, timer = 0;
+      const done = (fit) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try { if (frame && frame.parentNode) frame.parentNode.removeChild(frame); } catch (e) {}
+        resolve(fit || fallback);
+      };
+      try {
+        frame = document.createElement('iframe');
+        frame.setAttribute('aria-hidden', 'true');
+        frame.setAttribute('tabindex', '-1');
+        frame.style.cssText = 'position:fixed;left:-12000px;top:0;border:0;opacity:0;pointer-events:none;width:' +
+          REPORT_PAGE.w + 'px;height:' + (REPORT_PAGE.h * 2) + 'px';
+        frame.srcdoc = probeHtml;
+        frame.addEventListener('load', () => {
+          requestAnimationFrame(() => {
+            try {
+              const doc = frame.contentDocument;
+              const sheet = doc && doc.getElementById('sheet');
+              if (!sheet) return done(fallback);
+              const limit = REPORT_PAGE.h - REPORT_FIT_SAFE;
+              const heightAt = (k) => { sheet.style.width = (REPORT_PAGE.w / k).toFixed(2) + 'px'; return sheet.scrollHeight * k; };
+              let fit;
+              if (heightAt(1) <= limit) {
+                fit = { k: 1, sw: REPORT_PAGE.w, fw: REPORT_PAGE.w, fh: Math.ceil(sheet.scrollHeight) };
+              } else {
+                let lo = 0.4, hi = 1;
+                for (let i = 0; i < 7; i++) {
+                  const mid = (lo + hi) / 2;
+                  if (heightAt(mid) <= limit) lo = mid; else hi = mid;
+                }
+                const k = Math.max(0.4, Math.floor(lo * 1000) / 1000);
+                const sw = Math.ceil(REPORT_PAGE.w / k);
+                sheet.style.width = sw + 'px';
+                fit = { k, sw, fw: REPORT_PAGE.w, fh: Math.min(REPORT_PAGE.h, Math.ceil(sheet.scrollHeight * k)) };
+              }
+              done(fit);
+            } catch (e) { done(fallback); }
+          });
+        });
+        document.body.appendChild(frame);
+        timer = setTimeout(() => done(fallback), 2000);
+      } catch (e) { done(fallback); }
+    });
+  }
+
+  function buildReportHtml(kind, fit) {
     const R = reportRange(kind);
     const days = R.keys.map(k => Object.assign({ key: k }, dayAll(k)));
     const total = days.reduce((n, d) => n + d.seconds, 0);
@@ -3396,6 +3455,10 @@
       let from = 6, to = 24;
       days.forEach(d => { const rg = plannerRange(d.key, d.sessions, false); if (rg) { from = Math.min(from, rg.from); to = Math.max(to, rg.to); } });
       const cellsByDay = days.map(d => plannerCells(d.key, d.sessions));
+      /* 공부가 없는 위·아래 시간대는 접는다 — 24줄을 넘기면 지면이 밀리므로(v1.4.29) */
+      const hourUsed = (h) => cellsByDay.some(c => Object.keys(c).some(k => Number(k.split(':')[0]) === h));
+      while (to - from > 24 && from < 12 && !hourUsed(from)) from++;
+      while (to - from > 24 && to > 18 && !hourUsed(to - 1)) to--;
       let grid = '<div class="wk"><div class="wk-hcol"><div class="wk-head"></div>';
       for (let h = from; h < to; h++) grid += `<div class="wk-h">${pad(h % 24)}</div>`;
       grid += '<div class="wk-foot">합계</div><div class="wk-memo-h">한 줄 메모</div><div class="wk-done-h">할 일</div></div>';
@@ -3429,13 +3492,13 @@
         const cells = plannerCells(d.key, d.sessions);
         let strip = '';
         for (let h = 6; h < 30; h++) {
-          let best = null, cnt = {};
+          let best2 = null, cnt = {};
           let ms = 0;
           for (let c = 0; c < 6; c++) { const x = cells[h + ':' + c]; if (x) Object.keys(x.by).forEach(n => { cnt[n] = (cnt[n] || 0) + x.by[n]; ms += x.by[n]; }); }
           const top = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
-          if (top) best = subjectColor(top);
+          if (top) best2 = subjectColor(top);
           const fill = top ? Math.min(1, ms / 3600000) : 0;   // 그 시간에 공부한 분 / 60분
-          strip += best ? `<i style="background:${best};opacity:${(0.35 + fill * 0.65).toFixed(2)}"></i>` : '<i></i>';
+          strip += best2 ? `<i style="background:${best2};opacity:${(0.35 + fill * 0.65).toFixed(2)}"></i>` : '<i></i>';
         }
         const lv = d.seconds >= 60 ? Math.ceil(d.seconds / maxSec * 4) : 0;
         cal += `<div class="mo-d lv${lv}${d.key === studyKey() ? ' today' : ''}">
@@ -3451,72 +3514,84 @@
     }
 
     const n = new Date();
+    /* 배율은 app.js 에서 미리 재어(fit) 박아 둔다 — PDF 창은 javascript:false 라 스스로 못 줄인다 */
+    const F = fit && fit.k < 1 ? fit : null;
+    const fitStyle = fit ? `width:${fit.fw}px;height:${fit.fh || REPORT_PAGE.h}px;overflow:hidden` : `width:${REPORT_PAGE.w}px`;
+    const sheetStyle = F ? `width:${F.sw}px;transform:scale(${F.k});transform-origin:top left` : '';
     return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="only light"><meta name="darkreader-lock">
 <title>${esc(R.title)} ${R.from}~${R.to}</title>
 <style>
-  @page{size:A4 landscape;margin:10mm 10mm}
-  *{box-sizing:border-box}
-  body{font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;color:#2f2a25;margin:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .wrap{max-width:1100px;margin:0 auto;padding:16px}
-  .top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:10px}
-  h1{font-size:20px;margin:0;letter-spacing:-.02em}
-  .sub{color:#8a8178;font-size:11px;margin:2px 0 0}
-  .kpis{display:flex;gap:6px}
-  .kpi{border:1px solid #eee6da;border-radius:10px;padding:6px 10px;background:#fdfaf5;min-width:92px}
-  .kpi span{display:block;font-size:9.5px;color:#8a8178}
-  .kpi b{font-size:14px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-  .legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 10px;font-size:10.5px}
-  .lg{display:inline-flex;align-items:center;gap:4px}
-  .lg i{width:10px;height:10px;border-radius:3px;display:inline-block}
-  .lg em{font-style:normal;color:#a39a90}
+  @page{size:A4 landscape;margin:10mm}
+  :root{color-scheme:only light}
+  *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  html{background:#ffffff!important;color-scheme:only light}
+  body{margin:0;background:#ffffff!important;color:#2f2a25!important;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;font-size:10px;line-height:1.35;-webkit-text-size-adjust:100%}
+  #sheet,#sheet *{forced-color-adjust:none}
+  .fit{width:${REPORT_PAGE.w}px;margin:0 auto;background:#ffffff!important}
+  #sheet{color:#2f2a25!important}
+  .top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:7px}
+  h1{font-size:17px;margin:0;letter-spacing:-.02em;color:#211d19!important}
+  .sub{color:#6e665d!important;font-size:10px;margin:2px 0 0}
+  .kpis{display:flex;gap:5px}
+  .kpi{border:1px solid #e7ded0;border-radius:8px;padding:4px 8px;background:#fdfaf5!important;color:#2f2a25!important;min-width:86px}
+  .kpi span{display:block;font-size:8.5px;color:#7d746a!important}
+  .kpi b{font-size:12.5px;color:#211d19!important;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .legend{display:flex;flex-wrap:wrap;gap:2px 10px;margin:0 0 7px;font-size:9.5px;color:#3f3934!important}
+  .lg{display:inline-flex;align-items:center;gap:3px}
+  .lg i{width:8px;height:8px;border-radius:2px;display:inline-block}
+  .lg b{color:#2f2a25!important;font-weight:700}
+  .lg em{font-style:normal;color:#8a8178!important}
   /* 주간 플래너 */
-  .wk{display:grid;grid-template-columns:26px repeat(7,1fr);gap:0 6px;font-variant-numeric:tabular-nums}
-  .wk-hcol,.wk-col{display:flex;flex-direction:column}
-  .wk-head{height:20px;font-size:10.5px;text-align:center;color:#5d554c;white-space:nowrap}
-  .wk-col.today .wk-head{color:#2f2a25;font-weight:700}
-  .wk-h{height:17px;font-size:8.5px;color:#a39a90;text-align:right;padding-right:3px;line-height:17px}
-  .wk-r{height:17px;display:grid;grid-template-columns:repeat(6,1fr);border-top:1px solid #E2D3BC;border-left:1px solid #E2D3BC}
-  .wk-r i{border-right:1px solid #EDE2D1;display:block;background-clip:padding-box}
-  .wk-col .wk-r:last-of-type{border-bottom:1px solid #E2D3BC}
-  .wk-foot{height:20px;line-height:20px;font-size:10px;text-align:center;font-weight:700;color:#5d554c}
-  .wk-hcol .wk-foot{font-weight:400;color:#a39a90;font-size:8.5px;text-align:right;padding-right:3px}
-  .wk-memo-h{font-size:8.5px;color:#a39a90;text-align:right;padding-right:3px}
-  .wk-done-h{font-size:8.5px;color:#a39a90;text-align:right;padding-right:3px;margin-top:6px}
-  .wk-done{margin-top:4px;min-height:34px;border:1px solid #eee6da;border-radius:6px;padding:4px 5px;display:flex;flex-direction:column;gap:2px;background:#fdfaf5}
-  .wk-done span{font-size:9px;line-height:1.35;color:#3f3934;display:flex;gap:4px;align-items:baseline;word-break:keep-all;overflow-wrap:anywhere}
-  .wk-done i{flex:0 0 auto;width:6px;height:6px;border-radius:2px;display:inline-block;margin-right:3px;transform:translateY(-1px)}
+  .wk{display:grid;grid-template-columns:24px repeat(7,1fr);gap:0 6px;font-variant-numeric:tabular-nums;color:#2f2a25!important}
+  .wk-hcol,.wk-col{display:flex;flex-direction:column;min-width:0}
+  .wk-hcol>*,.wk-col>*{flex:0 0 auto}   /* 칸 안 요소가 줄어들어 카드 밖으로 글씨가 새지 않게 (v1.4.29) */
+  .wk-head{height:16px;font-size:9.5px;text-align:center;color:#5d554c!important;white-space:nowrap}
+  .wk-col.today .wk-head{color:#211d19!important;font-weight:700}
+  .wk-h{height:12px;font-size:7.5px;color:#8a8178!important;text-align:right;padding-right:3px;line-height:12px}
+  .wk-r{height:12px;display:grid;grid-template-columns:repeat(6,1fr);border-top:1px solid #E0D2BC;border-left:1px solid #E0D2BC}
+  .wk-r i{border-right:1px solid #EFE6D8;display:block;background-clip:padding-box}
+  .wk-col .wk-r:last-of-type{border-bottom:1px solid #E0D2BC}
+  .wk-foot{height:15px;line-height:15px;font-size:9px;text-align:center;font-weight:700;color:#4a423a!important}
+  .wk-hcol .wk-foot{font-weight:400;color:#8a8178!important;font-size:7.5px;text-align:right;padding-right:3px}
+  .wk-memo-h{font-size:7.5px;color:#8a8178!important;text-align:right;padding-right:3px;line-height:13px}
+  .wk-done-h{font-size:7.5px;color:#8a8178!important;text-align:right;padding-right:3px;margin-top:4px;line-height:13px}
+  .wk-memo{min-height:28px;font-size:8.5px;line-height:1.35;color:#4a423a!important;border:1px dashed #e2d8c8;border-radius:5px;padding:3px 4px;background:#fffdf9!important;word-break:keep-all;overflow-wrap:anywhere}
+  .wk-done{margin-top:3px;border:1px solid #e7ded0;border-radius:6px;padding:3px 4px;display:flex;flex-direction:column;gap:1px;background:#faf5ec!important;color:#3a332c!important}
+  .wk-done span{font-size:8px;line-height:1.3;color:#443c34!important;display:flex;gap:3px;align-items:baseline;word-break:keep-all;overflow-wrap:anywhere}
+  .wk-done i{flex:0 0 auto;width:5px;height:5px;border-radius:2px;display:inline-block;margin-right:2px;transform:translateY(-1px)}
   .wk-dg{display:flex;flex-direction:column;gap:1px}
-  .wk-dg + .wk-dg{margin-top:3px;padding-top:3px;border-top:1px dashed #eee6da}
-  .wk-dg b{font-size:8.5px;color:#6f665d;font-weight:700;word-break:keep-all}
-  .wk-dg span{padding-left:2px}
-  .wk-done span::before{content:'○';color:#b3a89b;font-weight:700}
-  .wk-done span.on::before{content:'✓';color:#6f9c7d}
-  .wk-done span.on{color:#3f3934}
-  .wk-done span:not(.on){color:#8a8178}
-  .wk-quote{margin-top:4px;font-size:8.5px;line-height:1.4;color:#8a8178;font-style:italic;word-break:keep-all;overflow-wrap:anywhere}
-  .wk-memo{min-height:42px;font-size:9.5px;line-height:1.4;color:#5d554c;border:1px dashed #e8dfd2;border-radius:6px;padding:4px 5px;word-break:keep-all;overflow-wrap:anywhere}
+  .wk-dg + .wk-dg{margin-top:2px;padding-top:2px;border-top:1px dashed #e6ddce}
+  .wk-dg b{font-size:7.5px;color:#6a6157!important;font-weight:700;word-break:keep-all;line-height:1.3}
+  .wk-dg span{padding-left:1px}
+  .wk-done span::before{content:'○';color:#a89d8f!important;font-weight:700}
+  .wk-done span.on::before{content:'✓';color:#5d8f6e!important}
+  .wk-done span.on{color:#3a332c!important}
+  .wk-done span:not(.on){color:#6e665d!important}
+  .wk-quote{margin-top:3px;font-size:8px;line-height:1.3;color:#6f665d!important;font-style:italic;word-break:keep-all;overflow-wrap:anywhere}
   /* 월간 플래너 */
-  .mo{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
-  .mo-w{font-size:10px;text-align:center;color:#8a8178;padding:2px 0}
-  .mo-w.sat,.mo-top .sat{color:#6F8FC9}.mo-w.sun,.mo-top .sun{color:#C9705F}
-  .mo-d{border:1px solid #eee6da;border-radius:8px;padding:4px 5px;min-height:74px;display:flex;flex-direction:column;gap:3px;background:#fff}
-  .mo-d.blank{border:0;background:none}
-  .mo-d.lv1{background:#fbf8f2}.mo-d.lv2{background:#f6f1e7}.mo-d.lv3{background:#f0e9db}.mo-d.lv4{background:#eae1cf}
+  .mo{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+  .mo-w{font-size:9.5px;text-align:center;color:#8a8178!important;padding:1px 0}
+  .mo-w.sat,.mo-top .sat{color:#5b78b4!important}.mo-w.sun,.mo-top .sun{color:#b4594a!important}
+  .mo-d{border:1px solid #e7ded0;border-radius:6px;padding:3px 4px;min-height:66px;display:flex;flex-direction:column;gap:2px;background:#ffffff!important;color:#2f2a25!important}
+  .mo-d.blank{border:0;background:none!important}
+  .mo-d.lv1{background:#fbf8f2!important}.mo-d.lv2{background:#f6f1e7!important}.mo-d.lv3{background:#f0e9db!important}.mo-d.lv4{background:#eae1cf!important}
   .mo-d.today{outline:2px solid #2f2a25}
-  .mo-top{display:flex;justify-content:space-between;align-items:baseline;font-size:10px}
-  .mo-top b{font-size:11px}
-  .mo-top span{font-weight:700;color:#5d554c;font-variant-numeric:tabular-nums}
-  .mo-strip{display:grid;grid-template-columns:repeat(24,1fr);height:7px;border-radius:2px;overflow:hidden;background:#f1ebe2}
+  .mo-top{display:flex;justify-content:space-between;align-items:baseline;font-size:9.5px}
+  .mo-top b{font-size:10.5px}
+  .mo-top span{font-weight:700;color:#5d554c!important;font-variant-numeric:tabular-nums}
+  .mo-strip{display:grid;grid-template-columns:repeat(24,1fr);height:6px;border-radius:2px;overflow:hidden;background:#f1ebe2!important}
   .mo-strip i{display:block}
-  .mo-done{font-size:8.5px;line-height:1.35;color:#3f6b4c;font-weight:600;word-break:keep-all;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .mo-quote{margin-top:auto;font-size:7.5px;line-height:1.3;color:#a39a90;font-style:italic;word-break:keep-all;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .mo-memo{font-size:9px;line-height:1.35;color:#5d554c;word-break:keep-all;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-  .hint{font-size:9px;color:#a39a90;margin:6px 0 0}
-  .foot{margin-top:10px;font-size:9px;color:#a39a90;text-align:right}
+  .mo-done{font-size:8px;line-height:1.3;color:#3f6b4c!important;font-weight:600;word-break:keep-all;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .mo-quote{margin-top:auto;font-size:7px;line-height:1.25;color:#8a8178!important;font-style:italic;word-break:keep-all;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .mo-memo{font-size:8.5px;line-height:1.3;color:#4a423a!important;word-break:keep-all;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .hint{font-size:8.5px;color:#8a8178!important;margin:5px 0 0}
+  .foot{margin-top:7px;font-size:8.5px;color:#8a8178!important;text-align:right}
   .print{position:fixed;right:14px;bottom:14px;border:0;border-radius:12px;padding:12px 16px;font-size:14px;font-weight:700;background:#2f2a25;color:#fff;box-shadow:0 6px 16px rgba(0,0,0,.18)}
-  @media print{.print{display:none}.wrap{padding:0}}
-  @media (max-width:760px){.top{flex-direction:column;align-items:flex-start}.kpis{flex-wrap:wrap}.wk{min-width:720px}.wrap{overflow-x:auto}}
-</style></head><body><div class="wrap">
+  @media screen{body{background:#efebe3!important;padding:12px 0}.fit{box-shadow:0 4px 18px rgba(0,0,0,.12);background:#fff!important}}
+  @media print{.print{display:none}body{padding:0!important}}
+</style></head><body>
+<div class="fit" style="${fitStyle}"><div class="wrap" id="sheet" style="${sheetStyle}">
   <div class="top">
     <div><h1>📚 ${esc(R.title)}</h1>
       <p class="sub">${R.from.replace(/-/g, '.')} ~ ${R.to.replace(/-/g, '.')} · 시급 ${won(S.settings.wage)}${best && best.seconds >= 60 ? ` · 가장 많이 한 날 ${dlabel(best.key)}(${wlabel(best.key)}) ${fmtDur(best.seconds)}` : ''}</p></div>
@@ -3530,13 +3605,16 @@
   <div class="legend">${legend}</div>
   ${body}
   <p class="foot">${keyOf(n)} ${hm(n.getTime())} · 공부메이트 StudyMate v${APP_VERSION}</p>
-</div>
+</div></div>
 <button class="print" onclick="window.print()">PDF로 저장</button>
 </body></html>`;
   }
   async function exportReport(kind) {
     const R = reportRange(kind);
-    const html = buildReportHtml(kind);
+    /* 먼저 지면 배율을 재고(숨은 창에서 A4 한 장에 맞게), 그 배율을 넣은 HTML 을 만든다 */
+    let fit = null;
+    try { fit = await measureReportFit(buildReportHtml(kind, null)); } catch (e) { fit = null; }
+    const html = buildReportHtml(kind, fit);
     const name = `공부메이트-${R.monthly ? '월간' : '주간'}리포트-${R.from}~${R.to}.pdf`;
     /* PC 앱: 바로 PDF 파일로 저장 */
     if (window.studymate && window.studymate.exportPdf) {
