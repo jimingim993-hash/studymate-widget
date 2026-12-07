@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, screen, nativeImage, Notificati
 const path = require('node:path');
 const fs = require('node:fs');
 
-const APP_VERSION = '1.5.1';
+const APP_VERSION = '1.5.2';
 
 const WIN_W = 400;
 const WIN_H = 740;
@@ -655,54 +655,116 @@ function showWindow() {
    '나중에'를 고르면 이번 실행 동안은 다시 묻지 않는다. */
 const RELEASE_API = 'https://api.github.com/repos/jimingim993-hash/studymate-widget/releases/latest';
 const EXE_UPDATE_MS = 6 * 60 * 60 * 1000;
-let exeUpdateState = 'idle';      // idle | asking | downloading | later
+let exeUpdateState = 'idle';      // idle | downloading | asking | ready | later
+let pendingSetup = null;          // 받아 둔 설치 파일 — '끌 때 업데이트'를 고르면 앱이 꺼질 때 설치한다
+
+/* v1.5.2 — 설치 파일은 앱이 '완전히' 꺼진 뒤에 돌려야 한다.
+   예전에는 끄자마자 설치를 시작해서, 아직 남아 있던 StudyMate 프로세스 때문에 설치가 실패(코드 2)하고
+   새 버전도 안 켜지는 일이 있었다. 이제 숨긴 PowerShell 도우미가
+   ① 이 앱의 StudyMate.exe 가 모두 끝날 때까지 기다리고(최대 60초, 남으면 강제 종료)
+   ② 조용히 설치하고(실패하면 3초 뒤 한 번 더)
+   ③ relaunch 면 설치가 실패해도 앱을 다시 켠다(새 버전 또는 기존 버전). 로그: %TEMP%\StudyMate-update.log */
+function psQuote(v) { return "'" + String(v).replace(/'/g, "''") + "'"; }
+function buildInstallerScript(setupFile, exePath, relaunch, logFile) {
+  return [
+    "$ErrorActionPreference = 'SilentlyContinue'",
+    `$setup = ${psQuote(setupFile)}`,
+    `$exe = ${psQuote(exePath)}`,
+    `$log = ${psQuote(logFile)}`,
+    "function L($m) { Add-Content -LiteralPath $log -Value ((Get-Date -Format s) + ' ' + $m) }",
+    "L 'start'",
+    "function Mine { Get-Process -Name StudyMate | Where-Object { $_.Path -eq $exe -or -not $_.Path } }",
+    "for ($i = 0; $i -lt 120 -and (Mine); $i++) { Start-Sleep -Milliseconds 500 }",
+    "if (Mine) { L 'force-stop'; Mine | Stop-Process -Force; Start-Sleep 2 }",
+    "$code = -1",
+    "for ($t = 0; $t -lt 2; $t++) {",
+    "  $p = Start-Process -FilePath $setup -ArgumentList '/S','/currentuser' -Wait -PassThru",
+    "  if ($p) { $code = $p.ExitCode }; L ('install exit=' + $code)",
+    "  if ($code -eq 0) { break }",
+    "  Start-Sleep 3; if (Mine) { Mine | Stop-Process -Force; Start-Sleep 2 }",
+    "}",
+    relaunch ? "Start-Process -FilePath $exe; L 'relaunched'" : "L 'no relaunch'",
+    "if ($code -eq 0) { Remove-Item -LiteralPath $setup -Force }"
+  ].join('\r\n');
+}
+function runInstallerAfterExit(setupFile, relaunch) {
+  const { spawn } = require('node:child_process');
+  const logFile = path.join(app.getPath('temp'), 'StudyMate-update.log');
+  const script = buildInstallerScript(setupFile, process.execPath, relaunch, logFile);
+  const encoded = Buffer.from(script, 'utf16le').toString('base64');
+  spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+    '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+}
+
+/* v1.5.2 — 새 버전이 나오면 묻지 않고 뒤에서 미리 받아 두고, 다 받은 뒤에 한 번만 묻는다.
+   '지금 업데이트' → 잠깐 꺼졌다가 새 버전으로 다시 켜진다.
+   '끌 때 업데이트' → 공부를 방해하지 않고, 앱을 끌 때 조용히 설치한다(다음에 켜면 새 버전). */
 async function checkExeUpdate() {
-  if (!app.isPackaged || exeUpdateState !== 'idle') return;
+  if (!app.isPackaged || (exeUpdateState !== 'idle' && exeUpdateState !== 'later')) return;
   const res = await net.fetch(RELEASE_API, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'StudyMate-Updater' } });
   if (!res.ok) return;
   const rel = await res.json();
   const latest = String((rel && rel.tag_name) || '').replace(/^v/, '');
   if (!/^\d+\.\d+\.\d+$/.test(latest) || compareVersion(latest, APP_VERSION) <= 0) return;
+  if (pendingSetup && pendingSetup.version === latest) return;   // 이미 받아 두고 끌 때 설치 대기 중
   const portable = !!process.env.PORTABLE_EXECUTABLE_FILE;
   const setup = (rel.assets || []).find((a) => a && a.name === `StudyMate-Setup-${latest}.exe`);
   const { dialog, shell } = require('electron');
-  exeUpdateState = 'asking';
-  const r = await dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, {
-    type: 'info',
-    title: '공부메이트 업데이트',
-    message: `새 버전 v${latest} 이 나왔어요`,
-    detail: portable || !setup
-      ? `지금 쓰는 버전은 v${APP_VERSION} 이에요. 다운로드 페이지를 열까요?`
-      : `지금 쓰는 버전은 v${APP_VERSION} 이에요.\n지금 업데이트하면 잠깐 꺼졌다가 새 버전으로 다시 켜져요. 공부 기록은 그대로예요.`,
-    buttons: portable || !setup ? ['다운로드 페이지 열기', '나중에'] : ['지금 업데이트', '나중에'],
-    defaultId: 0, cancelId: 1, noLink: true
-  });
-  if (r.response !== 0) { exeUpdateState = 'later'; return; }
+  const parent = () => (win && !win.isDestroyed() ? win : undefined);
   if (portable || !setup) {
-    shell.openExternal(rel.html_url || 'https://github.com/jimingim993-hash/studymate-widget/releases/latest');
+    if (exeUpdateState === 'later') return;
+    exeUpdateState = 'asking';
+    const r = await dialog.showMessageBox(parent(), {
+      type: 'info', title: '공부메이트 업데이트', message: `새 버전 v${latest} 이 나왔어요`,
+      detail: `지금 쓰는 버전은 v${APP_VERSION} 이에요. 다운로드 페이지를 열까요?`,
+      buttons: ['다운로드 페이지 열기', '나중에'], defaultId: 0, cancelId: 1, noLink: true
+    });
+    if (r.response === 0) shell.openExternal(rel.html_url || 'https://github.com/jimingim993-hash/studymate-widget/releases/latest');
     exeUpdateState = 'later';
     return;
   }
   exeUpdateState = 'downloading';
+  const file = path.join(app.getPath('temp'), `StudyMate-Setup-${latest}.exe`);
   try {
-    const file = path.join(app.getPath('temp'), `StudyMate-Setup-${latest}.exe`);
-    const dl = await net.fetch(setup.browser_download_url, { headers: { 'User-Agent': 'StudyMate-Updater' } });
-    if (!dl.ok) throw new Error('HTTP ' + dl.status);
-    const buf = Buffer.from(await dl.arrayBuffer());
-    if (setup.size && buf.length !== setup.size) throw new Error('크기가 맞지 않아요');
-    fs.writeFileSync(file, buf);
-    /* 조용히 덮어 설치(/S, 사용자 계정) → 설치가 끝나면 새 버전을 켠다(--force-run) */
-    const { spawn } = require('node:child_process');
-    spawn(file, ['/S', '/currentuser', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
-    quitApp();
+    const have = setup.size && fs.existsSync(file) && fs.statSync(file).size === setup.size;
+    if (!have) {
+      const dl = await net.fetch(setup.browser_download_url, { headers: { 'User-Agent': 'StudyMate-Updater' } });
+      if (!dl.ok) throw new Error('HTTP ' + dl.status);
+      const buf = Buffer.from(await dl.arrayBuffer());
+      if (setup.size && buf.length !== setup.size) throw new Error('크기가 맞지 않아요');
+      fs.writeFileSync(file, buf);
+    }
   } catch (err) {
     exeUpdateState = 'idle';
-    console.error('[studymate] exe 업데이트 실패', err);
-    dialog.showMessageBox(win && !win.isDestroyed() ? win : undefined, {
-      type: 'warning', title: '공부메이트 업데이트', message: '업데이트를 받지 못했어요',
-      detail: '인터넷 연결을 확인해 주세요. 다음에 다시 물어볼게요.', buttons: ['확인'], noLink: true
-    }).catch(() => {});
+    console.error('[studymate] exe 업데이트 받기 실패 — 다음 확인 때 다시 시도', err);
+    return;
   }
+  pendingSetup = { version: latest, file };
+  exeUpdateState = 'asking';
+  const r = await dialog.showMessageBox(parent(), {
+    type: 'info', title: '공부메이트 업데이트', message: `새 버전 v${latest} 준비 완료`,
+    detail: `지금 쓰는 버전은 v${APP_VERSION} 이에요. 공부 기록은 그대로예요.\n` +
+      '지금 업데이트하면 잠깐 꺼졌다가 새 버전으로 다시 켜져요.\n' +
+      "'끌 때 업데이트'를 누르면 앱을 끌 때 조용히 설치돼요.",
+    buttons: ['지금 업데이트', '끌 때 업데이트'], defaultId: 0, cancelId: 1, noLink: true
+  });
+  if (r.response === 0) {
+    pendingSetup = null;
+    exeUpdateState = 'ready';
+    runInstallerAfterExit(file, true);
+    quitApp();
+  } else {
+    exeUpdateState = 'later';
+  }
+}
+
+/* '끌 때 업데이트'로 받아 둔 설치 파일 — 앱이 꺼질 때 한 번만 돌린다(다시 켜지는 않음) */
+function installPendingOnQuit() {
+  if (!pendingSetup || process.platform !== 'win32') return;
+  const { file } = pendingSetup;
+  pendingSetup = null;
+  try { if (fs.existsSync(file)) runInstallerAfterExit(file, false); }
+  catch (err) { console.error('[studymate] 끌 때 업데이트 실패', err); }
 }
 
 function quitApp() {
@@ -932,6 +994,6 @@ if (!gotLock) {
     app.on('activate', () => { if (!win) createWindow(); else showWindow(); });
   });
 
-  app.on('before-quit', () => { quitting = true; flushPendingData(); saveState(); });
+  app.on('before-quit', () => { quitting = true; flushPendingData(); saveState(); installPendingOnQuit(); });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') { quitting = true; app.quit(); } });
 }
