@@ -11,8 +11,8 @@
     "start": "electron .",
     "dist": "electron-builder --win portable nsis --publish never",
     "pack": "electron-builder --dir",
-    "verify": "node tools/verify-embed.mjs && node tools/test-quotes.mjs && node tools/test-main-load.mjs && node tools/test-todo-delete.mjs",
-    "postinstall": "node tools/verify-embed.mjs && node tools/test-quotes.mjs && node tools/test-main-load.mjs && node tools/test-todo-delete.mjs"
+    "verify": "node tools/verify-embed.mjs && node tools/test-quotes.mjs && node tools/test-main-load.mjs && node tools/test-todo-delete.mjs && node tools/test-mode-sync.mjs",
+    "postinstall": "node tools/verify-embed.mjs && node tools/test-quotes.mjs && node tools/test-main-load.mjs && node tools/test-todo-delete.mjs && node tools/test-mode-sync.mjs"
   },
   "devDependencies": {
     "electron": "^32.2.7",
