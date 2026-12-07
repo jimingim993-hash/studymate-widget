@@ -77,10 +77,10 @@ need(/\.sheet-head b\{[\s\S]{0,200}?-webkit-app-region:no-drag !important/.test(
   '.sheet-head b(제목)이 드래그 영역에서 빠지지 않았어요');
 need(/\.sheet-head \.spacer\{[^}]*?-webkit-app-region:drag/.test(css),
   '.sheet-head .spacer 가 창 이동(drag) 영역이 아니에요');
-need((html.match(/<b data-close="1">/g) || []).length === 5,
-  'app/index.html 의 5개 시트(학기·꾸미기·설정·사용법·오류 제보) 제목(<b>)에 data-close="1" 이 붙지 않았어요');
-need((html.match(/class="x" data-close="1"/g) || []).length === 5,
-  'app/index.html 의 5개 시트(학기·꾸미기·설정·사용법·오류 제보)에 닫기(✕) 버튼이 없어요');
+need((html.match(/<b data-close="1">/g) || []).length === 6,
+  'app/index.html 의 6개 시트(학기·꾸미기·설정·사용법·오류 제보·모드) 제목(<b>)에 data-close="1" 이 붙지 않았어요');
+need((html.match(/class="x" data-close="1"/g) || []).length === 6,
+  'app/index.html 의 6개 시트(학기·꾸미기·설정·사용법·오류 제보·모드)에 닫기(✕) 버튼이 없어요');
 need(/function sheetsOpen\(\)/.test(js) && js.includes("e.key === 'Escape'"),
   'app/app.js 에 Escape 로 시트 닫기가 없어요');
 need(/closest\('\[data-close\]'\)/.test(js),
@@ -194,6 +194,40 @@ for (const [key, label, file] of CHAR_LIST) {
 need((js.match(/img: 'assets\/char-[a-z-]+\.png'/g) || []).length === 9,
   'app/app.js 의 기본 캐릭터가 아홉이 아니에요');
 
+
+/* v1.5.0 — 공부 모드 6종 · 모드별 디자인 · 사진 두 장 · 내 글꼴 · 미니 탭 순공 */
+for (const id of ['modeList', 'modeBtn', 'modeChip', 'modeNow', 'panel-school', 'panel-job', 'panel-exam', 'panel-work', 'charFile2', 'fontFile', 'miniInfo']) {
+  need(html.includes(`id="${id}"`), `app/index.html 에 v1.5.0 요소 #${id} 가 없어요`);
+}
+for (const tab of ['school', 'job', 'exam', 'work']) {
+  need(html.includes(`data-tab="${tab}"`), `app/index.html 의 탭에 ${tab} 이 없어요 (v1.5.0)`);
+}
+need(js.includes('const MODES = {') && js.includes('worker:') && js.includes("job: { name: '취준생'"),
+  'app/app.js 에 6개 모드(MODES)가 없어요');
+need(js.includes('function defaultModeData(') && js.includes('function normModeData('),
+  'app/app.js 에 모드 자료 기본값/정리(defaultModeData·normModeData)가 없어요');
+need(/modeData:\s*\(typeof defaultModeData/.test(js), 'app/app.js DEFAULT() 에 modeData 가 없어요');
+need(js.includes('out.modeData = mergedM'), 'app/app.js 기기 간 합치기(unionStates)에 모드 자료가 빠졌어요');
+need(js.includes("customChar: ''") && js.includes("customChar2: ''") && js.includes('applyCustomChar2File'),
+  'app/app.js 에 사진 두 장(customChar2)이 없어요');
+need(js.includes("key === 'custom2'") && css.includes('.char2'), 'app/app.js·styles.css 에 사진 두 장 애니메이션이 없어요');
+need(js.includes('applyFontFile') && js.includes('loadStoredFont') && js.includes('indexedDB'),
+  'app/app.js 에 내 글꼴 업로드(applyFontFile·IndexedDB)가 없어요');
+need(js.includes('function streakDays(') && js.includes('연속 ${n}일'), 'app/app.js 에 연속 ○일 배지가 없어요');
+need(js.includes('renderModeNow') && js.includes('miniInfo'), 'app/app.js 에 미니 탭 순공시간/수업 수가 없어요');
+need(js.includes('open.neis.go.kr') && js.includes('mealServiceDietInfo') && js.includes('인증키'),
+  'app/app.js 에 나이스 급식 연동(공개 API·키 안내)이 없어요');
+need(js.includes('function modeTick(') && js.includes('면접'), 'app/app.js 에 면접 1시간 전 알림이 없어요');
+need(js.includes('function renderExamPanel(') && js.includes('가장 약한 과목'),
+  'app/app.js 에 모의고사 등락·약점 표시가 없어요');
+need(js.includes('function renderWorkPanel(') && js.includes('퇴근까지'),
+  'app/app.js 에 직장인 퇴근 카운트다운이 없어요');
+for (const m of ['college', 'high', 'job', 'exam', 'worker']) {
+  need(css.includes(`html[data-mode="${m}"]`), `app/styles.css 에 ${m} 모드 전용 디자인이 없어요`);
+}
+need(js.includes("const MODE_ACCENT =") && js.includes('accentPreset'),
+  'app/app.js 에 모드별 기본 색 프리셋이 없어요');
+
 /* v1.4.10 — app.js 가 문법 오류 없이 읽히는지 (한 글자 실수로 앱 전체가 멈추지 않게) */
 try { new Function(js); } catch (e) { errors.push('app/app.js 에 문법 오류가 있어요: ' + e.message); }
 
@@ -202,4 +236,4 @@ if (errors.length) {
   errors.forEach((e) => console.error('  · ' + e));
   process.exit(1);
 }
-console.log(`OK — v${version} (과목 탭·하위 할 일·학기·공부 명언 366선·시트 뒤로가기·강제 다크 차단·기본 캐릭터 9종) 화면이 exe 안에 그대로 들어갑니다.`);
+console.log(`OK — v${version} (6개 공부 모드·모드별 디자인·사진 두 장·내 글꼴·미니 탭 순공·과목/할 일/명언 366선) 화면이 exe 안에 그대로 들어갑니다.`);

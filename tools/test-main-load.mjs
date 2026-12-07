@@ -22,7 +22,7 @@ import path from 'node:path';
 
 const MAIN = path.resolve(import.meta.dirname, '..', 'electron', 'main.js');
 const REMOTE = 'https://jimingim993-hash.github.io/studymate-widget/';
-const APP_VERSION = '1.4.30';
+const APP_VERSION = '1.5.0';
 /* '더 새 웹 버전' 표본 — 버전을 올릴 때마다 손대지 않게 APP_VERSION 다음 패치로 만든다 */
 const NEWER = APP_VERSION.replace(/^(\d+)\.(\d+)\.(\d+)$/, (m, a, b, c) => `${a}.${b}.${Number(c) + 1}`);
 

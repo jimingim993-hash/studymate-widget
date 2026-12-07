@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.30';
+  const APP_VERSION = '1.5.0';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -35,7 +35,8 @@
     peach:    { name: '복숭아', main: '#E8A98F', deep: '#B0684C' },
     lavender: { name: '라벤더', main: '#A79BD1', deep: '#6E5FA0' },
     sky:      { name: '하늘',   main: '#86AFCB', deep: '#4E7F9F' },
-    gold:     { name: '골드',   main: '#D9A441', deep: '#98701F' }
+    gold:     { name: '골드',   main: '#D9A441', deep: '#98701F' },
+    teal:     { name: '청록',   main: '#63A79D', deep: '#3F7C74' }
   };
   /* 배지 문구 — 'D-day'는 고정 글자가 아니라 설정의 D-day 날짜로 매일 계산한다 (v1.4.13)
      (예전 프리셋 '기말 D-8' 은 날짜가 지나도 그대로라 아래 '오늘 번 돈'의 D-day 와 어긋났다) */
@@ -486,9 +487,20 @@
 
   function charMarkup(key) {
     /* 내가 올린 사진 (v1.4.20) — data URL 이 없거나 깨졌으면 기본 캐릭터로 */
+    const okImg = (src) => /^data:image\/(png|jpeg|webp|gif);base64,/.test(src || '');
+    /* 사진 두 장 (v1.5.0) — 두 장을 넣으면 번갈아 움직이는 애니메이션 */
+    if (key === 'custom2') {
+      const a = (S && S.settings && S.settings.customChar) || '';
+      const b = (S && S.settings && S.settings.customChar2) || '';
+      if (okImg(a) && okImg(b)) {
+        return `<span class="char2"><img class="char-photo" src="${a}" alt="내 캐릭터 1" draggable="false"><img class="char-photo" src="${b}" alt="내 캐릭터 2" draggable="false"></span>`;
+      }
+      if (okImg(a)) return `<img class="char-photo" src="${a}" alt="내 캐릭터">`;
+      key = CHARACTER_DEFAULT;
+    }
     if (key === 'custom') {
       const src = (S && S.settings && S.settings.customChar) || '';
-      if (/^data:image\/(png|jpeg|webp|gif);base64,/.test(src)) {
+      if (okImg(src)) {
         return `<img class="char-photo" src="${src}" alt="내 캐릭터">`;
       }
       key = CHARACTER_DEFAULT;
@@ -776,7 +788,8 @@
     catch (e) { toast((e && e.message) || '사진을 줄이지 못했어요'); return false; }
     S.settings.customChar = data;
     S.settings.customCharAt = Date.now();   // 기기 간 합치기에서 '누가 나중에 올렸나' (v1.4.20)
-    S.settings.character = 'custom';
+    /* 두 번째 사진이 있으면 두 장 애니메이션 그대로, 없으면 한 장 */
+    S.settings.character = S.settings.customChar2 ? 'custom2' : 'custom';
     save(true);
     refreshAll();
     renderDeco();
@@ -786,15 +799,50 @@
     scheduleSyncPush();
     return true;
   }
+  /* 두 번째 사진 (v1.5.0) — 두 장을 넣으면 번갈아 움직여요 */
+  async function applyCustomChar2File(file) {
+    if (!S.settings.customChar) { toast('먼저 첫 번째 사진을 올려 주세요'); return false; }
+    let img;
+    try { img = await readImageFile(file); }
+    catch (e) { toast((e && e.message) || '사진을 열지 못했어요'); return false; }
+    let data = '';
+    try { data = imageToCharDataURL(img); }
+    catch (e) { toast((e && e.message) || '사진을 줄이지 못했어요'); return false; }
+    S.settings.customChar2 = data;
+    S.settings.customChar2At = Date.now();
+    S.settings.character = 'custom2';
+    save(true);
+    refreshAll();
+    renderDeco();
+    toast('두 번째 사진을 넣었어요 · 이제 번갈아 움직여요');
+    scheduleSyncPush();
+    return true;
+  }
   function removeCustomChar() {
-    if (!(S.settings.customChar || S.settings.character === 'custom')) { toast('지울 내 이미지가 없어요'); return; }
+    if (!(S.settings.customChar || S.settings.customChar2 || S.settings.character === 'custom' || S.settings.character === 'custom2')) {
+      toast('지울 내 이미지가 없어요'); return;
+    }
     delete S.settings.customChar;
+    delete S.settings.customChar2;
     S.settings.customCharAt = Date.now();   // 지운 시각 — 다른 기기의 사진이 되살아나지 않게
-    if (S.settings.character === 'custom') S.settings.character = CHARACTER_DEFAULT;
+    S.settings.customChar2At = Date.now();
+    if (S.settings.character === 'custom' || S.settings.character === 'custom2') S.settings.character = CHARACTER_DEFAULT;
     save(true);
     refreshAll();
     renderDeco();
     toast('내 이미지를 지웠어요');
+    scheduleSyncPush();
+  }
+  /* 두 번째 사진만 지우기 */
+  function removeCustomChar2() {
+    if (!S.settings.customChar2) { toast('지울 두 번째 사진이 없어요'); return; }
+    delete S.settings.customChar2;
+    S.settings.customChar2At = Date.now();
+    if (S.settings.character === 'custom2') S.settings.character = S.settings.customChar ? 'custom' : CHARACTER_DEFAULT;
+    save(true);
+    refreshAll();
+    renderDeco();
+    toast('두 번째 사진을 지웠어요');
     scheduleSyncPush();
   }
 
@@ -831,8 +879,15 @@
         badge: '오늘도 화이팅',
         accent: 'sage',
         dayStart: 7,      // 하루 경계 시각 — 이 시각 전까지는 전날 '공부일'로 이어진다
-        quotePick: null   // { day: 'YYYY-MM-DD', n: 0 } — 그날만 적용되는 ↻ 선택
+        quotePick: null,  // { day: 'YYYY-MM-DD', n: 0 } — 그날만 적용되는 ↻ 선택
+        /* v1.5.0 — 공부 모드 · 내 사진 두 장 */
+        mode: 'general',
+        modeChosen: false,
+        customChar2: '',
+        customChar2At: 0,
+        accentPreset: true   // 모드에 어울리는 기본 색을 쓴다 (직접 고르면 false)
       },
+      modeData: (typeof defaultModeData === 'function' ? defaultModeData() : {}),
       terms: { [seed.id]: seed },
       activeTerm: seed.id,
       memos: [],
@@ -1061,12 +1116,27 @@
       ? Number(raw.updatedAt) : 0;
     base.settings = Object.assign(base.settings, raw.settings || {});
     /* 내가 올린 사진 (v1.4.20) — data URL 모양이 아니거나 너무 크면 버린다 */
-    const cc = base.settings.customChar;
-    if (typeof cc !== 'string' || !/^data:image\/(png|jpeg|webp|gif);base64,/.test(cc) || cc.length > CUSTOM_CHAR_MAX_CHARS * 1.6) {
-      delete base.settings.customChar;
+    const okCharImg = (v) => typeof v === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,/.test(v) && v.length <= CUSTOM_CHAR_MAX_CHARS * 1.6;
+    if (!okCharImg(base.settings.customChar)) delete base.settings.customChar;
+    if (!okCharImg(base.settings.customChar2)) delete base.settings.customChar2;
+    base.settings.customChar2At = Number(base.settings.customChar2At) || 0;
+    /* v1.5.0 — 모드 */
+    if (!isKnownMode(base.settings.mode)) base.settings.mode = 'general';
+    if (raw.settings && raw.settings.accentPreset === undefined) {
+      const want = MODE_ACCENT[base.settings.mode] || 'sage';
+      base.settings.accentPreset = !(raw.settings.accent && raw.settings.accent !== want);
     }
+    base.settings.accentPreset = base.settings.accentPreset !== false;
+    base.settings.modeChosen = !!base.settings.modeChosen || base.settings.mode !== 'general';
     if (base.settings.character === 'custom' && !base.settings.customChar) base.settings.character = CHARACTER_DEFAULT;
-    if (base.settings.character !== 'custom' && !CHARACTERS[base.settings.character]) base.settings.character = CHARACTER_DEFAULT;
+    if (base.settings.character === 'custom2' && !(base.settings.customChar && base.settings.customChar2)) {
+      base.settings.character = base.settings.customChar ? 'custom' : CHARACTER_DEFAULT;
+    }
+    if (base.settings.character !== 'custom' && base.settings.character !== 'custom2' && !CHARACTERS[base.settings.character]) {
+      base.settings.character = CHARACTER_DEFAULT;
+    }
+    /* 모드별 자료 (v1.5.0) — 예전 저장에는 없으므로 기본값으로 채운다 */
+    base.modeData = normModeData(raw.modeData);
     /* 설정을 마지막으로 바꾼 시각 (v1.4.8) — 동기화 때 더 나중에 바꾼 기기의 설정을 쓴다 */
     base.settingsAt = Number(raw.settingsAt) || 0;
     /* v1.4.13 — 날짜를 박아 둔 배지('기말 D-8')는 자동 D-day 로 */
@@ -1202,16 +1272,28 @@
 
   function renderDeco() {
     const list = $('charList');
-    /* 올린 사진이 있으면 기본 캐릭터 옆에 한 칸 더 (v1.4.20) */
+    /* 올린 사진이 있으면 기본 캐릭터 옆에 한 칸 더 (v1.4.20)
+       두 번째까지 올리면 두 칸이 되고, 둘을 함께 고르면 번갈아 움직인다 (v1.5.0) */
     const customOn = S.settings.character === 'custom' && !!S.settings.customChar;
+    const custom2On = S.settings.character === 'custom2' && !!S.settings.customChar2;
     list.innerHTML = Object.keys(CHARACTERS).map(k =>
       `<button data-char="${k}" class="${k === S.settings.character ? 'on' : ''}" title="${escapeAttr(CHARACTERS[k].title || CHARACTERS[k].name)}">
         ${charMarkup(k)}<span>${CHARACTERS[k].name}</span></button>`).join('')
       + (S.settings.customChar
         ? `<button data-char="custom" class="char-custom ${customOn ? 'on' : ''}" title="내 사진으로 공부하기">
             ${charMarkup('custom')}<span>내 사진</span>
-            <i class="char-del" data-char-del="1" role="button" aria-label="내 사진 지우기" title="내 사진 지우기">×</i>
+            <i class="char-del" role="button" aria-label="내 사진 지우기" title="내 사진 지우기">×</i>
           </button>`
+        : '')
+      + (S.settings.customChar2 && S.settings.customChar
+        ? `<button data-char="custom2" class="char-custom ${custom2On ? 'on' : ''}" title="내 사진 두 장을 번갈아 움직이기">
+            ${charMarkup('custom2')}<span>사진 2장</span>
+            <i class="char-del" data-char-del="2" role="button" aria-label="두 번째 사진 지우기" title="두 번째 사진 지우기">×</i>
+          </button>`
+        : '')
+      + (S.settings.customChar && !S.settings.customChar2
+        ? `<button type="button" class="char-add" data-char-upload2="1" title="두 번째 사진 올리기">
+            <span class="char-add-plus">＋</span><span>두 번째 사진</span></button>`
         : '')
       + `<button type="button" class="char-add${S.settings.customChar ? ' wide' : ''}" data-char-upload="1" title="내 사진 올리기">
           <span class="char-add-plus">＋</span><span>내 이미지 올리기</span></button>`;
@@ -1221,14 +1303,18 @@
       `<button data-badge="${escapeAttr(b)}" class="${b === S.settings.badge ? 'on' : ''}">${escapeHTML(badgeLabel(b))}</button>`).join('');
     if ($('charCustomHint')) {
       $('charCustomHint').textContent = S.settings.customChar
-        ? '사진을 바꾸려면 [내 이미지 올리기]를, 지우려면 [내 사진] 칸의 × 를 눌러요. (배경은 자동으로 지워 줘요)'
-        : '사진을 올리면 배경을 자동으로 지워서 캐릭터만 깔끔하게 띄워 줘요. (최대 256×256)';
+        ? (S.settings.customChar2
+          ? '사진 두 장을 번갈아 움직여요. 지우려면 사진 칸의 ×, 바꾸려면 [내 이미지 올리기]를 눌러요.'
+          : '사진을 한 장 더 올리면 두 장이 번갈아 움직여요. 배경은 자동으로 지워 줘요.')
+        : '사진을 올리면 배경을 자동으로 지워서 캐릭터만 깔끔하게 띄워 줘요. (최대 256×256) 한 장 더 올리면 두 장이 번갈아 움직여요.';
     }
+    renderFontRow();
     $('badgeCustom').value = BADGE_PRESETS.includes(S.settings.badge) ? '' : S.settings.badge;
     if ($('badgeCustom')) $('badgeCustom').placeholder = '직접 쓰기 (날짜는 📅 D-day 자동을 골라 주세요)';
     $('colorList').innerHTML = Object.keys(ACCENTS).map(k =>
       `<button data-accent="${k}" class="${k === S.settings.accent ? 'on' : ''}"
-        style="background:${ACCENTS[k].main}" title="${ACCENTS[k].name}"></button>`).join('');
+        style="background:${ACCENTS[k].main}" title="${ACCENTS[k].name}"></button>`).join('')
+      + `<button type="button" class="accent-auto${S.settings.accentPreset ? ' on' : ''}" id="accentAuto" title="모드에 어울리는 색으로">모드 색</button>`;
     applyCharacter();
   }
 
@@ -1328,6 +1414,7 @@
 
     renderQuote();
     renderSubjectTab();
+    renderModeNow();
   }
 
   /* ─────────────── 과목 탭 · 과목별 할 일 · 학기 관리 ─────────────── */
@@ -2058,6 +2145,7 @@
     }
     if (studyKey() !== currentCalKey || todayKey() !== currentTodayKey) syncCalendarDate();
     notiTick(nowMs);
+    modeTick(nowMs);
   }
 
   /* 달력이 따라가는 날짜는 '공부일'(studyKey)이다 — 자정이 지나도 경계 시각(기본 오전 7시) 전에는
@@ -2141,16 +2229,27 @@
 
   /* ─────────────── 탭 ─────────────── */
   function switchTab(tab) {
-    activeTab = tab;
+    /* 모드마다 보이는 탭이 다르다 (v1.5.0) — 숨은 탭으로는 넘어가지 않는다 */
+    const tabs = modeTabs();
+    const name = tabs.includes(tab) ? tab : tabs[0];
+    const all = ['cal', 'memo', 'subject', 'goal', 'school', 'job', 'exam', 'work'];
+    activeTab = name;
     lastCalRender = Date.now();
-    [...$('tabs').querySelectorAll('button')].forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-    ['cal', 'memo', 'subject', 'goal'].forEach(t => $('panel-' + t).classList.toggle('on', t === tab));
-    const idx = ['cal', 'memo', 'subject', 'goal'].indexOf(tab);
-    $('tabInk').style.left = idx * 25 + '%';
-    if (tab === 'cal') renderCalendar();
-    if (tab === 'memo') renderMemos();
-    if (tab === 'subject') renderSubjectTab(true);
-    if (tab === 'goal') renderGoals();
+    [...$('tabs').querySelectorAll('button')].forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+    all.forEach(t => { const p = $('panel-' + t); if (p) p.classList.toggle('on', t === name); });
+    const vis = [...$('tabs').querySelectorAll('button')].filter(b => !b.hidden);
+    const n = Math.max(1, vis.length);
+    const idx = Math.max(0, vis.findIndex(b => b.dataset.tab === name));
+    $('tabInk').style.width = (100 / n) + '%';
+    $('tabInk').style.left = (idx * (100 / n)) + '%';
+    if (name === 'cal') renderCalendar();
+    if (name === 'memo') renderMemos();
+    if (name === 'subject') renderSubjectTab(true);
+    if (name === 'goal') renderGoals();
+    if (name === 'school') renderSchoolPanel();
+    if (name === 'job') renderJobPanel();
+    if (name === 'exam') renderExamPanel();
+    if (name === 'work') renderWorkPanel();
   }
 
   /* ─────────────── 캘린더 ─────────────── */
@@ -2376,23 +2475,24 @@
 
   /* ─────────────── 시트 ─────────────── */
   function openSheet(name) {
-    ['deco', 'settings', 'guide', 'term', 'bug'].forEach(n => $('sheet-' + n).classList.toggle('open', n === name));
+    ['deco', 'settings', 'guide', 'term', 'bug', 'mode'].forEach(n => $('sheet-' + n).classList.toggle('open', n === name));
     [...$('menu').querySelectorAll('[data-nav]')].forEach(b => b.classList.toggle('on', b.dataset.nav === name));
     /* v1.4.28 — 시트가 열려 있는 동안 홈 상단 바·히어로의 창 이동 영역을 끈다 (styles.css html.sheet-open) */
     document.documentElement.classList.add('sheet-open');
     if (name === 'deco') renderDeco();
+    if (name === 'mode') renderModeList();
     if (name === 'settings') renderSettings();
     if (name === 'term') renderTerm();
     if (name === 'bug') renderBugInfo();
   }
   function closeSheets() {
-    ['deco', 'settings', 'guide', 'term', 'bug'].forEach(n => $('sheet-' + n).classList.remove('open'));
+    ['deco', 'settings', 'guide', 'term', 'bug', 'mode'].forEach(n => $('sheet-' + n).classList.remove('open'));
     [...$('menu').querySelectorAll('[data-nav]')].forEach(b => b.classList.toggle('on', b.dataset.nav === 'home'));
     document.documentElement.classList.remove('sheet-open');
   }
   /* 지금 열려 있는 시트가 있는가 (Escape·머리줄 클릭 처리에 쓴다) */
   function sheetsOpen() {
-    return ['deco', 'settings', 'guide', 'term', 'bug'].some(n => {
+    return ['deco', 'settings', 'guide', 'term', 'bug', 'mode'].some(n => {
       const el = $('sheet-' + n);
       return !!(el && el.classList.contains('open'));
     });
@@ -2609,6 +2709,30 @@
       applyTheme(); save(true); renderDeco();
     });
 
+    // 공부 모드 (v1.5.0)
+    const openMode = (e) => { if (e) e.preventDefault(); openModeSheet(); };
+    if ($('modeBtn')) $('modeBtn').addEventListener('click', openMode);
+    if ($('modeChip')) $('modeChip').addEventListener('click', openMode);
+    if ($('modeOpenBtn')) $('modeOpenBtn').addEventListener('click', openMode);
+    if ($('modeLater')) $('modeLater').addEventListener('click', () => {
+      S.settings.modeChosen = true; save(true); closeSheets();
+      toast('모드는 위쪽 [모드]나 설정에서 언제든 바꿀 수 있어요');
+    });
+    if ($('modeList')) $('modeList').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-mode]');
+      if (b) setMode(b.dataset.mode);
+    });
+    bindModePanels();
+
+    // 내 글꼴 (v1.5.0)
+    if ($('fontPick')) $('fontPick').addEventListener('click', () => { const f = $('fontFile'); if (f) f.click(); });
+    if ($('fontFile')) $('fontFile').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (f) await applyFontFile(f);
+    });
+    if ($('fontClear')) $('fontClear').addEventListener('click', removeFont);
+
     // 접기
     $('foldBtn').addEventListener('click', toggleCollapse);
     $('miniOpen').addEventListener('click', toggleCollapse);
@@ -2665,7 +2789,7 @@
     bindNoti();
     bindTimelapse();
     // 머리줄의 빈 곳(왼쪽 여백·제목 옆)을 눌러도 닫힌다 — 창 이동용 .spacer 만 그대로 둔다
-    ['deco', 'settings', 'guide', 'term', 'bug'].forEach(n => {
+    ['deco', 'settings', 'guide', 'term', 'bug', 'mode'].forEach(n => {
       const head = document.querySelector('#sheet-' + n + ' .sheet-head');
       if (!head) return;
       head.addEventListener('click', (e) => {
@@ -2767,7 +2891,13 @@
     // 꾸미기
     $('charList').addEventListener('click', (e) => {
       const del = e.target.closest('[data-char-del]');
-      if (del) { e.preventDefault(); e.stopPropagation(); removeCustomChar(); return; }
+      if (del) {
+        e.preventDefault(); e.stopPropagation();
+        if (del.dataset.charDel === '2') removeCustomChar2(); else removeCustomChar();
+        return;
+      }
+      const up2 = e.target.closest('[data-char-upload2]');
+      if (up2) { e.preventDefault(); const f = $('charFile2'); if (f) f.click(); return; }
       const up = e.target.closest('[data-char-upload]');
       if (up) { e.preventDefault(); const f = $('charFile'); if (f) f.click(); return; }
       const b = e.target.closest('[data-char]');
@@ -2780,6 +2910,11 @@
       const f = e.target.files && e.target.files[0];
       e.target.value = '';          // 같은 사진을 다시 골라도 동작하게
       if (f) await applyCustomCharFile(f);
+    });
+    if ($('charFile2')) $('charFile2').addEventListener('change', async (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (f) await applyCustomChar2File(f);
     });
     $('badgeList').addEventListener('click', (e) => {
       const b = e.target.closest('[data-badge]');
@@ -2795,9 +2930,17 @@
       [...$('badgeList').children].forEach(c => c.classList.toggle('on', c.dataset.badge === S.settings.badge));
     });
     $('colorList').addEventListener('click', (e) => {
+      if (e.target.closest('#accentAuto')) {
+        S.settings.accentPreset = true;
+        S.settings.accent = MODE_ACCENT[S.settings.mode] || 'sage';
+        applyAccent(); save(true); renderDeco();
+        toast('모드에 어울리는 색으로 바꿨어요');
+        return;
+      }
       const b = e.target.closest('[data-accent]');
       if (!b) return;
       S.settings.accent = b.dataset.accent;
+      S.settings.accentPreset = false;   // 직접 고른 색은 모드를 바꿔도 그대로 (v1.5.0)
       applyAccent(); save(true); renderDeco();
     });
 
@@ -4498,7 +4641,36 @@
     out.settings = out.settings || {};
     if (pickChar) out.settings.customChar = pickChar; else delete out.settings.customChar;
     if (pickAt) out.settings.customCharAt = pickAt;
+    /* 두 번째 사진도 같은 규칙 (v1.5.0) */
+    const b2At = Number(bSet.customChar2At) || 0;
+    const o2At = Number(oSet.customChar2At) || 0;
+    const b2Char = typeof bSet.customChar2 === 'string' ? bSet.customChar2 : '';
+    const o2Char = typeof oSet.customChar2 === 'string' ? oSet.customChar2 : '';
+    const pick2 = o2At > b2At ? o2Char : (b2At > o2At ? b2Char : (b2Char || o2Char));
+    if (pick2) out.settings.customChar2 = pick2; else delete out.settings.customChar2;
+    if (Math.max(b2At, o2At)) out.settings.customChar2At = Math.max(b2At, o2At);
+    if (out.settings.character === 'custom2' && !(out.settings.customChar && out.settings.customChar2)) {
+      out.settings.character = out.settings.customChar ? 'custom' : CHARACTER_DEFAULT;
+    }
+    if (!(typeof MODES !== 'undefined' && MODES[out.settings.mode])) {
+      out.settings.mode = (typeof MODES !== 'undefined' && MODES[bSet.mode]) ? bSet.mode : 'general';
+    }
+    out.settings.modeChosen = !!(out.settings.modeChosen || bSet.modeChosen || oSet.modeChosen);
     if (out.settings.character === 'custom' && !out.settings.customChar) out.settings.character = CHARACTER_DEFAULT;
+    /* 모드별 자료 — 각 모드의 at(마지막 수정)이 더 나중인 쪽을 통째로 (v1.5.0).
+       기기마다 다른 모드를 고쳐도 서로의 자료가 사라지지 않는다. */
+    if (typeof normModeData === 'function' && typeof defaultModeData === 'function') {
+      const bM = normModeData(base && base.modeData);
+      const oM = normModeData(other.modeData);
+      const mergedM = defaultModeData();
+      Object.keys(mergedM).forEach(k => {
+        const ba = Number(bM[k] && bM[k].at) || 0;
+        const oa = Number(oM[k] && oM[k].at) || 0;
+        const pick = oa > ba ? oM[k] : bM[k];
+        mergedM[k] = pick ? JSON.parse(JSON.stringify(pick)) : defaultModeData()[k];
+      });
+      out.modeData = mergedM;
+    }
     out.memos = unionList(out.memos, other.memos, (a, b) => (b.ts || 0) - (a.ts || 0));
     out.goals = unionList(out.goals, other.goals);
     out.updatedAt = Math.max(Number(out.updatedAt) || 0, Number(other.updatedAt) || 0);
@@ -4866,6 +5038,1394 @@
     }
   }
 
+  /* ═══════════════ 공부 모드 · 학교/취업/공시/직장 (v1.5.0) ═══════════════
+     지민 님이 고른 여섯 모드. 모드를 바꿔도 학기·과목·할 일·공부 기록은
+     그대로 남고, 모드별로 적은 내용(시간표·지원 현황·시험 일정·업무…)은
+     S.modeData 에 담겨 기기 간 동기화에도 함께 실린다.
+     · 일반      : 지금까지의 화면 그대로
+     · 대학생    : 요일별 수업 시간표 · 과제/시험 D-day · 학점 평균 계산기
+     · 고등학생  : 교시 시간표(점심·야자 커스텀) · 오늘 계획 · 모의고사 D-day · 나이스 급식
+     · 취준생    : 지원 현황(단계·결과 토글) · 회사 메모 · 면접 1시간 전 알림 · 자격증 D-day
+     · 공시생    : 시험 일정 · 과목별 순공/하루 목표 · 모의고사 점수(등락·약점·목표까지)
+     · 직장인    : 출퇴근 카운트다운 · 업무 할 일 · 프로젝트 마감 · 연차/미팅 메모 */
+  const MODES = {
+    general: { name: '일반', icon: '🌿', desc: '기본 스톱워치 · 과목·할 일·목표' },
+    college: { name: '대학생', icon: '🎓', desc: '수업 시간표 · 과제·시험 D-day · 학점 계산' },
+    high: { name: '고등학생', icon: '🏫', desc: '교시 시간표 · 모의고사 · 오늘 급식' },
+    job: { name: '취준생', icon: '💼', desc: '지원 현황 · 면접 알림 · 자격증 D-day' },
+    exam: { name: '공시생', icon: '📚', desc: '시험 일정 · 과목별 순공 · 모의고사' },
+    worker: { name: '직장인', icon: '🏢', desc: '퇴근까지 남은 시간 · 업무 · 프로젝트' }
+  };
+  const MODE_TABS = {
+    general: ['cal', 'memo', 'subject', 'goal'],
+    college: ['school', 'cal', 'memo', 'subject'],
+    high: ['school', 'cal', 'memo'],
+    job: ['job', 'cal', 'memo'],
+    exam: ['exam', 'cal', 'memo', 'subject'],
+    worker: ['work', 'cal', 'memo']
+  };
+  const DAY7 = ['일', '월', '화', '수', '목', '금', '토'];
+  /* 모드별 기본 테마 색 — 꾸미기에서 직접 고르면 그 선택을 존중한다 */
+  const MODE_ACCENT = { general: 'sage', college: 'sky', high: 'peach', job: 'lavender', exam: 'gold', worker: 'teal' };
+  /* 함수 하나만 떼어 검사하는 테스트(tools/test-todo-delete.mjs)에서도 안전하게 */
+  function isKnownMode(v) { return typeof MODES !== 'undefined' && Object.prototype.hasOwnProperty.call(MODES, v); }
+  const GRADE_POINTS = { 'A+': 4.5, 'A': 4.0, 'B+': 3.5, 'B': 3.0, 'C+': 2.5, 'C': 2.0, 'D+': 1.5, 'D': 1.0, 'F': 0 };
+
+  /* 고등학생 기본 교시 — 점심·야자까지 지민 님이 고칠 수 있다 */
+  function defaultPeriods() {
+    return [
+      { id: 'p1', label: '1교시', start: '09:00', end: '09:50', kind: 'class' },
+      { id: 'p2', label: '2교시', start: '10:00', end: '10:50', kind: 'class' },
+      { id: 'p3', label: '3교시', start: '11:00', end: '11:50', kind: 'class' },
+      { id: 'p4', label: '4교시', start: '12:00', end: '12:50', kind: 'class' },
+      { id: 'lunch', label: '점심', start: '12:50', end: '13:40', kind: 'lunch' },
+      { id: 'p5', label: '5교시', start: '13:40', end: '14:30', kind: 'class' },
+      { id: 'p6', label: '6교시', start: '14:40', end: '15:30', kind: 'class' },
+      { id: 'p7', label: '7교시', start: '15:40', end: '16:30', kind: 'class' },
+      { id: 'y1', label: '야자1', start: '19:00', end: '20:10', kind: 'night' },
+      { id: 'y2', label: '야자2', start: '20:20', end: '21:30', kind: 'night' }
+    ];
+  }
+
+  function defaultModeData() {
+    return {
+      college: { at: 0, classes: [], assignments: [], grades: [] },
+      high: {
+        at: 0, periods: defaultPeriods(), lessons: {}, plans: [], mocks: [],
+        school: { name: '', code: '', office: '' }, meals: {}
+      },
+      job: { at: 0, apps: [], certs: [] },
+      exam: { at: 0, exams: [], goals: {}, targets: {}, scores: [] },
+      worker: {
+        at: 0, workStart: '09:00', workEnd: '18:00', workDays: [1, 2, 3, 4, 5],
+        tasks: [], projects: [], schedules: []
+      }
+    };
+  }
+
+  const str = (v, n) => String(v == null ? '' : v).slice(0, n || 300);
+  const num = (v) => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
+  const dateStr = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '');
+  const timeStr = (v) => (/^\d{1,2}:\d{2}$/.test(String(v || '')) ? String(v).padStart(5, '0') : '');
+  function normModeData(src) {
+    const d = defaultModeData();
+    if (!src || typeof src !== 'object') return d;
+    const arr = (v) => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : null);
+    const pickArr = (v, fb) => { const a = arr(v); return a || fb; };
+    const atOf = (o) => num(o && o.at);
+
+    const c = src.college || {};
+    d.college.at = atOf(c);
+    d.college.classes = pickArr(c.classes, []).map(x => ({
+      id: str(x.id, 20) || 'c' + uid(), name: str(x.name, 40), day: Math.min(6, Math.max(0, Math.round(num(x.day)))),
+      start: timeStr(x.start) || '09:00', end: timeStr(x.end) || '10:00', room: str(x.room, 30)
+    })).filter(x => x.name);
+    d.college.assignments = pickArr(c.assignments, []).map(x => ({
+      id: str(x.id, 20) || 'a' + uid(), title: str(x.title, 60),
+      kind: x.kind === '시험' ? '시험' : '과제', subject: str(x.subject, 30), due: dateStr(x.due)
+    })).filter(x => x.title);
+    d.college.grades = pickArr(c.grades, []).map(x => ({
+      id: str(x.id, 20) || 'g' + uid(), name: str(x.name, 40),
+      credits: Math.min(12, Math.max(0, num(x.credits))),
+      grade: GRADE_POINTS[x.grade] != null ? x.grade : 'A'
+    })).filter(x => x.name);
+
+    const h = src.high || {};
+    d.high.at = atOf(h);
+    d.high.periods = pickArr(h.periods, defaultPeriods())
+      .map(x => ({
+        id: str(x.id, 20) || 'p' + uid(), label: str(x.label, 12) || '교시',
+        start: timeStr(x.start) || '09:00', end: timeStr(x.end) || '09:50',
+        kind: ['class', 'lunch', 'night'].includes(x.kind) ? x.kind : 'class'
+      }))
+      .sort((a, b) => a.start.localeCompare(b.start));
+    d.high.lessons = (h.lessons && typeof h.lessons === 'object') ? h.lessons : {};
+    d.high.plans = pickArr(h.plans, []).map(x => ({
+      id: str(x.id, 20) || 'pl' + uid(), text: str(x.text, 80), done: !!x.done,
+      day: dateStr(x.day) || studyKey(), created: num(x.created) || Date.now()
+    })).filter(x => x.text);
+    d.high.mocks = pickArr(h.mocks, []).map(x => ({
+      id: str(x.id, 20) || 'm' + uid(), name: str(x.name, 40), date: dateStr(x.date)
+    })).filter(x => x.name);
+    const sc = h.school || {};
+    d.high.school = { name: str(sc.name, 60), code: str(sc.code, 20), office: str(sc.office, 20) };
+    d.high.meals = (h.meals && typeof h.meals === 'object') ? h.meals : {};
+
+    const j = src.job || {};
+    d.job.at = atOf(j);
+    d.job.apps = pickArr(j.apps, []).map(x => ({
+      id: str(x.id, 20) || 'j' + uid(), company: str(x.company, 40), role: str(x.role, 40),
+      stage: ['서류', '인적성', '1차', '2차', '최종'].includes(x.stage) ? x.stage : '서류',
+      status: ['진행 중', '합격', '불합격'].includes(x.status) ? x.status : '진행 중',
+      nextAt: str(x.nextAt, 20), essay: str(x.essay, 1200), interview: str(x.interview, 1200),
+      salary: str(x.salary, 120), updatedAt: num(x.updatedAt)
+    })).filter(x => x.company);
+    d.job.certs = pickArr(j.certs, []).map(x => ({
+      id: str(x.id, 20) || 'ce' + uid(), name: str(x.name, 40), date: dateStr(x.date), target: num(x.target)
+    })).filter(x => x.name);
+
+    const e = src.exam || {};
+    d.exam.at = atOf(e);
+    d.exam.exams = pickArr(e.exams, []).map(x => ({
+      id: str(x.id, 20) || 'e' + uid(), name: str(x.name, 40),
+      kind: ['원서접수', '필기', '면접'].includes(x.kind) ? x.kind : '필기', date: dateStr(x.date)
+    })).filter(x => x.name);
+    d.exam.goals = (e.goals && typeof e.goals === 'object') ? e.goals : {};
+    d.exam.targets = (e.targets && typeof e.targets === 'object') ? e.targets : {};
+    d.exam.scores = pickArr(e.scores, []).map(x => ({
+      id: str(x.id, 20) || 's' + uid(), name: str(x.name, 40), date: dateStr(x.date),
+      s: (x.s && typeof x.s === 'object') ? x.s : {}
+    })).filter(x => x.name);
+
+    const w = src.worker || {};
+    d.worker.at = atOf(w);
+    d.worker.workStart = timeStr(w.workStart) || '09:00';
+    d.worker.workEnd = timeStr(w.workEnd) || '18:00';
+    d.worker.workDays = Array.isArray(w.workDays)
+      ? [...new Set(w.workDays.map(v => Math.round(num(v))).filter(v => v >= 1 && v <= 7))]
+      : [1, 2, 3, 4, 5];
+    d.worker.tasks = pickArr(w.tasks, []).map(x => ({
+      id: str(x.id, 20) || 't' + uid(), text: str(x.text, 100), done: !!x.done, created: num(x.created) || Date.now()
+    })).filter(x => x.text);
+    d.worker.projects = pickArr(w.projects, []).map(x => ({
+      id: str(x.id, 20) || 'pr' + uid(), name: str(x.name, 50), due: dateStr(x.due)
+    })).filter(x => x.name);
+    d.worker.schedules = pickArr(w.schedules, []).map(x => ({
+      id: str(x.id, 20) || 'sc' + uid(), date: dateStr(x.date),
+      kind: ['연차', '미팅', '일정', '반차'].includes(x.kind) ? x.kind : '일정', text: str(x.text, 60)
+    })).filter(x => x.text);
+    return d;
+  }
+
+  /* 모드별 자료 — 없으면 기본값으로 채워 준다 */
+  function modeData(m) {
+    S.modeData = S.modeData || defaultModeData();
+    if (!S.modeData[m] || typeof S.modeData[m] !== 'object') S.modeData[m] = defaultModeData()[m];
+    return S.modeData[m];
+  }
+  function touchMode(m) {
+    const d = modeData(m);
+    d.at = Date.now();
+    S.updatedAt = Date.now();
+  }
+  function todayClasses() {
+    const day = new Date().getDay();
+    return modeData('college').classes.filter(c => num(c.day) === day).sort((a, b) => a.start.localeCompare(b.start));
+  }
+  function hoursToday(key) {
+    return Number((today() && today().seconds) || 0) / 3600;
+  }
+  /* 이름으로 그날 과목 초를 찾는다 — 과목 id 는 기기마다 달라 이름으로 맞춘다 */
+  function subjectSecondsByName(name, key) {
+    const t = term();
+    const d = (t.days || {})[key || studyKey()] || {};
+    let sec = 0;
+    Object.keys(d.subjects || {}).forEach(id => {
+      const r = d.subjects[id] || {};
+      if ((r.name || '') === name) sec += num(r.seconds);
+    });
+    return sec;
+  }
+  function fmtLeftMin(mins) {
+    mins = Math.max(0, Math.round(mins));
+    if (mins < 60) return mins + '분';
+    const h = Math.floor(mins / 60), m = mins % 60;
+    return m ? `${h}시간 ${m}분` : `${h}시간`;
+  }
+  function fmtHMS(sec) {
+    sec = Math.max(0, Math.round(sec));
+    const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+    return `${h}:${pad(m)}:${pad(s)}`;
+  }
+  const hmToMin = (s) => {
+    const [h, m] = String(s || '').split(':').map(Number);
+    return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
+  };
+  const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+  const nowSec = () => { const d = new Date(); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); };
+  function ddayLabel(date) {
+    if (!date) return '';
+    const t = new Date(todayKey() + 'T00:00:00').getTime();
+    const d = new Date(date + 'T00:00:00').getTime();
+    if (!Number.isFinite(d)) return '';
+    const diff = Math.round((d - t) / 86400000);
+    if (diff === 0) return 'D-DAY';
+    return diff > 0 ? 'D-' + diff : 'D+' + (-diff);
+  }
+  function ddayClass(date) {
+    if (!date) return '';
+    const t = new Date(todayKey() + 'T00:00:00').getTime();
+    const d = new Date(date + 'T00:00:00').getTime();
+    const diff = Math.round((d - t) / 86400000);
+    return diff < 0 ? 'past' : diff === 0 ? 'today' : diff <= 3 ? 'soon' : '';
+  }
+  /* 연속 공부일 — 하루 10분 이상 쌓인 날이 오늘(또는 어제)부터 며칠 이어졌나 */
+  function streakDays() {
+    const has = (dt) => {
+      const k = keyOf(dt);
+      let sec = 0;
+      termList().forEach(t => { sec += num(((t.days || {})[k] || {}).seconds); });
+      return sec >= 600;
+    };
+    const d = new Date(studyKey() + 'T00:00:00');
+    if (!has(d)) d.setDate(d.getDate() - 1);
+    let n = 0;
+    while (has(d) && n < 3660) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+
+  /* ── 모드 바꾸기 ── */
+  function modeTabs() { return MODE_TABS[MODES[S.settings.mode] ? S.settings.mode : 'general']; }
+  function renderModeList() {
+    const el = $('modeList');
+    if (!el) return;
+    el.innerHTML = Object.keys(MODES).map(k => {
+      const m = MODES[k];
+      return `<button type="button" class="mode-card${k === S.settings.mode ? ' on' : ''}" data-mode="${k}">
+        <span class="mi" aria-hidden="true">${m.icon}</span>
+        <b>${m.name}</b>
+        <i>${escapeHTML(m.desc)}</i>
+      </button>`;
+    }).join('');
+    const now = MODES[S.settings.mode] || MODES.general;
+    if ($('modeNowLine')) $('modeNowLine').textContent = `지금은 ${now.icon} ${now.name} 모드예요.`;
+  }
+  function setMode(m) {
+    if (!MODES[m]) return;
+    S.settings.mode = m;
+    S.settings.modeChosen = true;
+    S.settingsAt = Date.now();
+    save(true);
+    applyMode();
+    renderHero();
+    renderSettings();
+    closeSheets();
+    toast(`${MODES[m].icon} ${MODES[m].name} 모드로 바꿨어요 · 기록은 그대로예요`);
+  }
+  function applyMode() {
+    if (!isKnownMode(S.settings.mode)) S.settings.mode = 'general';
+    const m = S.settings.mode;
+    document.documentElement.dataset.mode = m;
+    /* 모드 색 프리셋 — 직접 고른 색이 있으면 그대로 둔다 (v1.5.0) */
+    if (S.settings.accentPreset !== false) {
+      const want = MODE_ACCENT[m] || 'sage';
+      if (S.settings.accent !== want) { S.settings.accent = want; }
+    }
+    applyAccent();
+    if ($('modeChipIco')) $('modeChipIco').textContent = MODES[m].icon;
+    if ($('modeChipName')) $('modeChipName').textContent = MODES[m].name;
+    if ($('modeChip')) $('modeChip').hidden = (m === 'general');
+    if ($('modeOpenBtn')) $('modeOpenBtn').textContent = `${MODES[m].icon} ${MODES[m].name} 모드 · 바꾸기`;
+    /* 이 모드에서 쓰는 탭만 보이게 */
+    const tabs = modeTabs();
+    [...document.querySelectorAll('#tabs [data-tab]')].forEach(b => {
+      const allowed = tabs.includes(b.dataset.tab);
+      b.hidden = !allowed;
+      b.style.display = allowed ? '' : 'none';
+    });
+    ['cal', 'memo', 'subject', 'goal', 'school', 'job', 'exam', 'work'].forEach(t => {
+      const p = $('panel-' + t);
+      if (p) p.dataset.modeAllowed = tabs.includes(t) ? '1' : '';
+    });
+    renderSchoolPanel();
+    renderJobPanel();
+    renderExamPanel();
+    renderWorkPanel();
+    renderModeList();
+    switchTab(tabs[0]);
+    renderModeNow();
+  }
+  function openModeSheet() {
+    renderModeList();
+    openSheet('mode');
+  }
+
+  /* ── 히어로 아래 한 줄: 지금 수업/교시/퇴근/지원/시험 ── */
+  function modeNowInfo() {
+    const m = S.settings.mode;
+    const icon = (MODES[m] || MODES.general).icon;
+    if (m === 'college') {
+      const list = todayClasses();
+      const nm = nowMin();
+      const cur = list.find(c => hmToMin(c.start) <= nm && nm < hmToMin(c.end));
+      const next = list.find(c => hmToMin(c.start) > nm);
+      const remain = list.filter(c => hmToMin(c.end) > nm).length;
+      let main = '오늘 수업이 없어요';
+      if (cur) main = `지금 ${cur.name} · 끝까지 ${fmtLeftMin(hmToMin(cur.end) - nm)}`;
+      else if (next) main = `${next.name} 시작까지 ${fmtLeftMin(hmToMin(next.start) - nm)}`;
+      else if (list.length) main = '오늘 수업은 다 끝났어요';
+      const due = modeData('college').assignments.filter(a => a.due).sort((a, b) => a.due.localeCompare(b.due))[0];
+      const sub = `오늘 수업 ${list.length}개` + (due ? ` · ${due.title} ${ddayLabel(due.due)}` : '');
+      return { icon: '🎓', main, sub, tab: 'school', left: remain };
+    }
+    if (m === 'high') {
+      const ps = modeData('high').periods;
+      const nm = nowMin();
+      const cur = ps.find(p => hmToMin(p.start) <= nm && nm < hmToMin(p.end));
+      const next = ps.find(p => hmToMin(p.start) > nm);
+      let main = '오늘 시간표를 채워 보세요';
+      if (cur) main = `${cur.label} 끝까지 ${fmtLeftMin(hmToMin(cur.end) - nm)}`;
+      else if (next) main = `${next.label} 시작까지 ${fmtLeftMin(hmToMin(next.start) - nm)}`;
+      else main = '오늘 일정은 다 끝났어요';
+      const plans = modeData('high').plans.filter(p => p.day === studyKey());
+      const left = plans.filter(p => !p.done).length;
+      return { icon: '🏫', main, sub: `오늘 계획 ${left}개 남음 · ${ps.length}칸 시간표`, tab: 'school' };
+    }
+    if (m === 'worker') {
+      const w = modeData('worker');
+      const start = hmToMin(w.workStart), end = hmToMin(w.workEnd);
+      const dow = new Date().getDay() === 0 ? 7 : new Date().getDay();
+      const work = (w.workDays || []).includes(dow);
+      const sec = nowSec();
+      const focus = `오늘 집중 ${fmtShort(today().seconds)} · ${won(today().earned)}`;
+      if (!work) return { icon: '🏢', main: '오늘은 휴무예요', sub: '출근일을 정하려면 직장 탭에서', tab: 'work' };
+      if (sec < start * 60) return { icon: '🏢', main: `출근까지 ${fmtHMS(start * 60 - sec)}`, sub: focus, tab: 'work' };
+      if (sec >= end * 60) return { icon: '🏢', main: '퇴근 완료 🎉', sub: focus, tab: 'work' };
+      return { icon: '🏢', main: `퇴근까지 ${fmtHMS(end * 60 - sec)}`, sub: focus, tab: 'work' };
+    }
+    if (m === 'job') {
+      const apps = modeData('job').apps.filter(a => a.status === '진행 중');
+      const upcoming = apps.filter(a => a.nextAt).sort((a, b) => a.nextAt.localeCompare(b.nextAt))[0];
+      let main = apps.length ? `진행 중 ${apps.length}곳` : '지원 현황을 적어 보세요';
+      let sub = '지원·면접 일정을 한눈에';
+      if (upcoming) {
+        const t = new Date(upcoming.nextAt).getTime();
+        const diff = t - Date.now();
+        main = `${upcoming.company} ${upcoming.stage}`;
+        sub = diff > 0 ? `${upcoming.stage} 일정까지 ${fmtLeftMin(diff / 60000)}` : `${upcoming.stage} 일정이 지났어요`;
+      }
+      const cert = modeData('job').certs.filter(c => c.date).sort((a, b) => a.date.localeCompare(b.date))[0];
+      if (cert) sub += ` · ${cert.name} ${ddayLabel(cert.date)}`;
+      return { icon: '💼', main, sub, tab: 'job' };
+    }
+    if (m === 'exam') {
+      const exams = modeData('exam').exams.filter(e => e.date).sort((a, b) => a.date.localeCompare(b.date));
+      const up = exams.find(e => ddayLabel(e.date) && !ddayLabel(e.date).startsWith('D+'));
+      const goals = Object.keys(modeData('exam').goals || {});
+      let doneN = 0;
+      goals.forEach(n => { if (subjectSecondsByName(n) >= num(modeData('exam').goals[n]) * 3600) doneN++; });
+      return {
+        icon: '📚',
+        main: up ? `${up.name} ${up.kind} ${ddayLabel(up.date)}` : '시험 일정을 적어 보세요',
+        sub: `오늘 순공 ${fmtShort(today().seconds)}` + (goals.length ? ` · 과목 목표 ${doneN}/${goals.length}` : ''),
+        tab: 'exam'
+      };
+    }
+    return null;
+  }
+  function renderModeNow() {
+    const el = $('modeNow');
+    const info = el ? modeNowInfo() : null;
+    if (el) {
+      if (!info) el.hidden = true;
+      else {
+        el.hidden = false;
+        if ($('modeNowIco')) $('modeNowIco').textContent = info.icon;
+        if ($('modeNowMain')) $('modeNowMain').textContent = info.main;
+        if ($('modeNowSub')) $('modeNowSub').textContent = info.sub || '';
+        el.dataset.tab = info.tab || '';
+      }
+    }
+    /* 연속 일 배지는 모드와 상관없이 늘 보여 준다 */
+    const n = streakDays();
+    if ($('streakBadge')) {
+      $('streakBadge').hidden = n < 2;
+      $('streakBadge').textContent = n >= 2 ? `🔥 연속 ${n}일` : '';
+      $('streakBadge').title = '10분 이상 공부한 날이 이어지고 있어요';
+    }
+    /* 접힌 미니 탭 — 오늘 순공시간 + 활성 수업/일정 수 (v1.5.0) */
+    const m = S.settings.mode;
+    let mainTime = `${Math.floor(today().seconds / 3600)}:${pad(Math.floor((today().seconds % 3600) / 60))}`;
+    let infoText = `순공 ${fmtShort(today().seconds)}`;
+    if (m === 'worker') {
+      const w = modeData('worker');
+      const start = hmToMin(w.workStart), end = hmToMin(w.workEnd);
+      const dow = new Date().getDay() === 0 ? 7 : new Date().getDay();
+      const work = (w.workDays || []).includes(dow);
+      const sec = nowSec();
+      if (work && sec < end * 60 && sec >= start * 60) mainTime = fmtHMS(end * 60 - sec).slice(0, -3);
+      infoText = `집중 ${fmtShort(today().seconds)}`;
+    } else if (m === 'college') {
+      const remain = todayClasses().filter(c => hmToMin(c.end) > nowMin()).length;
+      infoText = `수업 ${remain} · ${fmtShort(today().seconds)}`;
+    } else if (m === 'high') {
+      const ps = modeData('high').periods;
+      const cur = ps.find(p => hmToMin(p.start) <= nowMin() && nowMin() < hmToMin(p.end));
+      infoText = cur ? `${cur.label} 중` : `계획 ${modeData('high').plans.filter(p => p.day === studyKey() && !p.done).length}`;
+    } else if (m === 'job') {
+      infoText = `지원 ${modeData('job').apps.filter(a => a.status === '진행 중').length}곳`;
+    } else if (m === 'exam') {
+      infoText = `순공 ${fmtShort(today().seconds)}`;
+    } else if (streakDays() >= 2) {
+      infoText = `연속 ${streakDays()}일`;
+    }
+    if ($('miniTime')) $('miniTime').textContent = mainTime;
+    if ($('miniInfo')) $('miniInfo').textContent = infoText;
+  }
+
+  /* ── 모드별 탭 렌더 ── */
+  const MROW = (act, id, inner, extra) =>
+    `<div class="mrow"${extra || ''}>${inner}<button type="button" class="mdel" data-act="${act}" data-id="${escapeAttr(id)}" aria-label="지우기">×</button></div>`;
+  const MADD = (form, inner) => `<form class="madd" data-form="${form}">${inner}<button type="submit">추가</button></form>`;
+  const LINK_ICON = '↗';
+
+  function renderSchoolPanel() {
+    const el = $('panel-school');
+    if (!el) return;
+    const m = S.settings.mode;
+    if (m === 'college') el.innerHTML = collegeHtml();
+    else if (m === 'high') el.innerHTML = highHtml();
+    else el.innerHTML = '';
+  }
+
+  function collegeHtml() {
+    const c = modeData('college');
+    const days = [...new Set(c.classes.map(x => num(x.day)))].sort((a, b) => (a === 0 ? 7 : a) - (b === 0 ? 7 : b));
+    const dayHtml = days.length ? days.map(d => {
+      const list = c.classes.filter(x => num(x.day) === d).sort((a, b) => a.start.localeCompare(b.start));
+      return `<div class="tt-row"><i class="tt-day${d === 0 ? ' sun' : d === 6 ? ' sat' : ''}">${DAY7[d]}</i>
+        <div class="tt-list">${list.map(x =>
+          `<div class="tt-item"><b>${escapeHTML(x.name)}</b>
+            <span>${escapeHTML(x.start)}~${escapeHTML(x.end)}${x.room ? ' · ' + escapeHTML(x.room) : ''}</span>
+            <button type="button" class="mdel" data-act="class-del" data-id="${escapeAttr(x.id)}" aria-label="지우기">×</button></div>`).join('')}
+        </div></div>`;
+    }).join('') : '<p class="mempty">아직 수업이 없어요. 아래에서 이번 학기 수업을 넣어 주세요.</p>';
+
+    const tasks = c.assignments.filter(a => a.due).sort((a, b) => a.due.localeCompare(b.due));
+    const gradeRows = c.grades;
+    let cr = 0, cp = 0;
+    gradeRows.forEach(g => { cr += g.credits; cp += g.credits * (GRADE_POINTS[g.grade] || 0); });
+    const gpa = cr > 0 ? (cp / cr) : 0;
+
+    return `
+    <div class="mcard">
+      <div class="mc-head"><b>🎓 이번 주 수업</b><span>월~일 · 밤 9시까지</span></div>
+      <div class="tt">${dayHtml}</div>
+      <form class="madd wrap" data-form="class">
+        <input name="name" maxlength="40" placeholder="과목명" required>
+        <select name="day">${[1, 2, 3, 4, 5, 6, 0].map(d => `<option value="${d}"${d === 1 ? ' selected' : ''}>${DAY7[d]}</option>`).join('')}</select>
+        <input type="time" name="start" value="09:00" required>
+        <input type="time" name="end" value="10:30" required>
+        <input name="room" maxlength="30" placeholder="강의실">
+        <button type="submit">수업 추가</button>
+      </form>
+      <p class="hint">끝나는 시각은 21:00까지 넣을 수 있어요. 지금 수업이면 위쪽에 ‘끝까지 ○○분’이 떠요.</p>
+    </div>
+
+    <div class="mcard">
+      <div class="mc-head"><b>📌 과제 · 시험 D-day</b><span>${tasks.length}개</span></div>
+      ${tasks.length ? tasks.map(a => `
+        <div class="dday-row ${ddayClass(a.due)}">
+          <i class="dkind">${a.kind === '시험' ? '시험' : '과제'}</i>
+          <b>${escapeHTML(a.title)}</b>
+          <span class="ddate">${escapeHTML(a.due.slice(5).replace('-', '/'))}</span>
+          <em class="dday ${ddayClass(a.due)}">${ddayLabel(a.due)}</em>
+          <button type="button" class="mdel" data-act="assign-del" data-id="${escapeAttr(a.id)}" aria-label="지우기">×</button>
+        </div>`).join('') : '<p class="mempty">과제·시험을 넣으면 가까운 순서로 보여 줘요.</p>'}
+      <form class="madd wrap" data-form="assign">
+        <input name="title" maxlength="60" placeholder="과제·시험 이름" required>
+        <select name="kind"><option value="과제">과제</option><option value="시험">시험</option></select>
+        <input type="date" name="due" required>
+        <button type="submit">추가</button>
+      </form>
+    </div>
+
+    <div class="mcard">
+      <div class="mc-head"><b>🧮 학점 평균</b><span>${cr ? `총 ${cr}학점` : '4.5 만점'}</span></div>
+      <div class="gpa-sum"><b>${gpa ? gpa.toFixed(2) : '—'}</b><span>평점${cr ? ` · ${cr}학점` : ''}</span></div>
+      ${gradeRows.map(g => `
+        <div class="mrow">
+          <input class="gname" data-grade-field="name" data-id="${escapeAttr(g.id)}" value="${escapeAttr(g.name)}" maxlength="40" aria-label="과목">
+          <input class="gcredit" type="number" min="0" max="12" step="0.5" data-grade-field="credits" data-id="${escapeAttr(g.id)}" value="${g.credits}" aria-label="학점">
+          <select data-grade-field="grade" data-id="${escapeAttr(g.id)}" aria-label="성적">
+            ${Object.keys(GRADE_POINTS).map(k => `<option value="${k}"${k === g.grade ? ' selected' : ''}>${k}</option>`).join('')}
+          </select>
+          <button type="button" class="mdel" data-act="grade-del" data-id="${escapeAttr(g.id)}" aria-label="지우기">×</button>
+        </div>`).join('')}
+      <form class="madd" data-form="grade">
+        <input name="name" maxlength="40" placeholder="과목" required>
+        <input name="credits" type="number" min="0" max="12" step="0.5" value="3" aria-label="학점" style="width:56px">
+        <select name="grade">${Object.keys(GRADE_POINTS).map(k => `<option value="${k}">${k}</option>`).join('')}</select>
+        <button type="submit">추가</button>
+      </form>
+      <p class="hint">과목·학점·성적을 넣으면 평점이 바로 계산돼요. (A+ 4.5 만점)</p>
+    </div>`;
+  }
+
+  function highHtml() {
+    const h = modeData('high');
+    const key = studyKey();
+    const lessons = (h.lessons && h.lessons[key]) || {};
+    const planRows = h.plans.filter(p => p.day === key);
+    const mocks = h.mocks.filter(m => m.date).sort((a, b) => a.date.localeCompare(b.date));
+    const school = h.school || {};
+    const meal = mealTodayHtml();
+
+    const periodRows = h.periods.map(p => `
+      <div class="mrow p-row">
+        <input class="plabel" data-period="${escapeAttr(p.id)}" data-field="label" value="${escapeAttr(p.label)}" maxlength="12" aria-label="이름">
+        <input type="time" data-period="${escapeAttr(p.id)}" data-field="start" value="${escapeAttr(p.start)}" aria-label="시작">
+        <input type="time" data-period="${escapeAttr(p.id)}" data-field="end" value="${escapeAttr(p.end)}" aria-label="끝">
+        <select data-period="${escapeAttr(p.id)}" data-field="kind" aria-label="종류">
+          <option value="class"${p.kind === 'class' ? ' selected' : ''}>수업</option>
+          <option value="lunch"${p.kind === 'lunch' ? ' selected' : ''}>점심</option>
+          <option value="night"${p.kind === 'night' ? ' selected' : ''}>야자</option>
+        </select>
+        <button type="button" class="mdel" data-act="period-del" data-id="${escapeAttr(p.id)}" aria-label="지우기">×</button>
+      </div>
+      <input class="plesson" data-lesson="${escapeAttr(p.id)}" value="${escapeAttr(lessons[p.id] || '')}" maxlength="30" placeholder="${p.kind === 'lunch' ? '점심시간' : '오늘 이 시간 과목'}" aria-label="오늘 과목">`).join('');
+
+    return `
+    <div class="mcard">
+      <div class="mc-head"><b>🏫 교시 시간표</b><span>${h.periods.length}칸</span></div>
+      <div class="p-list">${periodRows}</div>
+      <form class="madd wrap" data-form="period">
+        <input name="label" maxlength="12" placeholder="이름 (8교시·야자3)">
+        <input type="time" name="start" value="17:00" required>
+        <input type="time" name="end" value="17:50" required>
+        <select name="kind"><option value="class">수업</option><option value="lunch">점심</option><option value="night">야자</option></select>
+        <button type="submit">칸 추가</button>
+      </form>
+      <p class="hint">교시 시간·점심·야자를 직접 고칠 수 있어요. 지금 교시면 위쪽에 ‘N교시 끝까지’가 떠요.</p>
+    </div>
+
+    <div class="mcard">
+      <div class="mc-head"><b>📝 오늘 계획</b><span>${planRows.filter(p => !p.done).length}개 남음</span></div>
+      ${planRows.length ? planRows.map(p => `
+        <div class="mrow plan${p.done ? ' done' : ''}">
+          <button type="button" class="mcheck${p.done ? ' on' : ''}" data-act="plan-toggle" data-id="${escapeAttr(p.id)}" aria-label="체크">${p.done ? '✓' : ''}</button>
+          <span class="mtxt">${escapeHTML(p.text)}</span>
+          <button type="button" class="mdel" data-act="plan-del" data-id="${escapeAttr(p.id)}" aria-label="지우기">×</button>
+        </div>`).join('') : '<p class="mempty">오늘 할 일을 적어 두세요.</p>'}
+      <form class="madd" data-form="plan">
+        <input name="text" maxlength="80" placeholder="오늘 계획 (예: 수학 3단원 문제풀이)" required>
+        <button type="submit">추가</button>
+      </form>
+    </div>
+
+    <div class="mcard">
+      <div class="mc-head"><b>📄 모의고사 D-day</b><span>${mocks.length}개</span></div>
+      ${mocks.length ? mocks.map(x => `
+        <div class="dday-row ${ddayClass(x.date)}">
+          <b>${escapeHTML(x.name)}</b>
+          <span class="ddate">${escapeHTML(x.date.slice(5).replace('-', '/'))}</span>
+          <em class="dday ${ddayClass(x.date)}">${ddayLabel(x.date)}</em>
+          <button type="button" class="mdel" data-act="mock-del" data-id="${escapeAttr(x.id)}" aria-label="지우기">×</button>
+        </div>`).join('') : '<p class="mempty">모의고사 날짜를 넣어 두면 D-day로 세어 줘요.</p>'}
+      <form class="madd" data-form="mock">
+        <input name="name" maxlength="40" placeholder="모의고사 이름" required>
+        <input type="date" name="date" required>
+        <button type="submit">추가</button>
+      </form>
+    </div>
+
+    <div class="mcard" id="mealCard">
+      <div class="mc-head"><b>🍚 오늘 급식</b><span id="mealSchool">${school.name ? escapeHTML(school.name) : '학교를 골라 주세요'}</span></div>
+      <div class="meal-tabs">
+        <button type="button" data-act="meal-day" data-d="0" class="${mealOffset === 0 ? 'on' : ''}">오늘</button>
+        <button type="button" data-act="meal-day" data-d="1" class="${mealOffset === 1 ? 'on' : ''}">내일</button>
+      </div>
+      <div class="meal-body">${meal}</div>
+      <details class="meal-set"${school.name ? '' : ' open'}>
+        <summary>학교 · 나이스 인증키 설정</summary>
+        <form class="madd" data-form="school">
+          <input name="q" maxlength="40" placeholder="학교 이름 (예: ○○고등학교)" required>
+          <button type="submit">검색</button>
+        </form>
+        <div id="schoolHits">${schoolHitsHtml()}</div>
+        <form class="madd" data-form="neiskey">
+          <input name="key" maxlength="100" placeholder="나이스 교육정보 개방 포털 인증키" value="${escapeAttr(neisKeyValue())}">
+          <button type="submit">저장</button>
+        </form>
+        <p class="hint">급식은 <b>나이스 교육정보 개방 포털</b> 공개 API로 불러와요. 인증키가 없거나 학교가 방학이면 급식 정보가 없을 수 있어요. 인증키는 이 기기에만 저장돼요.</p>
+      </details>
+    </div>`;
+  }
+
+  /* ── 급식 (나이스 공개 API) ──
+     확인(2026-12-07): 인증키 없이(KEY=sample)는 ERROR-290 으로 막혀 있고,
+     포털에서 받은 인증키가 있어야 한다. 대신 CORS(Access-Control-Allow-Origin: *)는
+     열려 있어 브라우저에서 바로 부를 수 있다. 키·학교가 없으면 안내 문구만 보여 주고,
+     있는 경우 오늘/내일 급식을 불러와 이 기기에 캐시한다. */
+  const NEIS_KEY_STORE = 'studymate.neis.key';
+  function neisKeyValue() { try { return localStorage.getItem(NEIS_KEY_STORE) || ''; } catch (e) { return ''; } }
+  let mealOffset = 0;
+  let mealLoading = false;
+  let mealError = '';
+  let schoolHits = [];
+  function mealDate(offset) {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    return keyOf(d);
+  }
+  function mealTodayHtml() {
+    const h = modeData('high');
+    const key = mealDate(mealOffset);
+    const label = mealOffset === 0 ? '오늘' : '내일';
+    if (!h.school || !h.school.code) {
+      return `<p class="mempty">학교를 검색해 고르면 ${label} 급식을 불러와요.<br><span class="mhint">나이스 인증키가 필요해요 — 아래 설정을 펼쳐 주세요.</span></p>`;
+    }
+    if (!neisKeyValue()) {
+      return `<p class="mempty">나이스 인증키를 넣으면 ${label} 급식과 칼로리를 불러와요.<br><span class="mhint">open.neis.go.kr 에서 무료로 받을 수 있어요.</span></p>`;
+    }
+    if (mealLoading) return '<p class="mempty">급식을 불러오는 중…</p>';
+    if (mealError) return `<p class="mempty">${escapeHTML(mealError)}</p>`;
+    const cached = (h.meals || {})[key];
+    if (!cached || !Array.isArray(cached.rows)) {
+      loadMeal(mealOffset);
+      return '<p class="mempty">급식을 불러오는 중…</p>';
+    }
+    if (!cached.rows.length) return `<p class="mempty">${label} 급식 정보가 없어요. (주말·방학·재량휴업일)</p>`;
+    return cached.rows.map(r => `
+      <div class="meal-row">
+        <div class="meal-name">${escapeHTML(r.name).replace(/\n/g, '<br>')}</div>
+        ${r.cal ? `<span class="meal-cal">${escapeHTML(r.cal)}</span>` : ''}
+      </div>`).join('');
+  }
+  function schoolHitsHtml() {
+    if (!schoolHits.length) return '';
+    return `<div class="school-hits">${schoolHits.map((s, i) =>
+      `<button type="button" data-act="school-pick" data-i="${i}"><b>${escapeHTML(s.name)}</b><span>${escapeHTML(s.officeName || '')}</span></button>`).join('')}</div>`;
+  }
+  function refreshMealDom() {
+    const body = document.querySelector('#panel-school .meal-body');
+    if (body) body.innerHTML = mealTodayHtml();
+    const hits = $('schoolHits');
+    if (hits) hits.innerHTML = schoolHitsHtml();
+    const sc = $('mealSchool');
+    if (sc) sc.textContent = (modeData('high').school || {}).name || '학교를 골라 주세요';
+  }
+  function neisUrl(path, params) {
+    const q = new URLSearchParams(Object.assign({ Type: 'json', KEY: neisKeyValue(), pIndex: '1', pSize: '20' }, params || {}));
+    return `https://open.neis.go.kr/hub/${path}?${q.toString()}`;
+  }
+  async function loadMeal(offset) {
+    const h = modeData('high');
+    const key = mealDate(offset);
+    if (mealLoading || !h.school || !h.school.code || !neisKeyValue()) return;
+    mealLoading = true;
+    mealError = '';
+    refreshMealDom();
+    try {
+      const url = neisUrl('mealServiceDietInfo', {
+        ATPT_OFCDC_SC_CODE: h.school.office, SD_SCHUL_CODE: h.school.code, MLSV_YMD: key.replace(/-/g, '')
+      });
+      const res = await fetch(url, { cache: 'no-store' });
+      const json = await res.json();
+      if (json && json.RESULT && json.RESULT.MESSAGE) throw new Error(String(json.RESULT.MESSAGE));
+      const info = json && json.mealServiceDietInfo;
+      const rows = (info && info[1] && info[1].row) || [];
+      const clean = (rows || []).map(r => ({
+        name: String(r.DDISH_NM || '').replace(/<br\s*\/?>/gi, '\n').replace(/\([\d.\s]*\)/g, '').trim(),
+        cal: String(r.CAL_INFO || '').replace(/\s+/g, ' ').trim(),
+        type: String(r.MMEAL_SC_NM || '')
+      })).filter(r => r.name);
+      h.meals = h.meals || {};
+      h.meals[key] = { at: Date.now(), rows: clean };
+      /* 캐시는 최근 30일만 남긴다 */
+      const keys = Object.keys(h.meals).sort();
+      while (keys.length > 30) delete h.meals[keys.shift()];
+      touchMode('high');
+      save(true);
+    } catch (err) {
+      const msg = String((err && err.message) || err);
+      mealError = /인증키|KEY|ERROR-290/i.test(msg)
+        ? '인증키가 맞지 않아요. 아래 설정에서 나이스 인증키를 다시 넣어 주세요.'
+        : '급식을 불러오지 못했어요 · 잠시 뒤 다시 시도해 주세요.';
+    } finally {
+      mealLoading = false;
+      refreshMealDom();
+    }
+  }
+  async function searchSchool(q) {
+    if (!q) return;
+    if (!neisKeyValue()) { toast('먼저 나이스 인증키를 넣어 주세요'); return; }
+    schoolHits = [];
+    try {
+      const res = await fetch(neisUrl('schoolInfo', { SCHUL_NM: q, pSize: '8' }), { cache: 'no-store' });
+      const json = await res.json();
+      const info = json && json.schoolInfo;
+      const rows = (info && info[1] && info[1].row) || [];
+      schoolHits = rows.map(r => ({
+        name: String(r.SCHUL_NM || ''), code: String(r.SD_SCHUL_CODE || ''),
+        office: String(r.ATPT_OFCDC_SC_CODE || ''), officeName: String(r.ATPT_OFCDC_SC_NM || '')
+      })).filter(s => s.name && s.code);
+      if (!schoolHits.length) toast('학교를 찾지 못했어요 · 이름을 조금 더 정확히 적어 주세요');
+    } catch (e) {
+      toast('학교를 찾지 못했어요 · 인증키와 네트워크를 확인해 주세요');
+    }
+    refreshMealDom();
+  }
+
+  /* ── 취준생 ── */
+  function renderJobPanel() {
+    const el = $('panel-job');
+    if (!el) return;
+    if (S.settings.mode !== 'job') { el.innerHTML = ''; return; }
+    const j = modeData('job');
+    const apps = [...j.apps].sort((a, b) => (a.status === '진행 중' ? 0 : 1) - (b.status === '진행 중' ? 0 : 1));
+    const certs = j.certs.filter(c => c.date).sort((a, b) => a.date.localeCompare(b.date));
+    el.innerHTML = `
+    <div class="mcard">
+      <div class="mc-head"><b>💼 지원 현황</b><span>${j.apps.filter(a => a.status === '진행 중').length}곳 진행 중</span></div>
+      ${apps.length ? apps.map(a => `
+        <div class="app-card ${a.status === '불합격' ? 'off' : ''}">
+          <div class="app-top">
+            <div class="app-name"><b>${escapeHTML(a.company)}</b><span>${escapeHTML(a.role || '직무 미입력')}</span></div>
+            <button type="button" class="app-stage" data-act="app-stage" data-id="${escapeAttr(a.id)}" title="눌러서 단계 바꾸기">${a.stage} ›</button>
+            <button type="button" class="app-status ${a.status === '합격' ? 'ok' : a.status === '불합격' ? 'no' : ''}" data-act="app-status" data-id="${escapeAttr(a.id)}" title="눌러서 결과 바꾸기">${a.status}</button>
+            <button type="button" class="mdel" data-act="app-del" data-id="${escapeAttr(a.id)}" aria-label="지우기">×</button>
+          </div>
+          <div class="app-next">
+            <label>면접·다음 일정</label>
+            <input type="datetime-local" data-app-next="${escapeAttr(a.id)}" value="${escapeAttr(a.nextAt || '')}">
+            <span class="app-dday">${a.nextAt ? nextAtLabel(a.nextAt) : ''}</span>
+          </div>
+          <details class="app-memo">
+            <summary>회사 메모 · 자소서/면접 질문/연봉</summary>
+            <label>자소서 문항<textarea data-app-memo="${escapeAttr(a.id)}" data-field="essay" rows="2" maxlength="1200" placeholder="예: 지원 동기 500자">${escapeHTML(a.essay || '')}</textarea></label>
+            <label>면접 질문<textarea data-app-memo="${escapeAttr(a.id)}" data-field="interview" rows="2" maxlength="1200" placeholder="예: 갈등 해결 경험">${escapeHTML(a.interview || '')}</textarea></label>
+            <label>연봉·처우<input data-app-memo="${escapeAttr(a.id)}" data-field="salary" maxlength="120" value="${escapeAttr(a.salary || '')}" placeholder="예: 3,200만원 · 주 4일"></label>
+          </details>
+        </div>`).join('') : '<p class="mempty">지원한 회사를 적으면 단계·결과를 눌러 바꿀 수 있어요.</p>'}
+      <form class="madd wrap" data-form="app">
+        <input name="company" maxlength="40" placeholder="회사" required>
+        <input name="role" maxlength="40" placeholder="직무">
+        <input type="datetime-local" name="nextAt" aria-label="면접 일정">
+        <button type="submit">지원 추가</button>
+      </form>
+      <p class="hint">단계는 서류 → 인적성 → 1차 → 2차 → 최종, 결과는 진행 중 → 합격 → 불합격 순서로 눌러 바뀌어요. 면접 일정 1시간 전에 알림이 와요.</p>
+    </div>
+
+    <div class="mcard">
+      <div class="mc-head"><b>🏅 자격증 D-day</b><span>${certs.length}개</span></div>
+      ${certs.length ? certs.map(c => `
+        <div class="dday-row ${ddayClass(c.date)}">
+          <b>${escapeHTML(c.name)}</b>
+          <span class="ddate">${escapeHTML(c.date.slice(5).replace('-', '/'))}</span>
+          ${c.target ? `<span class="dtarget">목표 ${c.target}점</span>` : ''}
+          <em class="dday ${ddayClass(c.date)}">${ddayLabel(c.date)}</em>
+          <button type="button" class="mdel" data-act="cert-del" data-id="${escapeAttr(c.id)}" aria-label="지우기">×</button>
+        </div>`).join('') : '<p class="mempty">자격증 시험 날짜와 목표 점수를 넣어 두세요.</p>'}
+      <form class="madd wrap" data-form="cert">
+        <input name="name" maxlength="40" placeholder="자격증 (예: 청소년상담사 3급)" required>
+        <input type="date" name="date" required>
+        <input name="target" type="number" min="0" max="1000" placeholder="목표 점수">
+        <button type="submit">추가</button>
+      </form>
+    </div>`;
+  }
+  function nextAtLabel(when) {
+    const t = new Date(when).getTime();
+    if (!Number.isFinite(t)) return '';
+    const diff = t - Date.now();
+    if (diff <= 0) return '지난 일정';
+    return `${fmtLeftMin(diff / 60000)} 뒤`;
+  }
+
+  /* ── 공시생 ── */
+  function renderExamPanel() {
+    const el = $('panel-exam');
+    if (!el) return;
+    if (S.settings.mode !== 'exam') { el.innerHTML = ''; return; }
+    const e = modeData('exam');
+    const exams = e.exams.filter(x => x.date).sort((a, b) => a.date.localeCompare(b.date));
+    const t = term();
+    const goals = e.goals || {};
+    const rows = t.subjects.map(s => ({ name: s.name, sec: subjectSecondsByName(s.name) }));
+    const freeSec = Math.max(0, today().seconds - rows.reduce((n, r) => n + r.sec, 0));
+    if (freeSec >= 1) rows.push({ name: '자유공부', sec: freeSec });
+    const scoreList = [...e.scores].sort((a, b) => (a.date || '').localeCompare(b.date || '') || String(a.name).localeCompare(String(b.name)));
+    const latest = scoreList[scoreList.length - 1];
+    const prev = scoreList[scoreList.length - 2];
+    const names = [...new Set([...t.subjects.map(s => s.name), ...(latest ? Object.keys(latest.s || {}) : [])])];
+    const totalOf = (rec) => names.reduce((n, nm) => n + num(rec && rec.s ? rec.s[nm] : 0), 0);
+    const weak = latest && names.length
+      ? names.map(nm => ({ nm, v: num(latest.s && latest.s[nm]) })).sort((a, b) => a.v - b.v)[0] : null;
+
+    el.innerHTML = `
+    <div class="mcard">
+      <div class="mc-head"><b>📅 시험 일정</b><span>${exams.length}개</span></div>
+      ${exams.length ? exams.map(x => `
+        <div class="dday-row ${ddayClass(x.date)}">
+          <i class="dkind">${escapeHTML(x.kind)}</i>
+          <b>${escapeHTML(x.name)}</b>
+          <span class="ddate">${escapeHTML(x.date.slice(5).replace('-', '/'))}</span>
+          <em class="dday ${ddayClass(x.date)}">${ddayLabel(x.date)}</em>
+          <button type="button" class="mdel" data-act="exam-del" data-id="${escapeAttr(x.id)}" aria-label="지우기">×</button>
+        </div>`).join('') : '<p class="mempty">원서접수·필기·면접 날짜를 넣어 두세요.</p>'}
+      <form class="madd wrap" data-form="exam">
+        <input name="name" maxlength="40" placeholder="시험 이름" required>
+        <select name="kind"><option>원서접수</option><option selected>필기</option><option>면접</option></select>
+        <input type="date" name="date" required>
+        <button type="submit">추가</button>
+      </form>
+    </div>
+
+    <div class="mcard">
+      <div class="mc-head"><b>⏱️ 과목별 순공 · 하루 목표</b><span>${rows.filter(r => num(goals[r.name]) > 0 && r.sec >= num(goals[r.name]) * 3600).length}/${rows.length} 달성</span></div>
+      ${rows.length ? rows.map(r => {
+        const goal = num(goals[r.name]);
+        const pct = goal > 0 ? clamp((r.sec / (goal * 3600)) * 100, 0, 100) : 0;
+        const done = goal > 0 && r.sec >= goal * 3600;
+        return `<div class="subj-goal${done ? ' done' : ''}">
+          <div class="sg-top"><b>${escapeHTML(r.name)}</b><span>${fmtShort(r.sec)}</span>
+            <label>하루 <input type="number" min="0" max="16" step="0.5" data-exam-goal="${escapeAttr(r.name)}" value="${goal || ''}" placeholder="0">시간</label>
+            ${done ? '<em class="sg-done">달성</em>' : ''}
+          </div>
+          <div class="sg-bar"><i style="width:${pct}%"></i></div>
+        </div>`;
+      }).join('') : '<p class="mempty">과목 탭에서 과목을 먼저 추가해 주세요.</p>'}
+      <p class="hint">그 과목으로 재운 공부 시간이 오늘 순공에 쌓여요. 목표를 채우면 알림으로 알려 줘요.</p>
+    </div>
+
+    <div class="mcard">
+      <div class="mc-head"><b>📊 모의고사 점수</b><span>${scoreList.length}회</span></div>
+      ${latest ? `
+        <div class="score-sum">
+          <div><b>${totalOf(latest)}</b><span>${escapeHTML(latest.name)} 합계</span></div>
+          <div><b class="${totalOf(latest) - totalOf(prev) >= 0 ? 'up' : 'down'}">${prev ? (totalOf(latest) - totalOf(prev) >= 0 ? '+' : '') + (totalOf(latest) - totalOf(prev)) : '—'}</b><span>지난번 대비</span></div>
+          ${weak ? `<div><b>${escapeHTML(weak.nm)}</b><span>가장 약한 과목 (${weak.v}점)</span></div>` : ''}
+        </div>` : ''}
+      ${scoreList.length ? scoreList.map(rec => `
+        <div class="score-rec">
+          <div class="sr-head"><b>${escapeHTML(rec.name)}</b><span>${escapeHTML(rec.date || '')}</span>
+            <em>합계 ${totalOf(rec)}점</em>
+            <button type="button" class="mdel" data-act="score-del" data-id="${escapeAttr(rec.id)}" aria-label="지우기">×</button></div>
+          <div class="sr-grid">
+            ${names.map(nm => `<label><span>${escapeHTML(nm)}</span>
+              <input type="number" min="0" max="200" step="1" data-score="${escapeAttr(rec.id)}" data-subj="${escapeAttr(nm)}" value="${num(rec.s && rec.s[nm]) || ''}" placeholder="0">
+              ${num(e.targets && e.targets[nm]) ? `<i>목표 ${num(e.targets[nm])} · ${Math.max(0, num(e.targets[nm]) - num(rec.s && rec.s[nm]))}점 남음</i>` : ''}
+            </label>`).join('')}
+          </div>
+        </div>`).join('') : '<p class="mempty">모의고사 점수를 기록하면 지난번 대비 등락을 보여 줘요.</p>'}
+      <form class="madd" data-form="score">
+        <input name="name" maxlength="40" placeholder="모의고사 이름 (예: 2026 9월 모평)" required>
+        <input type="date" name="date" required>
+        <button type="submit">기록 추가</button>
+      </form>
+      <details class="target-set">
+        <summary>과목별 목표 점수</summary>
+        ${names.length ? names.map(nm => `<label><span>${escapeHTML(nm)}</span>
+          <input type="number" min="0" max="200" step="1" data-exam-target="${escapeAttr(nm)}" value="${num(e.targets && e.targets[nm]) || ''}" placeholder="0"></label>`).join('') : '<p class="mempty">과목이 있으면 목표 점수를 넣을 수 있어요.</p>'}
+      </details>
+    </div>`;
+  }
+
+  /* ── 직장인 ── */
+  function renderWorkPanel() {
+    const el = $('panel-work');
+    if (!el) return;
+    if (S.settings.mode !== 'worker') { el.innerHTML = ''; return; }
+    const w = modeData('worker');
+    const dow = new Date().getDay() === 0 ? 7 : new Date().getDay();
+    const work = (w.workDays || []).includes(dow);
+    const start = hmToMin(w.workStart), end = hmToMin(w.workEnd);
+    const worked = Math.max(0, (end - start) / 60);
+    const tasks = w.tasks;
+    const projects = w.projects.filter(p => p.due).sort((a, b) => a.due.localeCompare(b.due));
+    const scheds = w.schedules.filter(s => s.date).sort((a, b) => a.date.localeCompare(b.date));
+    el.innerHTML = `
+    <div class="mcard">
+      <div class="mc-head"><b>🏢 출퇴근</b><span>${work ? '오늘 근무일' : '오늘 휴무'}</span></div>
+      <div class="work-time">
+        <label>출근 <input type="time" data-work="workStart" value="${escapeAttr(w.workStart)}"></label>
+        <span>~</span>
+        <label>퇴근 <input type="time" data-work="workEnd" value="${escapeAttr(w.workEnd)}"></label>
+        <em>${worked ? `근무 ${fmtLeftMin(worked * 60)}` : ''}</em>
+      </div>
+      <div class="work-days">${[1, 2, 3, 4, 5, 6, 7].map(d => `
+        <button type="button" data-workday="${d}" class="${(w.workDays || []).includes(d) ? 'on' : ''}">${DAY7[d === 7 ? 0 : d]}</button>`).join('')}</div>
+      <div class="work-now">${workNowText()}</div>
+      <p class="hint">출퇴근 시각과 근무일을 정하면 위쪽에 ‘퇴근까지 남은 시간’이 실시간으로 떠요.</p>
+    </div>
+
+    <div class="mcard">
+      <div class="mc-head"><b>✅ 업무 할 일</b><span>${tasks.filter(x => !x.done).length}개 남음</span></div>
+      ${tasks.length ? tasks.map(x => `
+        <div class="mrow plan${x.done ? ' done' : ''}">
+          <button type="button" class="mcheck${x.done ? ' on' : ''}" data-act="task-toggle" data-id="${escapeAttr(x.id)}" aria-label="체크">${x.done ? '✓' : ''}</button>
+          <span class="mtxt">${escapeHTML(x.text)}</span>
+          <button type="button" class="mdel" data-act="task-del" data-id="${escapeAttr(x.id)}" aria-label="지우기">×</button>
+        </div>`).join('') : '<p class="mempty">오늘 할 업무를 적어 두세요.</p>'}
+      <form class="madd" data-form="task">
+        <input name="text" maxlength="100" placeholder="업무 (예: 주간 보고서 초안)" required>
+        <button type="submit">추가</button>
+      </form>
+    </div>
+
+    <div class="mcard">
+      <div class="mc-head"><b>📁 프로젝트 · 보고 마감</b><span>${projects.length}개</span></div>
+      ${projects.length ? projects.map(p => `
+        <div class="dday-row ${ddayClass(p.due)}">
+          <b>${escapeHTML(p.name)}</b>
+          <span class="ddate">${escapeHTML(p.due.slice(5).replace('-', '/'))}</span>
+          <em class="dday ${ddayClass(p.due)}">${ddayLabel(p.due)}</em>
+          <button type="button" class="mdel" data-act="proj-del" data-id="${escapeAttr(p.id)}" aria-label="지우기">×</button>
+        </div>`).join('') : '<p class="mempty">보고·프로젝트 마감을 넣어 두세요.</p>'}
+      <form class="madd wrap" data-form="proj">
+        <input name="name" maxlength="50" placeholder="프로젝트·보고 이름" required>
+        <input type="date" name="due" required>
+        <button type="submit">추가</button>
+      </form>
+    </div>
+
+    <div class="mcard">
+      <div class="mc-head"><b>🗓️ 연차 · 미팅 · 일정</b><span>${scheds.length}개</span></div>
+      ${scheds.length ? scheds.map(s => `
+        <div class="dday-row ${ddayClass(s.date)}">
+          <i class="dkind">${escapeHTML(s.kind)}</i>
+          <b>${escapeHTML(s.text)}</b>
+          <span class="ddate">${escapeHTML(s.date.slice(5).replace('-', '/'))}</span>
+          <em class="dday ${ddayClass(s.date)}">${ddayLabel(s.date)}</em>
+          <button type="button" class="mdel" data-act="sched-del" data-id="${escapeAttr(s.id)}" aria-label="지우기">×</button>
+        </div>`).join('') : '<p class="mempty">연차·미팅 약속을 적어 두세요.</p>'}
+      <form class="madd wrap" data-form="sched">
+        <input type="date" name="date" required>
+        <select name="kind"><option>일정</option><option>미팅</option><option>연차</option><option>반차</option></select>
+        <input name="text" maxlength="60" placeholder="내용 (예: 3시 팀 미팅)" required>
+        <button type="submit">추가</button>
+      </form>
+    </div>`;
+  }
+  function workNowText() {
+    const w = modeData('worker');
+    const start = hmToMin(w.workStart), end = hmToMin(w.workEnd);
+    const dow = new Date().getDay() === 0 ? 7 : new Date().getDay();
+    if (!(w.workDays || []).includes(dow)) return '오늘은 휴무예요.';
+    const sec = nowSec();
+    if (sec < start * 60) return `출근까지 ${fmtHMS(start * 60 - sec)} · 오늘 집중 ${fmtShort(today().seconds)}`;
+    if (sec >= end * 60) return `퇴근 완료 🎉 · 오늘 집중 ${fmtShort(today().seconds)}`;
+    return `퇴근까지 ${fmtHMS(end * 60 - sec)} · 오늘 집중 ${fmtShort(today().seconds)}`;
+  }
+
+  /* ── 모드 패널의 입력 처리 ── */
+  function bindModePanels() {
+    const panel = $('panel-mode-wrap') || document.getElementById('homeView');
+    if (!panel) return;
+
+    document.addEventListener('submit', (e) => {
+      const form = e.target.closest('[data-form]');
+      if (!form) return;
+      e.preventDefault();
+      const kind = form.dataset.form;
+      const fd = new FormData(form);
+      const val = (k) => String(fd.get(k) || '').trim();
+      const m = S.settings.mode;
+      if (kind === 'class' && m === 'college') {
+        const start = timeStr(val('start')), end = timeStr(val('end'));
+        if (!val('name')) return;
+        if (!start || !end || hmToMin(end) <= hmToMin(start)) { toast('시작·끝 시각을 맞춰 주세요'); return; }
+        if (hmToMin(end) > 21 * 60) { toast('수업은 밤 9시(21:00)까지 넣을 수 있어요'); return; }
+        modeData('college').classes.push({ id: 'c' + uid(), name: val('name'), day: num(val('day')), start, end, room: val('room') });
+        afterModeEdit('college', form);
+      } else if (kind === 'assign' && m === 'college') {
+        if (!val('title') || !dateStr(val('due'))) { toast('이름과 날짜를 넣어 주세요'); return; }
+        modeData('college').assignments.push({ id: 'a' + uid(), title: val('title'), kind: val('kind') === '시험' ? '시험' : '과제', subject: '', due: dateStr(val('due')) });
+        afterModeEdit('college', form);
+      } else if (kind === 'grade' && m === 'college') {
+        if (!val('name')) return;
+        modeData('college').grades.push({ id: 'g' + uid(), name: val('name'), credits: num(val('credits')), grade: GRADE_POINTS[val('grade')] != null ? val('grade') : 'A' });
+        afterModeEdit('college', form);
+      } else if (kind === 'period' && m === 'high') {
+        const start = timeStr(val('start')), end = timeStr(val('end'));
+        if (!start || !end || hmToMin(end) <= hmToMin(start)) { toast('시작·끝 시각을 맞춰 주세요'); return; }
+        const h = modeData('high');
+        h.periods.push({ id: 'p' + uid(), label: val('label') || '교시', start, end, kind: ['class', 'lunch', 'night'].includes(val('kind')) ? val('kind') : 'class' });
+        h.periods.sort((a, b) => a.start.localeCompare(b.start));
+        afterModeEdit('high', form);
+      } else if (kind === 'plan' && m === 'high') {
+        if (!val('text')) return;
+        modeData('high').plans.push({ id: 'pl' + uid(), text: val('text'), done: false, day: studyKey(), created: Date.now() });
+        afterModeEdit('high', form);
+      } else if (kind === 'mock' && m === 'high') {
+        if (!val('name') || !dateStr(val('date'))) { toast('이름과 날짜를 넣어 주세요'); return; }
+        modeData('high').mocks.push({ id: 'm' + uid(), name: val('name'), date: dateStr(val('date')) });
+        afterModeEdit('high', form);
+      } else if (kind === 'school' && m === 'high') {
+        searchSchool(val('q'));
+      } else if (kind === 'neiskey' && m === 'high') {
+        try { localStorage.setItem(NEIS_KEY_STORE, val('key')); } catch (err) {}
+        mealError = '';
+        modeData('high').meals = {};
+        save(true);
+        renderSchoolPanel();
+        if (val('key')) refreshMealDom();
+        toast(val('key') ? '인증키를 이 기기에 저장했어요' : '인증키를 비웠어요');
+      } else if (kind === 'app' && m === 'job') {
+        if (!val('company')) return;
+        modeData('job').apps.push({ id: 'j' + uid(), company: val('company'), role: val('role'), stage: '서류', status: '진행 중', nextAt: val('nextAt').slice(0, 16), essay: '', interview: '', salary: '', updatedAt: Date.now() });
+        afterModeEdit('job', form);
+      } else if (kind === 'cert' && m === 'job') {
+        if (!val('name') || !dateStr(val('date'))) { toast('이름과 날짜를 넣어 주세요'); return; }
+        modeData('job').certs.push({ id: 'ce' + uid(), name: val('name'), date: dateStr(val('date')), target: num(val('target')) });
+        afterModeEdit('job', form);
+      } else if (kind === 'exam' && m === 'exam') {
+        if (!val('name') || !dateStr(val('date'))) { toast('이름과 날짜를 넣어 주세요'); return; }
+        modeData('exam').exams.push({ id: 'e' + uid(), name: val('name'), kind: ['원서접수', '필기', '면접'].includes(val('kind')) ? val('kind') : '필기', date: dateStr(val('date')) });
+        afterModeEdit('exam', form);
+      } else if (kind === 'score' && m === 'exam') {
+        if (!val('name')) return;
+        modeData('exam').scores.push({ id: 's' + uid(), name: val('name'), date: dateStr(val('date')) || todayKey(), s: {} });
+        afterModeEdit('exam', form);
+      } else if (kind === 'task' && m === 'worker') {
+        if (!val('text')) return;
+        modeData('worker').tasks.push({ id: 't' + uid(), text: val('text'), done: false, created: Date.now() });
+        afterModeEdit('worker', form);
+      } else if (kind === 'proj' && m === 'worker') {
+        if (!val('name') || !dateStr(val('due'))) { toast('이름과 날짜를 넣어 주세요'); return; }
+        modeData('worker').projects.push({ id: 'pr' + uid(), name: val('name'), due: dateStr(val('due')) });
+        afterModeEdit('worker', form);
+      } else if (kind === 'sched' && m === 'worker') {
+        if (!val('text') || !dateStr(val('date'))) { toast('날짜와 내용을 넣어 주세요'); return; }
+        modeData('worker').schedules.push({ id: 'sc' + uid(), date: dateStr(val('date')), kind: val('kind') || '일정', text: val('text') });
+        afterModeEdit('worker', form);
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (!b) return;
+      const act = b.dataset.act, id = b.dataset.id;
+      const m = S.settings.mode;
+      if (act === 'class-del' && m === 'college') { modeData('college').classes = modeData('college').classes.filter(x => x.id !== id); afterModeEdit('college'); }
+      else if (act === 'assign-del' && m === 'college') { modeData('college').assignments = modeData('college').assignments.filter(x => x.id !== id); afterModeEdit('college'); }
+      else if (act === 'grade-del' && m === 'college') { modeData('college').grades = modeData('college').grades.filter(x => x.id !== id); afterModeEdit('college'); }
+      else if (act === 'period-del' && m === 'high') { modeData('high').periods = modeData('high').periods.filter(x => x.id !== id); afterModeEdit('high'); }
+      else if (act === 'plan-toggle' && m === 'high') {
+        const p = modeData('high').plans.find(x => x.id === id);
+        if (p) p.done = !p.done;
+        afterModeEdit('high');
+      } else if (act === 'plan-del' && m === 'high') { modeData('high').plans = modeData('high').plans.filter(x => x.id !== id); afterModeEdit('high'); }
+      else if (act === 'mock-del' && m === 'high') { modeData('high').mocks = modeData('high').mocks.filter(x => x.id !== id); afterModeEdit('high'); }
+      else if (act === 'meal-day') { mealOffset = b.dataset.d === '1' ? 1 : 0; mealError = ''; renderSchoolPanel(); }
+      else if (act === 'school-pick') {
+        const s = schoolHits[num(b.dataset.i)];
+        if (!s) return;
+        modeData('high').school = { name: s.name, code: s.code, office: s.office };
+        modeData('high').meals = {};
+        mealError = '';
+        schoolHits = [];
+        save(true);
+        afterModeEdit('high');
+        toast(`${s.name} 급식을 불러올게요`);
+      } else if (act === 'app-stage' && m === 'job') {
+        const a = modeData('job').apps.find(x => x.id === id);
+        if (!a) return;
+        const stages = ['서류', '인적성', '1차', '2차', '최종'];
+        a.stage = stages[(stages.indexOf(a.stage) + 1) % stages.length];
+        a.updatedAt = Date.now();
+        afterModeEdit('job');
+      } else if (act === 'app-status' && m === 'job') {
+        const a = modeData('job').apps.find(x => x.id === id);
+        if (!a) return;
+        const st = ['진행 중', '합격', '불합격'];
+        a.status = st[(st.indexOf(a.status) + 1) % st.length];
+        a.updatedAt = Date.now();
+        afterModeEdit('job');
+      } else if (act === 'app-del' && m === 'job') { modeData('job').apps = modeData('job').apps.filter(x => x.id !== id); afterModeEdit('job'); }
+      else if (act === 'cert-del' && m === 'job') { modeData('job').certs = modeData('job').certs.filter(x => x.id !== id); afterModeEdit('job'); }
+      else if (act === 'exam-del' && m === 'exam') { modeData('exam').exams = modeData('exam').exams.filter(x => x.id !== id); afterModeEdit('exam'); }
+      else if (act === 'score-del' && m === 'exam') { modeData('exam').scores = modeData('exam').scores.filter(x => x.id !== id); afterModeEdit('exam'); }
+      else if (act === 'task-toggle' && m === 'worker') {
+        const x = modeData('worker').tasks.find(y => y.id === id);
+        if (x) x.done = !x.done;
+        afterModeEdit('worker');
+      } else if (act === 'task-del' && m === 'worker') { modeData('worker').tasks = modeData('worker').tasks.filter(x => x.id !== id); afterModeEdit('worker'); }
+      else if (act === 'proj-del' && m === 'worker') { modeData('worker').projects = modeData('worker').projects.filter(x => x.id !== id); afterModeEdit('worker'); }
+      else if (act === 'sched-del' && m === 'worker') { modeData('worker').schedules = modeData('worker').schedules.filter(x => x.id !== id); afterModeEdit('worker'); }
+      else if (act === 'char2-del') { removeCustomChar(); }
+    });
+
+    document.addEventListener('change', (e) => {
+      const t = e.target;
+      const m = S.settings.mode;
+      if (t.matches('[data-period]')) {
+        const p = modeData('high').periods.find(x => x.id === t.dataset.period);
+        if (p) {
+          const f = t.dataset.field;
+          if (f === 'start' || f === 'end') p[f] = timeStr(t.value) || p[f];
+          else if (f === 'kind') p.kind = t.value;
+          else p[f] = str(t.value, 12) || p[f];
+          if (f === 'start' || f === 'end') modeData('high').periods.sort((a, b) => a.start.localeCompare(b.start));
+        }
+        afterModeEdit('high');
+      } else if (t.matches('[data-lesson]')) {
+        const h = modeData('high');
+        const key = studyKey();
+        h.lessons = h.lessons || {};
+        h.lessons[key] = h.lessons[key] || {};
+        h.lessons[key][t.dataset.lesson] = str(t.value, 30);
+        touchMode('high');
+        save();
+        renderModeNow();
+      } else if (t.matches('[data-grade-field]')) {
+        const g = modeData('college').grades.find(x => x.id === t.dataset.id);
+        if (g) {
+          const f = t.dataset.gradeField;
+          if (f === 'credits') g.credits = Math.min(12, Math.max(0, num(t.value)));
+          else if (f === 'grade') g.grade = GRADE_POINTS[t.value] != null ? t.value : 'A';
+          else g.name = str(t.value, 40);
+        }
+        touchMode('college');
+        save(true);
+        renderSchoolPanel();
+      } else if (t.matches('[data-work]')) {
+        const w = modeData('worker');
+        const f = t.dataset.work;
+        w[f] = timeStr(t.value) || w[f];
+        afterModeEdit('worker');
+      } else if (t.matches('[data-app-next]')) {
+        const a = modeData('job').apps.find(x => x.id === t.dataset.appNext);
+        if (a) { a.nextAt = str(t.value, 20).slice(0, 16); a.updatedAt = Date.now(); }
+        afterModeEdit('job');
+      } else if (t.matches('[data-app-memo]')) {
+        const a = modeData('job').apps.find(x => x.id === t.dataset.appMemo);
+        if (a) { a[t.dataset.field] = str(t.value, 1200); a.updatedAt = Date.now(); }
+        touchMode('job');
+        save(true);
+      } else if (t.matches('[data-exam-goal]')) {
+        const e2 = modeData('exam');
+        const name = t.dataset.examGoal;
+        const v = Math.min(16, Math.max(0, num(t.value)));
+        e2.goals = e2.goals || {};
+        if (v > 0) e2.goals[name] = v; else delete e2.goals[name];
+        afterModeEdit('exam');
+      } else if (t.matches('[data-exam-target]')) {
+        const e2 = modeData('exam');
+        const name = t.dataset.examTarget;
+        const v = Math.min(200, Math.max(0, num(t.value)));
+        e2.targets = e2.targets || {};
+        if (v > 0) e2.targets[name] = v; else delete e2.targets[name];
+        afterModeEdit('exam');
+      } else if (t.matches('[data-score]')) {
+        const rec = modeData('exam').scores.find(x => x.id === t.dataset.score);
+        if (rec) {
+          rec.s = rec.s || {};
+          const v = Math.min(200, Math.max(0, num(t.value)));
+          if (v > 0) rec.s[t.dataset.subj] = v; else delete rec.s[t.dataset.subj];
+        }
+        afterModeEdit('exam');
+      }
+    });
+
+    /* 업무일 칩 */
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-workday]');
+      if (!b || S.settings.mode !== 'worker') return;
+      const d = Math.round(num(b.dataset.workday));
+      const w = modeData('worker');
+      const set = new Set(w.workDays || []);
+      if (set.has(d)) set.delete(d); else set.add(d);
+      w.workDays = [...set].sort((a, b2) => a - b2);
+      afterModeEdit('worker');
+    });
+  }
+
+  /* 모드 자료를 고친 뒤: 저장·동기화·화면 갱신을 한 번에 */
+  function afterModeEdit(m, form) {
+    touchMode(m);
+    save(true);
+    if (form) {
+      const typed = form.querySelector('input[type="text"], input:not([type])');
+      if (typed) typed.value = '';
+    }
+    if (m === 'college') renderSchoolPanel();
+    if (m === 'high') renderSchoolPanel();
+    if (m === 'job') renderJobPanel();
+    if (m === 'exam') renderExamPanel();
+    if (m === 'worker') renderWorkPanel();
+    renderModeNow();
+  }
+
+  /* ── 내 글꼴 (TTF·OTF) — 이 기기에만 저장 (v1.5.0)
+     파일을 IndexedDB 에 넣고 FontFace 로 등록해 위젯 전체 글꼴을 바꾼다.
+     동기화에는 싣지 않는다(폰트 파일은 큼). 다른 기기에서는 기본 글꼴로 보이고,
+     그 기기에서 다시 올리면 된다. */
+  const FONT_KEY = 'studymate.font.v1';
+  const FONT_DB = 'studymate-fonts';
+  let fontMeta = null;
+  let fontFace = null;
+  try { fontMeta = JSON.parse(localStorage.getItem(FONT_KEY) || 'null'); } catch (e) { fontMeta = null; }
+  function renderFontRow() {
+    if (!$('fontName')) return;
+    $('fontName').textContent = fontMeta && fontMeta.name ? fontMeta.name : '기본 글꼴';
+    if ($('fontClear')) $('fontClear').hidden = !(fontMeta && fontMeta.name);
+    if ($('fontHint')) {
+      $('fontHint').textContent = fontMeta && fontMeta.name
+        ? '이 글꼴은 이 기기에만 저장돼요. 지우면 기본 글꼴로 돌아가요.'
+        : '폰트 파일(.ttf·.otf)을 올리면 위젯 전체 글꼴로 바로 바뀌어요. (이 기기에만 저장)';
+    }
+  }
+  function fontDB() {
+    return new Promise((res, rej) => {
+      if (!window.indexedDB) return rej(new Error('이 브라우저는 글꼴 저장을 지원하지 않아요'));
+      const r = indexedDB.open(FONT_DB, 1);
+      r.onupgradeneeded = () => { const db = r.result; if (!db.objectStoreNames.contains('files')) db.createObjectStore('files'); };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error || new Error('글꼴 저장소를 열지 못했어요'));
+    });
+  }
+  async function fontStorePut(name, buf) {
+    const db = await fontDB();
+    return new Promise((res, rej) => {
+      const tx = db.transaction('files', 'readwrite');
+      tx.objectStore('files').put({ name, buf }, 'current');
+      tx.oncomplete = () => res(true);
+      tx.onerror = () => rej(tx.error || new Error('글꼴을 저장하지 못했어요'));
+    });
+  }
+  async function fontStoreGet() {
+    const db = await fontDB();
+    return new Promise((res, rej) => {
+      const tx = db.transaction('files', 'readonly');
+      const q = tx.objectStore('files').get('current');
+      q.onsuccess = () => res(q.result || null);
+      q.onerror = () => rej(q.error || new Error('글꼴을 읽지 못했어요'));
+    });
+  }
+  async function fontStoreDel() {
+    try {
+      const db = await fontDB();
+      await new Promise((res) => {
+        const tx = db.transaction('files', 'readwrite');
+        tx.objectStore('files').delete('current');
+        tx.oncomplete = () => res(true);
+        tx.onerror = () => res(false);
+      });
+    } catch (e) {}
+  }
+  function useFontFace(face) {
+    if (!face) return;
+    if (fontFace) { try { document.fonts.delete(fontFace); } catch (e) {} }
+    fontFace = face;
+    try { document.fonts.add(face); } catch (e) {}
+    document.documentElement.style.setProperty('--sm-font', `"SMFont", "Pretendard", "Pretendard Variable", "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", "Noto Sans KR", system-ui, sans-serif`);
+    document.documentElement.classList.add('has-custom-font');
+  }
+  function clearFontFace() {
+    if (fontFace) { try { document.fonts.delete(fontFace); } catch (e) {} }
+    fontFace = null;
+    document.documentElement.classList.remove('has-custom-font');
+    document.documentElement.style.removeProperty('--sm-font');
+  }
+  async function applyFontFile(file) {
+    if (!file) return false;
+    if (!/\.(ttf|otf|woff2?|TTF|OTF|WOFF2?)$/.test(file.name || '') && !/font/.test(file.type || '')) {
+      toast('폰트 파일(.ttf·.otf)만 올릴 수 있어요'); return false;
+    }
+    if (file.size > 20 * 1024 * 1024) { toast('20MB 보다 작은 폰트 파일을 골라 주세요'); return false; }
+    let buf;
+    try { buf = await file.arrayBuffer(); } catch (e) { toast('폰트 파일을 읽지 못했어요'); return false; }
+    let face;
+    try {
+      face = new FontFace('SMFont', buf);
+      await face.load();
+    } catch (e) {
+      toast('이 폰트 파일은 열지 못했어요 · 다른 파일로 해보세요');
+      return false;
+    }
+    useFontFace(face);
+    const name = String(file.name || '내 글꼴').replace(/\.[^.]+$/, '').slice(0, 60);
+    fontMeta = { name, at: Date.now() };
+    try { localStorage.setItem(FONT_KEY, JSON.stringify(fontMeta)); } catch (e) {}
+    try { await fontStorePut(name, buf); } catch (e) { toast('글꼴은 지금 켜 둔 동안만 적용돼요'); }
+    renderFontRow();
+    toast(`'${name}' 글꼴을 적용했어요`);
+    return true;
+  }
+  async function loadStoredFont() {
+    let meta = null;
+    try { meta = JSON.parse(localStorage.getItem(FONT_KEY) || 'null'); } catch (e) { meta = null; }
+    if (!meta || !meta.name) { renderFontRow(); return; }
+    try {
+      const rec = await fontStoreGet();
+      if (!rec || !rec.buf) { renderFontRow(); return; }
+      const face = new FontFace('SMFont', rec.buf);
+      await face.load();
+      useFontFace(face);
+      fontMeta = meta;
+    } catch (e) { /* 저장소가 지워졌으면 기본 글꼴 */ }
+    renderFontRow();
+  }
+  async function removeFont() {
+    if (!fontMeta) { toast('지울 글꼴이 없어요'); return; }
+    clearFontFace();
+    fontMeta = null;
+    try { localStorage.removeItem(FONT_KEY); } catch (e) {}
+    await fontStoreDel();
+    renderFontRow();
+    toast('기본 글꼴로 돌아갔어요');
+  }
+
+  /* ── 모드 알림: 면접 1시간 전 · 과목 목표 달성 ── */
+  const MODE_NOTI_KEY = 'studymate.mode.noti.v1';
+  function modeNotiSeen(key) {
+    try {
+      const m = JSON.parse(localStorage.getItem(MODE_NOTI_KEY) || '{}');
+      return !!m[key];
+    } catch (e) { return false; }
+  }
+  function markModeNoti(key) {
+    try {
+      const m = JSON.parse(localStorage.getItem(MODE_NOTI_KEY) || '{}');
+      const keys = Object.keys(m);
+      m[key] = Date.now();
+      /* 오래된 기록은 200개까지만 */
+      if (keys.length > 200) keys.sort((a, b) => m[a] - m[b]).slice(0, keys.length - 200).forEach(k => delete m[k]);
+      localStorage.setItem(MODE_NOTI_KEY, JSON.stringify(m));
+    } catch (e) {}
+  }
+  function notifyMode(title, body) {
+    try {
+      if (window.Notification && Notification.permission === 'granted') {
+        const n = new Notification(title, { body, silent: false, tag: 'studymate-mode' });
+        setTimeout(() => { try { n.close(); } catch (e) {} }, 8000);
+        return;
+      }
+    } catch (e) {}
+    toast(`${title} · ${body}`);
+  }
+  function examGoalRows() {
+    const e = modeData('exam');
+    const goals = e.goals || {};
+    const names = Object.keys(goals);
+    return names.map(n => ({ name: n, goal: num(goals[n]), sec: subjectSecondsByName(n) }));
+  }
+  let lastModeTick = 0;
+  function modeTick(now) {
+    if (now - lastModeTick < 20000) return;
+    lastModeTick = now;
+    const mode = S.settings.mode;
+    /* 면접·다음 일정 1시간 전 알림 (취준생) */
+    if (mode === 'job') {
+      modeData('job').apps.forEach(a => {
+        if (!a.nextAt || a.status === '불합격') return;
+        const t = new Date(a.nextAt).getTime();
+        const diff = t - now;
+        if (diff > 0 && diff <= 60 * 60000) {
+          const key = 'job:' + a.id + ':' + a.nextAt;
+          if (!modeNotiSeen(key)) {
+            markModeNoti(key);
+            notifyMode(`${a.company} ${a.stage} 일정`, `${Math.max(1, Math.round(diff / 60000))}분 뒤예요 · 준비해요!`);
+          }
+        }
+      });
+    }
+    /* 과목별 하루 목표 달성 알림 (공시생) */
+    if (mode === 'exam') {
+      examGoalRows().forEach(r => {
+        if (r.goal > 0 && r.sec >= r.goal * 3600) {
+          const key = 'exam:' + studyKey() + ':' + r.name;
+          if (!modeNotiSeen(key)) {
+            markModeNoti(key);
+            notifyMode('오늘 목표 달성!', `${r.name} ${r.goal}시간을 채웠어요 · ${fmtShort(r.sec)}`);
+          }
+        }
+      });
+    }
+  }
+
   /* ─────────────── 부팅 ─────────────── */
   async function boot() {
     document.documentElement.classList.toggle('has-bridge', !!window.studymate);
@@ -4923,12 +6483,14 @@
     applyCharacter();
     bind();
     renderDeco();
+    applyMode();
+    loadStoredFont();
     renderHero();
     renderCalendar();
     renderMemos();
     renderSubjectTab(true);
     renderGoals();
-    switchTab('cal');
+    switchTab(activeTab || 'cal');
 
     setupInstall();
     renderSync();
@@ -5008,6 +6570,9 @@
        받는 쪽은 이 주기로 따라온다. 초는 Math.max 로만 합쳐 시간이 2배가 되지 않는다 */
     startSyncPullLoop();
     setInterval(() => { if (syncOn() && !syncBusy && !syncPulling) renderSync(); }, 5000);
+
+    /* 처음 켰을 때 한 번 모드를 묻는다 (v1.5.0) — 고르지 않고 닫으면 다음에 또 묻는다 */
+    if (!S.settings.modeChosen) setTimeout(() => { try { openModeSheet(); } catch (e) {} }, 600);
 
     // PWA — 새로 배포한 화면이 저절로 반영되게 (v1.4.2)
     //   폰·패드에서 앱을 지웠다 깔지 않아도, 새 서비스워커로 바뀌면 한 번 새로고침된다.
