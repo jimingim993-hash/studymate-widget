@@ -23,6 +23,8 @@ import path from 'node:path';
 const MAIN = path.resolve(import.meta.dirname, '..', 'electron', 'main.js');
 const REMOTE = 'https://jimingim993-hash.github.io/studymate-widget/';
 const APP_VERSION = '1.4.30';
+/* '더 새 웹 버전' 표본 — 버전을 올릴 때마다 손대지 않게 APP_VERSION 다음 패치로 만든다 */
+const NEWER = APP_VERSION.replace(/^(\d+)\.(\d+)\.(\d+)$/, (m, a, b, c) => `${a}.${b}.${Number(c) + 1}`);
 
 const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 
@@ -216,7 +218,7 @@ ok = await run('A) 기본 → 내장 먼저 · 웹 버전 같으면 내장 유�
     && c.cleared.some((x) => x.includes('serviceworkers'));
 }) && ok;
 
-ok = await run('B) 웹에 더 새 버전 → 웹 화면으로 전환', { remoteVersion: '1.4.29' }, (c) => {
+ok = await run('B) 웹에 더 새 버전 → 웹 화면으로 전환', { remoteVersion: NEWER }, (c) => {
   return c.loadFile.length === 1 && c.loadURL.length === 1 && c.loadURL[0][0] === REMOTE;
 }) && ok;
 
@@ -225,15 +227,15 @@ ok = await run('C) 웹이 낡은 버전(1.0.3) → 내장 유지', { remoteVersi
 }) && ok;
 
 ok = await run('D) 웹 화면에 과목 카드·버전 표시 없음 → 내장으로 폴백', {
-  remoteVersion: '1.4.29',
+  remoteVersion: NEWER,
   page: { bridge: true, version: '1.0.3', subjects: false }
 }, (c) => {
   return c.loadURL.length === 1 && c.loadFile.length === 2 && loadedLocalLast(c);
 }) && ok;
 
 ok = await run('E) preload 브리지 없음 → 내장으로 폴백', {
-  remoteVersion: '1.4.29',
-  page: { bridge: false, version: '1.4.29', subjects: true }
+  remoteVersion: NEWER,
+  page: { bridge: false, version: NEWER, subjects: true }
 }, (c) => {
   return c.loadURL.length === 1 && c.loadFile.length === 2 && loadedLocalLast(c);
 }) && ok;
@@ -292,7 +294,7 @@ ok = await run('L) 두 번째 실행 → 숨긴 창을 다시 띄움', {
 ok = await run('M) 5분마다 확인 → 새 버전이 생기면 자동 전환', {
   remoteVersion: APP_VERSION,
   after: async (fake) => {
-    fake.setRemote('1.4.29');
+    fake.setRemote(NEWER);
     await fake.tickAuto();
   }
 }, (c) => c.loadURL.length === 1 && c.loadURL[0][0] === REMOTE
@@ -304,14 +306,14 @@ ok = await run('N) 5분 확인에서 같은 버전이면 새로고침 없음', {
 }, (c) => c.loadURL.length === 0 && c.loadFile.length === 1) && ok;
 
 ok = await run('O) 이미 웹 화면이면 같은 버전 재확인은 건너뜀', {
-  remoteVersion: '1.4.29',
+  remoteVersion: NEWER,
   after: async (fake) => { await fake.tickAuto(); await fake.tickAuto(); }
 }, (c) => c.loadURL.length === 1) && ok;
 
 ok = await run('P) F5 → 캐시 비우고 새 버전 화면으로', {
   remoteVersion: APP_VERSION,
   after: async (fake) => {
-    fake.setRemote('1.4.29');
+    fake.setRemote(NEWER);
     const ev = { prevented: 0, preventDefault() { this.prevented++; } };
     fake.wcHandlers['before-input-event'](ev, { type: 'keyDown', key: 'F5' });
     await wait(240);
