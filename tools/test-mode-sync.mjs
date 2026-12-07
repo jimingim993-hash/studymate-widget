@@ -1,0 +1,74 @@
+/* v1.5.0 — 모드별 자료가 기기 간 합치기에서 사라지지 않는지 (창 없이, app.js 의 실제 함수로 확인)
+   · 기기 A 가 대학생 시간표를 고치고, 기기 B 가 직장인 업무를 고쳤다면 둘 다 남아야 한다.
+   · 같은 모드를 양쪽에서 고쳤으면 '더 나중에 고친 쪽(at)'이 이긴다.
+   node tools/test-mode-sync.mjs */
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+
+const src = fs.readFileSync(path.resolve(import.meta.dirname, '..', 'app', 'app.js'), 'utf8');
+function grab(name) {
+  const i = src.indexOf(`function ${name}(`);
+  if (i < 0) throw new Error('함수 없음: ' + name);
+  let depth = 0;
+  for (let k = src.indexOf('{', i); k < src.length; k++) {
+    if (src[k] === '{') depth++;
+    else if (src[k] === '}') { depth--; if (depth === 0) return src.slice(i, k + 1); }
+  }
+  throw new Error('괄호 안 맞음: ' + name);
+}
+const constLine = (name) => (src.match(new RegExp(`const ${name} = [^;]+;`)) || [])[0] || '';
+
+const names = ['normModeData', 'defaultModeData', 'defaultPeriods', 'uid',
+  'normDeleted', 'mergeDeleted', 'dropDeletedTodos', 'isDeletedSubject',
+  'unionTodos', 'mergeTodoLog', 'unionList', 'mergeSessions', 'unionStates'];
+const code = [
+  constLine('GRADE_POINTS'), constLine('TODO_TOMB_MS'),
+  "const MODES = { general: 1, college: 1, high: 1, job: 1, exam: 1, worker: 1 };",
+  "const SUBJECT_ALL = '__all__';",
+  "const str = (v, n) => String(v == null ? '' : v).slice(0, n || 300);",
+  "const num = (v) => { const x = Number(v); return Number.isFinite(x) ? x : 0; };",
+  "const dateStr = (v) => (/^\\d{4}-\\d{2}-\\d{2}$/.test(String(v || '')) ? String(v) : '');",
+  "const timeStr = (v) => (/^\\d{1,2}:\\d{2}$/.test(String(v || '')) ? String(v).padStart(5, '0') : '');",
+  "function studyKey() { return '2026-12-07'; }",
+  ...names.map(grab),
+  'this.api = { unionStates, defaultModeData, normModeData };'
+].join('\n');
+const ctx = {};
+vm.runInNewContext(code, ctx);
+const { unionStates, defaultModeData } = ctx.api;
+
+let ok = true;
+const check = (label, cond, extra = '') => { console.log((cond ? 'PASS' : 'FAIL') + ' — ' + label + (extra ? ' ' + extra : '')); if (!cond) ok = false; };
+
+const a = { terms: {}, settingsAt: 1000, settings: { mode: 'college', modeChosen: true, accentPreset: true }, modeData: defaultModeData() };
+const b = { terms: {}, settingsAt: 2000, settings: { mode: 'college', modeChosen: true, accentPreset: true }, modeData: defaultModeData() };
+a.modeData.college.at = 1000;
+a.modeData.college.classes.push({ id: 'c1', name: '청소년문제론', day: 1, start: '09:00', end: '10:30', room: '302' });
+b.modeData.worker.at = 2000;
+b.modeData.worker.tasks.push({ id: 't1', text: '보고서', done: false, created: 1 });
+b.settings.mode = 'worker';
+
+const m = unionStates(a, b);
+check('기기 A 의 대학생 시간표가 남음', m.modeData.college.classes.some(c => c.name === '청소년문제론'));
+check('기기 B 의 직장인 업무가 남음', m.modeData.worker.tasks.some(t => t.text === '보고서'));
+check('모드 선택은 더 나중에 바꾼 기기(B=직장인)', m.settings.mode === 'worker', m.settings.mode);
+
+// 같은 모드를 양쪽에서 고치면 at 이 더 나중인 쪽
+const a2 = { terms: {}, modeData: defaultModeData() };
+const b2 = { terms: {}, modeData: defaultModeData() };
+a2.modeData.exam.at = 5000;
+a2.modeData.exam.exams.push({ id: 'e1', name: 'A 시험', kind: '필기', date: '2026-12-20' });
+b2.modeData.exam.at = 3000;
+b2.modeData.exam.exams.push({ id: 'e2', name: 'B 시험', kind: '필기', date: '2026-12-21' });
+const m2 = unionStates(b2, a2);
+check('같은 모드는 at 이 더 나중인 쪽(A)', m2.modeData.exam.exams.map(x => x.name).join() === 'A 시험', m2.modeData.exam.exams.map(x => x.name).join());
+
+// 예전 저장(modeData 없음)과 합쳐도 기본값으로 채워진다
+const old = { terms: {} };
+const m3 = unionStates(old, a);
+check('예전 저장과 합쳐도 모드 자료가 생김', m3.modeData && ['college', 'high', 'job', 'exam', 'worker'].every(k => m3.modeData[k]));
+check('모드 자료 기본값(고등학생 교시)이 있음', Array.isArray(m3.modeData.high.periods) && m3.modeData.high.periods.length > 0);
+
+console.log(ok ? '\nALL PASS' : '\nSOME FAILED');
+process.exit(ok ? 0 : 1);
