@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.4.29';
+  const APP_VERSION = '1.4.30';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -3382,7 +3382,7 @@
   function measureReportFit(probeHtml) {
     const fallback = { k: 1, sw: REPORT_PAGE.w, fw: REPORT_PAGE.w, fh: REPORT_PAGE.h };
     return new Promise((resolve) => {
-      let frame = null, settled = false, timer = 0;
+      let frame = null, settled = false, retried = false, timer = 0;
       const done = (fit) => {
         if (settled) return;
         settled = true;
@@ -3397,8 +3397,9 @@
         frame.style.cssText = 'position:fixed;left:-12000px;top:0;border:0;opacity:0;pointer-events:none;width:' +
           REPORT_PAGE.w + 'px;height:' + (REPORT_PAGE.h * 2) + 'px';
         frame.srcdoc = probeHtml;
-        frame.addEventListener('load', () => {
-          requestAnimationFrame(() => {
+        /* 창이 가려져 있으면 requestAnimationFrame 이 늦게 오므로, load 직후 바로 재고
+           한 번 더(레이아웃이 늦게 잡히는 경우) 시도한다 (v1.4.30) */
+        const measure = () => {
             try {
               const doc = frame.contentDocument;
               const sheet = doc && doc.getElementById('sheet');
@@ -3420,9 +3421,11 @@
                 fit = { k, sw, fw: REPORT_PAGE.w, fh: Math.min(REPORT_PAGE.h, Math.ceil(sheet.scrollHeight * k)) };
               }
               done(fit);
-            } catch (e) { done(fallback); }
-          });
-        });
+            } catch (e) {
+              if (!retried) { retried = true; setTimeout(measure, 120); } else done(fallback);
+            }
+        };
+        frame.addEventListener('load', () => { measure(); setTimeout(() => { if (!settled) measure(); }, 200); });
         document.body.appendChild(frame);
         timer = setTimeout(() => done(fallback), 2000);
       } catch (e) { done(fallback); }

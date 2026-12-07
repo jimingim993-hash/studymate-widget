@@ -22,7 +22,7 @@ import path from 'node:path';
 
 const MAIN = path.resolve(import.meta.dirname, '..', 'electron', 'main.js');
 const REMOTE = 'https://jimingim993-hash.github.io/studymate-widget/';
-const APP_VERSION = '1.4.29';
+const APP_VERSION = '1.4.30';
 
 const wait = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 
