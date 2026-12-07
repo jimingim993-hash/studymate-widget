@@ -31,6 +31,26 @@ def check(name, cond, detail=""):
     print(("PASS" if cond else "FAIL"), "—", name, detail)
 
 
+def rgba_local(c):
+    c = c.strip()
+    if c.startswith("#"):
+        return [int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16)]
+    return [int(n) for n in c.replace("rgb(", "").replace(")", "").split(",")[:3]]
+
+
+def lum_local(c):
+    def lin(v):
+        v /= 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = rgba_local(c)
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+
+
+def contrast_local(a, b):
+    la, lb = lum_local(a), lum_local(b)
+    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+
 def ms(key, hh, mm, ss=0):
     base = time.mktime(time.strptime(key + " 00:00:00", "%Y-%m-%d %H:%M:%S"))
     return int((base + hh * 3600 + mm * 60 + ss) * 1000)
@@ -219,10 +239,20 @@ def main():
         panel = pg.inner_text("#panel-school")
         check("3a 이관 — 학기 칩 2026-2학기", pg.inner_text(".sem-chips").strip() == "2026-2학기",
               pg.inner_text(".sem-chips"))
-        check("3b 이관 — 수업 3개 그대로", panel.count("청소년문제론") >= 1 and "수어" in panel and "평생교육방법론" in panel)
-        check("3c 이관 — 과제·시험 그대로", "청소년문제론 3장 요약" in panel and "청소년상담 기말" in panel)
-        check("3d 이관 — 성적 그대로 (평점 4.00)", "4.00" in pg.inner_text(".gpa-sum"), pg.inner_text(".gpa-sum"))
+        check("3b 이관 — 시간표 격자에 수업 3개", pg.evaluate("document.querySelectorAll('.wk-blk').length") == 3,
+              str(pg.evaluate("document.querySelectorAll('.wk-blk').length")))
+        check("3b-1 수업 블록 — 과목·강의실", "수어" in panel and "특수교육관 B1" in panel)
+        check("3b-2 주간 격자 — 요일 머리(월~금)", pg.evaluate("[...document.querySelectorAll('.wk-head b')].map(b=>b.textContent).join()") == "월,화,수,목,금")
+        pg.click('[data-col-view="task"]')
+        pg.wait_for_timeout(400)
+        panel = pg.inner_text("#panel-school")
+        check("3c 과제·시험 탭 — D-day 그대로", "청소년문제론 3장 요약" in panel and "청소년상담 기말" in panel)
+        pg.click('[data-col-view="gpa"]')
+        pg.wait_for_timeout(400)
+        check("3d 학점 탭 — 성적 그대로 (평점 4.00)", "4.00" in pg.inner_text(".gpa-sum"), pg.inner_text(".gpa-sum"))
         check("3e 이관 — 전체 누적 8학점", "8학점" in pg.inner_text(".gpa-total"), pg.inner_text(".gpa-total"))
+        pg.click('[data-col-view="tt"]')
+        pg.wait_for_timeout(300)
         check("3f 학기 하나면 삭제 버튼 없음", pg.query_selector('[data-sem-act="del"]') is None)
         check("3g 히어로 줄이 지금 학기 기준", "2026-2학기" in pg.inner_text("#modeNowSub")
               and "오늘 수업 2개" in pg.inner_text("#modeNowSub"),
@@ -245,14 +275,22 @@ def main():
         chips = pg.inner_text(".sem-chips")
         check("4b 학기 칩 2개", "2026-2학기" in chips and "2027-1학기" in chips, chips)
         check("4c 새 학기는 빈 시간표", "아직 없어요" in pg.inner_text("#panel-school"))
+        pg.click('[data-col-view="gpa"]')
+        pg.wait_for_timeout(400)
         check("4d 새 학기 평점 —", "—" in pg.inner_text(".gpa-sum"), pg.inner_text(".gpa-sum"))
         check("4e 전체 누적은 지난 학기 유지", "4.00" in pg.inner_text(".gpa-total"), pg.inner_text(".gpa-total"))
 
+        pg.click('[data-col-view="tt"]')
+        pg.wait_for_timeout(300)
+        pg.click('[data-act="class-form-toggle"]')
+        pg.wait_for_timeout(300)
         pg.fill('[data-form="class"] input[name="name"]', "청소년상담")
         pg.fill('[data-form="class"] input[name="start"]', "09:00")
         pg.fill('[data-form="class"] input[name="end"]', "10:30")
         pg.click('[data-form="class"] button[type="submit"]')
         pg.wait_for_timeout(600)
+        pg.click('[data-col-view="gpa"]')
+        pg.wait_for_timeout(400)
         pg.fill('[data-form="grade"] input[name="name"]', "청소년상담")
         pg.fill('[data-form="grade"] input[name="credits"]', "3")
         pg.select_option('[data-form="grade"] select[name="grade"]', "B")
@@ -261,6 +299,8 @@ def main():
         check("4f 새 학기 성적 3.00", "3.00" in pg.inner_text(".gpa-sum"), pg.inner_text(".gpa-sum"))
         tot = pg.inner_text(".gpa-total")
         check("4g 전체 누적 3.73 · 11학점 · 2개 학기", "3.73" in tot and "11학점" in tot and "2개 학기" in tot, tot)
+        pg.click('[data-col-view="tt"]')
+        pg.wait_for_timeout(300)
         pg.screenshot(path=str(OUT / "v151-semester-ui.png"))
 
         md = pg.evaluate("JSON.parse(localStorage.getItem('studymate.v1')).modeData.college")
@@ -273,8 +313,12 @@ def main():
         pg.click(f'[data-sem-pick="{first_id}"]')
         pg.wait_for_timeout(600)
         panel = pg.inner_text("#panel-school")
-        check("5a 전환 — 지난 학기 수업·성적 그대로", "수어" in panel and "4.00" in pg.inner_text(".gpa-sum"),
-              pg.inner_text(".gpa-sum"))
+        check("5a 전환 — 지난 학기 시간표 그대로", "수어" in panel and pg.evaluate("document.querySelectorAll('.wk-blk').length") == 3)
+        pg.click('[data-col-view="gpa"]')
+        pg.wait_for_timeout(400)
+        check("5a-1 지난 학기 평점 그대로", "4.00" in pg.inner_text(".gpa-sum"), pg.inner_text(".gpa-sum"))
+        pg.click('[data-col-view="tt"]')
+        pg.wait_for_timeout(300)
         check("5b 전환 — 히어로도 그 학기 기준", "2026-2학기" in pg.inner_text("#modeNowSub"))
         check("5c 학기 2개면 삭제 버튼 있음", pg.query_selector('[data-sem-act="del"]') is not None)
 
@@ -367,43 +411,78 @@ def main():
               "창 조작" in gt and "단축키" in gt and "폰에서 앱처럼" not in gt, gt[:120].replace("\n", " | "))
         ctx.close()
 
-        # ── 7) 내 색 고르기 (컬러차트 · HEX · 다크 가독성) ──
+        # ── 7) 색 — 직접 바꾸기 (포인트·카드·배경·글자 · 9×6 타일) ──
         ctx, pg = open_state(base_state("general"))
         pg.click("#menu [data-nav='deco']")
         pg.wait_for_timeout(500)
-        pg.click("#accentCustomBtn")
+        parts = pg.evaluate("[...document.querySelectorAll('.pal-part')].map(b => b.textContent.trim())")
+        check("10a 부위 버튼 4개(포인트·카드·배경·글자)", parts == ["포인트", "카드", "배경", "글자"], str(parts))
+        tiles = pg.evaluate("[...document.querySelectorAll('.pal-tile')].map(b => b.dataset.palColor)")
+        check("10b 타일 54칸(9열×6행)", len(tiles) == 54, str(len(tiles)))
+        check("10c 맨 아래 줄은 흰색→검정 9칸", tiles[-9:] == ['#ffffff', '#dfdfdf', '#bfbfbf', '#9f9f9f', '#808080', '#606060', '#404040', '#202020', '#000000'],
+              str(tiles[-9:]))
+        check("10d 첫 줄은 맑은 파스텔", lum_local(tiles[0]) > 0.8, tiles[0])
+        pg.click('[data-pal-part="point"]')
+        pg.click(f'[data-pal-color="{tiles[7]}"]')
         pg.wait_for_timeout(400)
-        check("10a ＋ 내 색 → 컬러차트 열림", pg.evaluate("document.querySelector('#accentStudio').classList.contains('open')"))
-        pg.fill("#accentHex", "#C8A2C8")
-        pg.dispatch_event("#accentHex", "change")
-        pg.wait_for_timeout(500)
         acc = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")
-        deep = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent-deep').trim()")
         on = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent-on').trim()")
-        check("10b HEX 코드로 포인트 색 적용", acc.lower() == "#c8a2c8", acc)
-        check("10c 진한 강조색 파생", deep.lower() != acc.lower() and deep.startswith("#"), deep)
-        check("10d 포인트 위 글자색 (파스텔이면 어두운 글자)", on.upper() == "#2B2620", on)
         st = json.loads(pg.evaluate("localStorage.getItem('studymate.v1')"))
-        check("10e 저장 — accentCustom · accentPreset 해제", st["settings"].get("accentCustom") == "#c8a2c8"
-              and st["settings"].get("accentPreset") is False, json.dumps(st["settings"])[:120])
-        # 차트 드래그
-        pg.evaluate("document.querySelector('#accentSV').scrollIntoView({block:'center'})")
-        pg.wait_for_timeout(300)
-        box = pg.query_selector("#accentSV").bounding_box()
-        pg.mouse.move(box["x"] + box["width"] * 0.8, box["y"] + box["height"] * 0.2)
-        pg.mouse.down()
-        pg.mouse.move(box["x"] + box["width"] * 0.6, box["y"] + box["height"] * 0.35, steps=4)
-        pg.mouse.up()
+        check("10e 포인트 타일 → --accent 적용", acc.lower() == tiles[7], acc)
+        check("10f 포인트 저장 + 모드 색 해제", st["settings"].get("palette", {}).get("point") == tiles[7]
+              and st["settings"].get("accentPreset") is False, json.dumps(st["settings"].get("palette")))
+        check("10g 포인트 위 글자 대비 4.5 이상", contrast_local(on, acc) >= 4.5, f"{contrast_local(on, acc):.2f}")
+        pg.click('[data-pal-part="card"]')
+        pg.click(f'[data-pal-color="{tiles[1]}"]')
+        pg.wait_for_timeout(400)
+        check("10h 카드 색 적용", pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--card').trim()").lower() == tiles[1])
+        pg.click('[data-pal-part="bg"]')
+        pg.click(f'[data-pal-color="{tiles[2]}"]')
+        pg.wait_for_timeout(400)
+        check("10i 배경 색 적용", pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--bg1').trim()").lower() == tiles[2])
+        pg.click('[data-pal-part="text"]')
+        pg.click(f'[data-pal-color="{tiles[-1]}"]')
+        pg.wait_for_timeout(400)
+        check("10j 글자 색 적용", pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--ink').trim()").lower() == tiles[-1])
+        pg.screenshot(path=str(OUT / "v151-palette-applied.png"))
+        pg.click("#palReset")
         pg.wait_for_timeout(500)
-        acc2 = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")
-        check("10f 차트를 끌어서 색 바꿈", acc2.lower() != "#c8a2c8" and acc2.startswith("#"), acc2)
+        st = json.loads(pg.evaluate("localStorage.getItem('studymate.v1')"))
+        acc = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")
+        check("10k 모드 기본 색으로 되돌리기", st["settings"].get("palette") == {"point": "", "card": "", "bg": "", "text": ""}
+              and acc.lower() == "#a8d5b5" and st["settings"].get("accentPreset") is True, f'{acc} {st["settings"].get("palette")}')
 
+        # ── 8) 추천 글꼴 (드롭다운 + 파일 올리기 한 줄) ──
+        opts = pg.evaluate("[...document.querySelectorAll('#fontPresetSelect option')].map(o => o.textContent)")
+        check("11a 추천 글꼴 5종 드롭다운", opts == ["기본", "깔끔 고딕", "감성 명조", "둥근체", "손글씨체"], str(opts))
+        check("11b 글꼴 올리기 버튼 같은 줄", pg.evaluate("""() => {
+            const s = document.querySelector('#fontPresetSelect').getBoundingClientRect();
+            const b = document.querySelector('#fontPick').getBoundingClientRect();
+            return Math.abs((s.top + s.height / 2) - (b.top + b.height / 2)) < 6; }"""))
+        pg.select_option("#fontPresetSelect", "serif")
+        pg.wait_for_timeout(600)
+        fam = pg.evaluate("getComputedStyle(document.body).fontFamily")
+        st = json.loads(pg.evaluate("localStorage.getItem('studymate.v1')"))
+        check("11c 감성 명조 적용", pg.evaluate("document.documentElement.dataset.font") == "serif" and "Gowun Batang" in fam, fam[:60])
+        check("11d 추천 글꼴 저장", st["settings"].get("fontPreset") == "serif", str(st["settings"].get("fontPreset")))
+        check("11e 웹폰트는 고를 때만 받아 옴", pg.evaluate("!!document.getElementById('fontPresetLink-serif')"))
+        pg.select_option("#fontPresetSelect", "hand")
+        pg.wait_for_timeout(500)
+        check("11f 손글씨체 적용", "Gaegu" in pg.evaluate("getComputedStyle(document.body).fontFamily"))
+        saved = json.loads(pg.evaluate("localStorage.getItem('studymate.v1')"))
+        ctx.close()
+
+        ctx, pg = open_state(saved)
+        check("11g 새로고침해도 글꼴 유지", pg.evaluate("document.documentElement.dataset.font") == "hand",
+              pg.evaluate("document.documentElement.dataset.font"))
+        ctx.close()
+
+        # ── 9) 모드 색 — 맑은 파스텔 + 글자 대비 ──
         def rgba(c):
             c = c.strip()
             if c.startswith("#"):
                 return [int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16)]
-            nums = [int(n) for n in c.replace("rgb(", "").replace(")", "").split(",")[:3]]
-            return nums
+            return [int(n) for n in c.replace("rgb(", "").replace(")", "").split(",")[:3]]
 
         def lum(c):
             def lin(v):
@@ -416,62 +495,18 @@ def main():
             la, lb = lum(a), lum(b)
             return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
 
-        check("10g 라이트 — 진한 강조 대비 3.5 이상", ratio(deep, "#FFFFFF") >= 3.5, f"{ratio(deep, '#FFFFFF'):.2f}")
-        check("10h 라이트 — 포인트 위 글자 대비 4.5 이상", ratio(on, acc) >= 4.5, f"{ratio(on, acc):.2f}")
-        pg.evaluate("document.querySelector('#sheet-deco .x').click()")
-        pg.wait_for_timeout(300)
-        pg.click("#menu [data-nav='settings']")
-        pg.wait_for_timeout(400)
-        pg.click('#themeSeg [data-theme-set="dark"]')
-        pg.wait_for_timeout(700)
-        ddeep = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent-deep').trim()")
-        don = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent-on').trim()")
-        dacc = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")
-        check("10i 다크 — 강조색이 어두운 카드 위에서 밝게", ratio(ddeep, "#2B2722") >= 4.0, f"{ratio(ddeep, '#2B2722'):.2f} {ddeep}")
-        check("10j 다크 — 포인트 위 글자 대비 4.5 이상", ratio(don, dacc) >= 4.5, f"{ratio(don, dacc):.2f}")
-        pg.screenshot(path=str(OUT / "v151-accent-dark.png"))
-        ctx.close()
-
-        ctx, pg = open_state(base_state("general"))
-        pg.click("#menu [data-nav='deco']")
-        pg.wait_for_timeout(500)
-        pg.click("#accentCustomBtn")
-        pg.wait_for_timeout(300)
-        pg.fill("#accentHex", "#C8A2C8")
-        pg.dispatch_event("#accentHex", "change")
-        pg.wait_for_timeout(500)
-        pg.click("#accentAuto")
-        pg.wait_for_timeout(500)
-        st = json.loads(pg.evaluate("localStorage.getItem('studymate.v1')"))
-        acc = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")
-        check("10k '모드 색'을 누르면 내 색 해제 + 모드 기본색", st["settings"].get("accentCustom") in ("", None)
-              and st["settings"].get("accentPreset") is True and acc.lower() == "#8fb79b",
-              f'{acc} / {json.dumps(st["settings"])[:100]}')
-        check("10l 고정 프리셋 동그라미는 없음", pg.evaluate("document.querySelectorAll('#colorList [data-accent]').length") == 0)
-
-        # ── 8) 추천 글꼴 (파일 없이) ──
-        chips = pg.evaluate("[...document.querySelectorAll('.font-chip')].map(b => b.textContent)")
-        check("11a 추천 글꼴 5종", chips == ["기본", "깔끔 고딕", "감성 명조", "둥근체", "손글씨체"], str(chips))
-        pg.click('[data-font-preset="serif"]')
-        pg.wait_for_timeout(600)
-        fam = pg.evaluate("getComputedStyle(document.body).fontFamily")
-        st = json.loads(pg.evaluate("localStorage.getItem('studymate.v1')"))
-        check("11b 감성 명조 적용", pg.evaluate("document.documentElement.dataset.font") == "serif"
-              and "Gowun Batang" in fam, fam[:60])
-        check("11c 추천 글꼴 저장", st["settings"].get("fontPreset") == "serif", str(st["settings"].get("fontPreset")))
-        check("11d 웹폰트는 고를 때만 받아 옴", pg.evaluate("!!document.getElementById('fontPresetLink-serif')"))
-        pg.click('[data-font-preset="hand"]')
-        pg.wait_for_timeout(500)
-        check("11e 손글씨체 적용", "Gaegu" in pg.evaluate("getComputedStyle(document.body).fontFamily"))
-        pg.screenshot(path=str(OUT / "v151-font-presets.png"))
-        saved = json.loads(pg.evaluate("localStorage.getItem('studymate.v1')"))
-        ctx.close()
-
-        # 새로 열어도 그 글꼴 (init script 로 방금 저장본을 심는다)
-        ctx, pg = open_state(saved)
-        check("11f 새로고침해도 글꼴 유지", pg.evaluate("document.documentElement.dataset.font") == "hand",
-              pg.evaluate("document.documentElement.dataset.font"))
-        ctx.close()
+        pastel = {}
+        for mode in ["general", "college", "high", "job", "exam", "worker"]:
+            ctx, pg = open_state(base_state(mode))
+            acc = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()")
+            deep = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent-deep').trim()")
+            on = pg.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent-on').trim()")
+            pastel[mode] = acc
+            check(f"12 {mode} — 포인트 색이 맑은 파스텔(밝기)", lum(acc) >= 0.45, f"{acc} L={lum(acc):.2f}")
+            check(f"12 {mode} — 진한 강조 글자 대비", ratio(deep, "#FFFFFF") >= 4.0, f"{deep} {ratio(deep, '#FFFFFF'):.2f}")
+            check(f"12 {mode} — 포인트 위 글자 대비", ratio(on, acc) >= 4.5, f"{on} on {acc} {ratio(on, acc):.2f}")
+            ctx.close()
+        check("12 6개 모드 색이 모두 다름", len(set(pastel.values())) == 6, str(pastel))
 
         check("8 콘솔 오류 0건", len(errors) == 0, "; ".join(errors[:6]))
         browser.close()

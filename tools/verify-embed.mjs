@@ -229,7 +229,7 @@ need(js.includes("const MODE_ACCENT =") && js.includes('accentPreset'),
   'app/app.js 에 모드별 기본 색 프리셋이 없어요');
 
 /* v1.5.1 — 학기별 저장 · 내 색 컬러차트 · 추천 글꼴 · PC/웹 화면 나누기 · 상단·설정·사용법 정리 */
-for (const id of ['accentStudio', 'accentSV', 'accentPick', 'accentHex', 'accentHue', 'fontPresetList', 'foldTimeBody']) {
+for (const id of ['palParts', 'palGrid', 'palReset', 'fontPresetSelect', 'foldTimeBody', 'termBtn']) {
   need(html.includes(`id="${id}"`), `app/index.html 에 v1.5.1 요소 #${id} 가 없어요`);
 }
 need(html.includes('class="set-fold-head"') && html.includes('data-fold="time"'),
@@ -244,8 +244,14 @@ need(js.includes('const FONT_PRESETS =') && js.includes('function applyFontPrese
   'app/app.js 에 추천 글꼴(FONT_PRESETS·applyFontPreset)이 없어요');
 need(js.includes('function accentColors(') && js.includes("setProperty('--accent-on'"),
   'app/app.js 에 내 색에서 파생하는 포인트 색(--accent-on)이 없어요');
-need(css.includes('.accent-studio') && css.includes('.font-chip') && css.includes('--accent-on'),
-  'app/styles.css 에 컬러차트·추천 글꼴·포인트 글자색 스타일이 없어요');
+need(css.includes('.pal-grid') && css.includes('.pal-tile') && css.includes('.font-select') && css.includes('--accent-on'),
+  'app/styles.css 에 색 타일·추천 글꼴·포인트 글자색 스타일이 없어요');
+need(js.includes('PALETTE_TILES') && js.includes('function setPaletteColor(') && js.includes('function applyPalette('),
+  'app/app.js 에 색 직접 바꾸기(팔레트)가 없어요');
+need(js.includes('function weekGridHtml(') && css.includes('.wk-blk'),
+  'app/app.js 에 대학생 주간 시간표 격자가 없어요');
+need(js.includes('function highWeekHtml(') && css.includes('.hg-cell'),
+  'app/app.js 에 고등학생 주간 교시표가 없어요');
 need(js.includes("is-desktop") && js.includes("'is-web'") && css.includes('.web-only') && css.includes('.desk-only'),
   'PC/웹 화면 나누기(is-desktop/is-web·desk-only/web-only)가 없어요');
 need(!html.includes('id="modeBtn"') && !html.includes('id="themeBtn"'),

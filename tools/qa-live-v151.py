@@ -96,7 +96,7 @@ def main():
               pg.evaluate("document.querySelectorAll('#colorList [data-accent]').length") == 0)
         pg.click("#accentCustomBtn")
         pg.wait_for_timeout(400)
-        check("라이브 — 컬러차트 열림", pg.evaluate("document.querySelector('#accentStudio').classList.contains('open')"))
+        check("라이브 — 컬러차트 보임", pg.is_visible("#accentSV") and pg.is_visible("#accentHex"))
         pg.fill("#accentHex", "#C8A2C8")
         pg.dispatch_event("#accentHex", "change")
         pg.wait_for_timeout(500)
