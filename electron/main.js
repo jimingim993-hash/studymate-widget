@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, screen, nativeImage, Notificati
 const path = require('node:path');
 const fs = require('node:fs');
 
-const APP_VERSION = '1.5.2';
+const APP_VERSION = '1.5.3';
 
 const WIN_W = 400;
 const WIN_H = 740;
@@ -658,7 +658,7 @@ const EXE_UPDATE_MS = 6 * 60 * 60 * 1000;
 let exeUpdateState = 'idle';      // idle | downloading | asking | ready | later
 let pendingSetup = null;          // 받아 둔 설치 파일 — '끌 때 업데이트'를 고르면 앱이 꺼질 때 설치한다
 
-/* v1.5.2 — 설치 파일은 앱이 '완전히' 꺼진 뒤에 돌려야 한다.
+/* v1.5.3 — 설치 파일은 앱이 '완전히' 꺼진 뒤에 돌려야 한다.
    예전에는 끄자마자 설치를 시작해서, 아직 남아 있던 StudyMate 프로세스 때문에 설치가 실패(코드 2)하고
    새 버전도 안 켜지는 일이 있었다. 이제 숨긴 PowerShell 도우미가
    ① 이 앱의 StudyMate.exe 가 모두 끝날 때까지 기다리고(최대 60초, 남으면 강제 종료)
@@ -696,7 +696,7 @@ function runInstallerAfterExit(setupFile, relaunch) {
     '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
 }
 
-/* v1.5.2 — 새 버전이 나오면 묻지 않고 뒤에서 미리 받아 두고, 다 받은 뒤에 한 번만 묻는다.
+/* v1.5.3 — 새 버전이 나오면 묻지 않고 뒤에서 미리 받아 두고, 다 받은 뒤에 한 번만 묻는다.
    '지금 업데이트' → 잠깐 꺼졌다가 새 버전으로 다시 켜진다.
    '끌 때 업데이트' → 공부를 방해하지 않고, 앱을 끌 때 조용히 설치한다(다음에 켜면 새 버전). */
 async function checkExeUpdate() {
