@@ -91,7 +91,7 @@ def static_checks():
     check("1e 기록 줄·고치기 상자 스타일", ".ses-row{" in css and ".ses-edit{" in css and ".ses-del{" in css)
 
 
-def main():
+def main(browser=None):
     static_checks()
 
     handler = lambda *a, **k: SimpleHTTPRequestHandler(*a, directory=str(APP), **k)
@@ -323,8 +323,9 @@ def main():
     return 0 if ok else 1
 
 
-with sync_playwright() as p:
-    browser = p.chromium.launch(args=["--no-sandbox"])
-    rc = main()
-    browser.close()
-sys.exit(rc)
+if __name__ == "__main__":
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=["--no-sandbox"])
+        rc = main(browser)
+        browser.close()
+    sys.exit(rc)
