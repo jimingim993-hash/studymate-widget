@@ -18,10 +18,11 @@ function grab(name) {
 }
 const constLine = (name) => (src.match(new RegExp(`const ${name} = [^;]+;`)) || [])[0] || '';
 
-const names = ['normDeleted', 'mergeDeleted', 'dropDeletedTodos', 'isDeletedSubject', 'unionTodos',
-  'mergeTodoLog', 'unionList', 'mergeSessions', 'unionStates'];
-const code = [constLine('TODO_TOMB_MS'), "const SUBJECT_ALL = '__all__';",
-  ...names.map(grab), 'this.api = { normDeleted, unionStates };'].join('\n');
+const names = ['normDeleted', 'mergeDeleted', 'dropDeletedTodos', 'dropDeletedRecs', 'isDeletedSubject', 'unionTodos',
+  'mergeTodoLog', 'unionList', 'creditedSec', 'mergeSessions', 'unionStates'];
+const code = [constLine('TODO_TOMB_MS'), constLine('SESSION_TOMB_MS'), constLine('SESSION_GAP_MS'),
+  constLine('SESSION_MAX'), constLine('legacySessionId'), constLine('sessionIdOf'), "const SUBJECT_ALL = '__all__';",
+  ...names.map(grab), 'this.api = { normDeleted, unionStates, mergeSessions };'].join('\n');
 const ctx = {};
 vm.runInNewContext(code, ctx);
 const { unionStates } = ctx.api;

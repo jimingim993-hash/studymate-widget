@@ -279,6 +279,18 @@ const tileBlock = js.slice(js.indexOf('const PALETTE_TILES = ['), js.indexOf('];
 need((tileBlock.match(/'#[0-9a-f]{6}'/g) || []).length === 56,
   'app/app.js 의 컬러차트가 8열×7행(56칸)이 아니에요');
 
+/* v1.5.4 — 달력 아래 플래너에서 그날 공부기록 지우기 · 시간 조정 · 과목 변경 */
+need(js.includes('function editSession(') && js.includes('function shiftDayTotals(') && js.includes('function parseDayTime('),
+  'app/app.js 에 기록 고치기(editSession·shiftDayTotals·parseDayTime)가 없어요');
+need(js.includes('SESSION_TOMB_MS') && js.includes('deleted.recs'),
+  'app/app.js 에 지운 기록 기억(SESSION_TOMB_MS·deleted.recs)이 없어요');
+need(js.includes('function sessionRowHtml(') && js.includes('function sessionEditorHtml(') && js.includes('data-ses-open'),
+  'app/app.js 에 기록 줄·고치기 상자(sessionRowHtml·sessionEditorHtml)가 없어요');
+need(css.includes('.ses-row{') && css.includes('.ses-edit{') && css.includes('.ses-del{'),
+  'app/styles.css 에 기록 줄·고치기 상자 스타일이 없어요');
+need(js.includes('aggAt') && js.includes('totalAt'),
+  'app/app.js 기기 간 합치기에 고친 날 합계 표시(aggAt·totalAt)가 없어요');
+
 /* v1.4.10 — app.js 가 문법 오류 없이 읽히는지 (한 글자 실수로 앱 전체가 멈추지 않게) */
 try { new Function(js); } catch (e) { errors.push('app/app.js 에 문법 오류가 있어요: ' + e.message); }
 

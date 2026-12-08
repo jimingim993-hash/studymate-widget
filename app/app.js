@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.5.3';
+  const APP_VERSION = '1.5.4';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -1143,6 +1143,7 @@
 
   let S = DEFAULT();
   let viewY, viewM, selectedKey;
+  let openSession = '';      // 지금 펼쳐 둔 공부기록(달력 아래 플래너) — 없으면 ''
   let currentStudyKey = null;
   let currentCalKey = null;      // 달력이 보여 주는 '공부일' (자정~경계 시각에는 전날)
   let currentTodayKey = null;    // 오늘 테두리용 실제 날짜
@@ -1328,6 +1329,7 @@
       activeSubject: SUBJECT_ALL,
       created: (src && src.created) || Date.now(),
       renamedAt: Number(src && src.renamedAt) || 0,
+      totalAt: Number(src && src.totalAt) || 0,
       deleted: normDeleted(src && src.deleted)
     };
     if (src && Array.isArray(src.subjects)) {
@@ -2026,13 +2028,17 @@
      예전엔 지워도 다른 기기·클라우드에 남은 같은 할 일이 동기화로 다시 들어와 되살아났다.
      할 일은 그날 몫이라 90일 지난 기록은 버린다. */
   const TODO_TOMB_MS = 90 * 24 * 3600 * 1000;
+  /* 공부 기록도 기억한다 (v1.5.4) — t.deleted.recs = { 기록id: 지운ms }.
+     지운 기록을 다른 기기·클라우드에서 되살리지 않게 하고, 기억은 400일만 둔다. */
   function normDeleted(d) {
-    const out = { ids: {}, names: {}, todos: {} };
+    const out = { ids: {}, names: {}, todos: {}, recs: {} };
     if (d && typeof d === 'object') {
       Object.keys(d.ids || {}).forEach(k => { const v = Number(d.ids[k]); if (v > 0) out.ids[k] = v; });
       Object.keys(d.names || {}).forEach(k => { const v = Number(d.names[k]); if (v > 0) out.names[k] = v; });
       const old = Date.now() - TODO_TOMB_MS;
       Object.keys(d.todos || {}).forEach(k => { const v = Number(d.todos[k]); if (v > old) out.todos[k] = v; });
+      const oldRec = Date.now() - SESSION_TOMB_MS;
+      Object.keys(d.recs || {}).forEach(k => { const v = Number(d.recs[k]); if (v > oldRec) out.recs[k] = v; });
     }
     return out;
   }
@@ -2041,7 +2047,18 @@
     Object.keys(o.ids).forEach(k => { out.ids[k] = Math.max(out.ids[k] || 0, o.ids[k]); });
     Object.keys(o.names).forEach(k => { out.names[k] = Math.max(out.names[k] || 0, o.names[k]); });
     Object.keys(o.todos).forEach(k => { out.todos[k] = Math.max(out.todos[k] || 0, o.todos[k]); });
+    Object.keys(o.recs).forEach(k => { out.recs[k] = Math.max(out.recs[k] || 0, o.recs[k]); });
     return out;
+  }
+  /* 지운 공부 기록을 그날 구간에서 모두 뺀다 (고친 기록이 남아 있어도 한 번 더) */
+  function dropDeletedRecs(t) {
+    const gone = t && t.deleted && t.deleted.recs;
+    if (!gone || !Object.keys(gone).length) return;
+    Object.keys(t.days || {}).forEach(k => {
+      const d = t.days[k];
+      if (!d || !Array.isArray(d.sessions)) return;
+      d.sessions = d.sessions.filter(x => !(x && gone[sessionIdOf(x)] && Number(gone[sessionIdOf(x)]) >= (Number(x.at) || 0)));
+    });
   }
   /* 지운 할 일을 과목 카드·자유공부·그날 플래너 기록에서 모두 뺀다 */
   function dropDeletedTodos(t) {
@@ -2241,10 +2258,20 @@
 
   /* ─────────────── 타이머 ─────────────── */
   /* ── 공부 구간 기록 (v1.4.9) — '몇 시부터 몇 시까지'를 날짜별로 남긴다 ──
-     d.sessions = [{ s: 시작ms, e: 끝ms, sid: 과목id, n: 과목이름 }]
+     d.sessions = [{ s: 시작ms, e: 끝ms, sec: 센 초, sid: 과목id, n: 과목이름, rid: 기록id, at: 고친ms }]
      - 시간이 쌓일 때마다 마지막 구간에 이어 붙이고(같은 과목·90초 안), 끊겼으면 새 구간
-     - 두 기기가 같은 시간을 함께 세면 구간이 겹치므로, 합칠 때 겹치는 구간은 하나로 묶는다 */
+     - 두 기기가 같은 시간을 함께 세면 구간이 겹치므로, 합칠 때 겹치는 구간은 하나로 묶는다
+     - v1.5.4 — 달력 아래 플래너에서 기록을 지우고·시간을 고치고·과목을 바꾼다.
+       고친 기록은 rid(기록 id)와 at(고친 시각)을 달고 다니고, 지운 기록은
+       t.deleted.recs 에 남겨 다른 기기·클라우드의 같은 기록이 되살아나지 않게 한다. */
   const SESSION_GAP_MS = 90 * 1000;
+  const SESSION_TOMB_MS = 400 * 24 * 3600 * 1000;   // 지운 기록을 기억하는 기간 (400일)
+  const SESSION_MAX = 200;
+  const SESSION_MIN_EDIT = 60;                      // 고칠 수 있는 가장 짧은 기록 (1분)
+  function newSessionId() { return 'r' + uid(); }
+  /* 예전 기록(rid 없음)도 기기마다 같은 id 가 나오게 — 시작·끝·과목으로 만든다 */
+  const legacySessionId = (s, e, sid) => `L${Number(s) || 0}-${Number(e) || 0}-${sid || SUBJECT_ALL}`;
+  const sessionIdOf = (r) => (r && typeof r.rid === 'string' && r.rid) ? r.rid : legacySessionId(r && r.s, r && r.e, r && r.sid);
   /* 그 구간에 실제로 '센' 시간(초). v1.4.17 부터 구간마다 sec 를 함께 남긴다.
      예전 기록에는 sec 가 없으니 s~e 로 대신한다 */
   function creditedSec(r) {
@@ -2269,15 +2296,36 @@
       return;
     }
     const subj = sidKey === SUBJECT_ALL ? null : subjectById(sidKey);
-    list.push({ s: start, e: now, sec: dt, sid: sidKey, n: subj ? subj.name : '자유공부' });
-    if (list.length > 200) list.splice(0, list.length - 200);
+    list.push({ s: start, e: now, sec: dt, sid: sidKey, n: subj ? subj.name : '자유공부', rid: newSessionId(), at: 0 });
+    if (list.length > SESSION_MAX) list.splice(0, list.length - SESSION_MAX);
   }
-  function mergeSessions(a, b) {
-    const all = [].concat(Array.isArray(a) ? a : [], Array.isArray(b) ? b : [])
+  function mergeSessions(a, b, tomb, opts) {
+    const withRid = !!(opts && opts.rids);
+    const norm = (list) => (Array.isArray(list) ? list : [])
       .filter(x => x && Number(x.s) > 0 && Number(x.e) >= Number(x.s))
-      .map(x => ({ s: Number(x.s), e: Number(x.e), sec: creditedSec(x), sid: x.sid || SUBJECT_ALL, n: x.n || '' }))
-      .sort((x, y) => x.s - y.s);
+      .map(x => {
+        const sid = x.sid || SUBJECT_ALL;
+        return {
+          s: Number(x.s), e: Number(x.e), sec: creditedSec(x), sid, n: x.n || '',
+          rid: sessionIdOf(x), at: Number(x.at) || 0
+        };
+      });
+    let all = norm(a).concat(norm(b));
+    /* 어느 기기에서든 지운 기록은 합친 결과에도 남기지 않는다 (v1.5.4)
+       — 지운 뒤에 그 기록을 더 나중에 고쳤다면(at 이 더 큼) 살린다 */
+    if (tomb && typeof tomb === 'object') {
+      all = all.filter(x => !(tomb[x.rid] && Number(tomb[x.rid]) >= (x.at || 0)));
+    }
+    /* 같은 기록 id 는 더 나중에 고친 쪽 하나만 — 기기마다 따로 고쳐도 두 줄로 늘지 않게 */
+    const byRid = new Map();
+    all.forEach(x => {
+      const prev = byRid.get(x.rid);
+      if (!prev || x.at > prev.at) byRid.set(x.rid, x);
+    });
+    all = [...byRid.values()].sort((x, y) => x.s - y.s);
     const out = [];
+    /* 지운 기록을 기억할 때 쓰라고, 한 줄로 묶인 원래 기록 id 도 함께 모아 둔다 (opts.rids) */
+    const joinRid = (rec, from) => { if (withRid && from) rec.rids = (rec.rids || [rec.rid]).concat([from]); };
     for (const x of all) {
       const last = out[out.length - 1];
       if (last) {
@@ -2289,23 +2337,55 @@
           if (x.e > last.e) last.e = x.e;
           last.sec = sec;
           last.s = Math.round(last.e - sec * 1000);
+          joinRid(last, x.rid);
           continue;
         }
         /* 다른 과목이 겹치면 겹친 앞부분만 잘라 낸다 (바로 이어지는 다른 과목은 그대로 따로) */
         if (x.s < last.e) {
+          joinRid(last, x.rid);
           if (x.e <= last.e) continue;
           x.s = last.e;
         }
       }
+      if (withRid) x.rids = [x.rid];
       out.push(x);
     }
-    return out.slice(-200);
+    return out.slice(-SESSION_MAX);
+  }
+  /* 지운 기록 기억 — 학기마다 남긴 것을 합친다 */
+  function sessionTombstones() {
+    const out = {};
+    termList().forEach(t => {
+      const r = t && t.deleted && t.deleted.recs;
+      if (!r) return;
+      Object.keys(r).forEach(k => { const v = Number(r[k]) || 0; if (v > (out[k] || 0)) out[k] = v; });
+    });
+    return out;
   }
   /* 어떤 공부일의 구간 (학기를 바꿔 가며 공부했어도 모두) */
-  function sessionsOf(key) {
+  function sessionsOf(key, opts) {
     let list = [];
     termList().forEach(t => { const d = (t.days || {})[key]; if (d && Array.isArray(d.sessions)) list = list.concat(d.sessions); });
-    return mergeSessions(list, []);
+    return mergeSessions(list, [], sessionTombstones(), opts);
+  }
+  /* 그날 기록이 실제로 담긴 학기·날짜 (학기를 바꿔 가며 공부한 날도 있으므로) */
+  function rawSessionEntries(key) {
+    const out = [];
+    termList().forEach(t => {
+      const d = t && t.days && t.days[key];
+      if (!d || !Array.isArray(d.sessions)) return;
+      d.sessions.forEach(r => { if (r && Number(r.s) > 0) out.push({ t, d, r }); });
+    });
+    return out;
+  }
+  /* 그날 기록이 든 학기 — 초가 가장 많이 쌓인 학기 */
+  function dayOwnerTerm(key) {
+    let best = null, bestSec = -1;
+    termList().forEach(t => {
+      const d = t.days && t.days[key];
+      if (d && Number(d.seconds) > bestSec) { best = t; bestSec = Number(d.seconds); }
+    });
+    return best || term();
   }
   const hm = (ms) => { const t = new Date(ms); return `${pad(t.getHours())}:${pad(t.getMinutes())}`; };
   /* 화면에 보여 줄 구간 (v1.4.17) — 끝 시각을 분 단위로 맞추고, 시작은 '실제로 센 시간'만큼 거슬러 올라간다.
@@ -2320,6 +2400,163 @@
     return { start: end - mins * 60000, end, mins, sec };
   }
   const rangeLabel = (r) => { const p = sessionSpan(r); return `${hm(p.start)}~${hm(p.end)}`; };
+
+  /* ───────────── 고친 기록 반영 (v1.5.4) ───────────── */
+  /* 학기·날짜의 합계(초·번 돈·과목별 초·학기 누적)에서 delta 만큼 옮긴다.
+     rate 는 그날의 돈/초 비율을 쓴다 — 시급을 나중에 바꿔도 그날 비율이 그대로 유지된다. */
+  function shiftDayTotals(t, key, delta, stamp) {
+    const d = dayIn(t, key);
+    const dSec = Number(delta && delta.sec) || 0;
+    const rate = (Number(d.seconds) > 0 && Number(d.earned) > 0) ? Number(d.earned) / Number(d.seconds) : S.settings.wage / 3600;
+    if (dSec) {
+      d.seconds = Math.max(0, (Number(d.seconds) || 0) + dSec);
+      d.earned = Math.max(0, (Number(d.earned) || 0) + dSec * rate);
+      t.total = t.total || { seconds: 0, earned: 0 };
+      t.total.seconds = Math.max(0, (Number(t.total.seconds) || 0) + dSec);
+      t.total.earned = Math.max(0, (Number(t.total.earned) || 0) + dSec * rate);
+      t.totalAt = stamp;
+    }
+    const by = (delta && delta.bySid) || {};
+    Object.keys(by).forEach(sid => {
+      if (sid === SUBJECT_ALL) return;
+      const x = by[sid];
+      if (!x || !x.sec) return;
+      d.subjects = d.subjects || {};
+      const row = d.subjects[sid];
+      if (!row) {
+        if (x.sec <= 0) return;
+        d.subjects[sid] = { name: x.name || '과목', seconds: x.sec, earned: x.sec * rate };
+        return;
+      }
+      row.seconds = Math.max(0, (Number(row.seconds) || 0) + x.sec);
+      row.earned = Math.max(0, (Number(row.earned) || 0) + x.sec * rate);
+      if (!row.name && x.name) row.name = x.name;
+      if (row.seconds < 1) delete d.subjects[sid];
+    });
+    d.aggAt = stamp;
+    return d;
+  }
+  /* 기록 한 줄(플래너에 보이는 구간)을 지우거나 고친다.
+     patch = { kind: 'delete' } 또는 { kind: 'edit', s, e, sid, n }
+     - 원래 기록이 있던 학기·날짜에서 초를 빼고, 고쳤으면 그 자리에 새 구간 하나를 놓는다
+     - 지운 기록 id 는 학기의 deleted.recs 에 남겨 동기화로 되살아나지 않게 한다 */
+  function editSession(key, rid, patch) {
+    const block = sessionsOf(key, { rids: true }).find(b => b.rid === rid);
+    if (!block) return { ok: false, why: 'gone' };
+    const want = new Set((block.rids || []).concat([block.rid]));
+    const hits = rawSessionEntries(key).filter(e => want.has(sessionIdOf(e.r)));
+    if (!hits.length) return { ok: false, why: 'gone' };
+    const del = !!patch && patch.kind === 'delete';
+    let s = 0, e = 0, sec = 0, sid = SUBJECT_ALL, n = '자유공부';
+    if (!del) {
+      s = Math.round(Number(patch && patch.s) || 0);
+      e = Math.round(Number(patch && patch.e) || 0);
+      sec = Math.round((e - s) / 1000);
+      if (!(s > 0) || !(e > s) || sec < SESSION_MIN_EDIT) return { ok: false, why: 'time' };
+      if (sec > 24 * 3600) return { ok: false, why: 'long' };
+      sid = (patch && patch.sid) || SUBJECT_ALL;
+      const sj = sid === SUBJECT_ALL ? null : subjectById(sid);
+      n = sj ? sj.name : ((patch && patch.n) || '자유공부');
+    }
+    const stamp = Date.now();
+    /* 1) 지금 한 줄로 보이는 원본 기록을 모두 지운다 (고칠 때는 하나로 다시 놓는다) */
+    hits.forEach(({ t, d, r }) => {
+      const rs = creditedSec(r), rsid = r.sid || SUBJECT_ALL;
+      shiftDayTotals(t, key, { sec: -rs, bySid: { [rsid]: { sec: -rs, name: r.n } } }, stamp);
+      d.sessions = d.sessions.filter(x => x !== r);
+      t.deleted = normDeleted(t.deleted);
+      const id = sessionIdOf(r);
+      /* 고쳐서 다시 놓을 기록은 지운 것으로 남기지 않는다 */
+      if (id === block.rid && !del) return;
+      t.deleted.recs[id] = Math.max(Number(t.deleted.recs[id]) || 0, stamp);
+    });
+    if (del) return { ok: true, sec: hits.reduce((m, h) => m + creditedSec(h.r), 0) };
+    /* 이 기록 id 에 붙어 있던 지움 표시를 모두 지운다 (학기가 달라도) */
+    termList().forEach(t => {
+      if (t && t.deleted && t.deleted.recs && t.deleted.recs[block.rid]) delete t.deleted.recs[block.rid];
+    });
+    /* 2) 새 구간을 원래 초가 가장 많던 학기에 놓는다 */
+    const owner = (hits.slice().sort((a, b) => creditedSec(b.r) - creditedSec(a.r))[0] || {}).t || dayOwnerTerm(key);
+    const od = dayIn(owner, key);
+    od.sessions = Array.isArray(od.sessions) ? od.sessions : (od.sessions = []);
+    od.sessions.push({ s, e, sec, sid, n, rid: block.rid, at: stamp });
+    od.sessions.sort((x, y) => (Number(x.s) || 0) - (Number(y.s) || 0));
+    if (od.sessions.length > SESSION_MAX) od.sessions.splice(0, od.sessions.length - SESSION_MAX);
+    shiftDayTotals(owner, key, { sec, bySid: { [sid]: { sec, name: n } } }, stamp);
+    return { ok: true, sec };
+  }
+  /* 그 공부일 안의 시각 입력('10:30')을 ms 로 — 새벽(경계 시각 이전)은 다음 날 새벽으로 본다 */
+  function parseDayTime(key, str) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(str == null ? '' : str).trim());
+    if (!m) return 0;
+    const h = Number(m[1]), mi = Number(m[2]);
+    if (!(h >= 0 && h < 24) || !(mi >= 0 && mi < 60)) return 0;
+    const base = new Date(key + 'T00:00:00').getTime();
+    let ms = base + (h * 60 + mi) * 60000;
+    if (h < dayStartHour()) ms += 86400000;
+    return ms;
+  }
+  /* ── 기록 고치기 화면 동작 (v1.5.4) — 달력 아래 플래너 ── */
+  function sessionByRid(key, rid) { return sessionsOf(key, { rids: true }).find(b => b.rid === rid) || null; }
+  function sessionEditBox(rid) {
+    return [...document.querySelectorAll('[data-ses-edit]')].find(x => x.dataset.sesEdit === rid) || null;
+  }
+  /* 고친 뒤 — 화면(오늘 시간·번 돈·달력·플래너)을 바로 맞추고 다른 기기로 올린다 */
+  function afterSessionChange(msg) {
+    openSession = '';
+    save(true);
+    renderHero();
+    renderCalendar();
+    if (syncOn()) { clearTimeout(syncPushTimer); syncPushTimer = 0; syncPush({ force: true }); }
+    if (msg) toast(msg);
+  }
+  /* 고치기 상자의 시간을 치는 동안 미리 보여 주는 시간·번 돈 */
+  function updateSessionDur(el) {
+    const box = el && el.closest ? el.closest('[data-ses-edit]') : null;
+    const out = box && box.querySelector('[data-se-dur]');
+    if (!out) return;
+    const sEl = box.querySelector('[data-se="s"]'), eEl = box.querySelector('[data-se="e"]');
+    const s = parseDayTime(selectedKey, sEl && sEl.value);
+    const e = parseDayTime(selectedKey, eEl && eEl.value);
+    const sec = Math.round((e - s) / 1000);
+    const good = sec >= SESSION_MIN_EDIT && sec <= 24 * 3600;
+    out.textContent = good ? `${fmtDur(sec)} · ${won(sec * S.settings.wage / 3600)}` : '끝 시각이 시작보다 늦어야 해요';
+    out.classList.toggle('warn', !good);
+  }
+  function applySessionForm(rid) {
+    const box = sessionEditBox(rid);
+    if (!box) return;
+    const key = selectedKey;
+    const sEl = box.querySelector('[data-se="s"]'), eEl = box.querySelector('[data-se="e"]'), sidEl = box.querySelector('[data-se="sid"]');
+    const b = sessionByRid(key, rid);
+    if (!b) { toast('이미 바뀐 기록이에요'); renderDayDetail(); return; }
+    const r = editSession(key, rid, {
+      kind: 'edit',
+      s: parseDayTime(key, sEl && sEl.value),
+      e: parseDayTime(key, eEl && eEl.value),
+      sid: (sidEl && sidEl.value) || SUBJECT_ALL,
+      n: b.n
+    });
+    if (!r.ok) {
+      if (r.why === 'time') toast('끝 시각이 시작보다 늦어야 해요 · 1분부터 저장할 수 있어요');
+      else if (r.why === 'long') toast('한 기록은 24시간 안에서만 고칠 수 있어요');
+      else { toast('기록을 찾지 못했어요'); renderDayDetail(); }
+      return;
+    }
+    afterSessionChange(`기록을 고쳤어요 · ${fmtDur(r.sec)}`);
+  }
+  function askDeleteSession(rid) {
+    const key = selectedKey;
+    const b = sessionByRid(key, rid);
+    if (!b) { toast('이미 바뀐 기록이에요'); renderDayDetail(); return; }
+    const sec = creditedSec(b);
+    const msg = `이 공부기록을 지울까요?\n\n${rangeLabel(b)} · ${b.n || '자유공부'} · ${fmtDur(sec)}\n`
+      + '지우면 이 날 공부시간·번 돈·과목별 합계에서도 빠져요.';
+    if (!confirm(msg)) return;
+    const r = editSession(key, rid, { kind: 'delete' });
+    if (!r.ok) { toast('기록을 찾지 못했어요'); renderDayDetail(); return; }
+    afterSessionChange(`기록을 지웠어요 · ${fmtDur(sec)} 빠짐`);
+  }
 
   function accrue(dt, key, subjId) {
     const t = term();
@@ -2582,6 +2819,57 @@
     return m ? `${h}시간${m}분` : `${h}시간`;
   }
 
+  /* ── 기록 한 줄 · 고치기 상자 (v1.5.4)
+     달력 아래 플래너 바로 밑에 그날 기록을 한 줄씩 두고, 누르면 시간·과목을 고치거나 지운다.
+     여기서 고친 값은 그날 합계·오늘 번 돈·과목별 통계·플래너·주간/월간 PDF 에 그대로 쓰인다. ── */
+  function sessionSubjectOptions(b) {
+    const out = [];
+    (term().subjects || []).forEach(s => out.push({ id: s.id, name: s.name }));
+    if (b.sid && b.sid !== SUBJECT_ALL && !out.some(o => o.id === b.sid)) {
+      out.push({ id: b.sid, name: `${b.n || '지난 과목'} (지난 과목)` });
+    }
+    out.push({ id: SUBJECT_ALL, name: '자유공부' });
+    return out;
+  }
+  function sessionRowHtml(b) {
+    const open = openSession === b.rid;
+    return `<div class="ses-item${open ? ' open' : ''}">
+      <button type="button" class="ses-row" data-ses-open="${escapeAttr(b.rid)}" aria-expanded="${open ? 'true' : 'false'}" title="눌러서 시간·과목 고치기">
+        <b>${rangeLabel(b)}</b>
+        <span class="ses-name"><i style="background:${subjectColor(b.n || '자유공부')}"></i>${escapeHTML(b.n || '자유공부')}</span>
+        <em>${fmtDur(creditedSec(b))}</em>
+        <span class="ses-pen" aria-hidden="true">✎</span>
+      </button>
+      ${open ? sessionEditorHtml(b) : ''}
+    </div>`;
+  }
+  function sessionEditorHtml(b) {
+    const p = sessionSpan(b);
+    const sec = creditedSec(b);
+    /* 1분이 안 되는 짧은 기록도 고칠 수 있게 — 시작·끝을 분 단위로 벌려 둔다 */
+    let sMs = p.start, eMs = p.end;
+    if (!(eMs - sMs >= 60000)) {
+      sMs = Math.floor(Number(b.s) / 60000) * 60000;
+      eMs = Math.max(sMs + 60000, Math.ceil(Number(b.e) / 60000) * 60000);
+    }
+    const opts = sessionSubjectOptions(b).map(o =>
+      `<option value="${escapeAttr(o.id)}"${o.id === b.sid ? ' selected' : ''}>${escapeHTML(o.name)}</option>`).join('');
+    return `<div class="ses-edit" data-ses-edit="${escapeAttr(b.rid)}">
+      <div class="se-times">
+        <label class="se-l">시작<input type="time" data-se="s" value="${hm(sMs)}" step="60"></label>
+        <span class="se-tilde">~</span>
+        <label class="se-l">끝<input type="time" data-se="e" value="${hm(eMs)}" step="60"></label>
+      </div>
+      <label class="se-l se-subj">과목<select data-se="sid">${opts}</select></label>
+      <p class="se-dur" data-se-dur>${fmtDur(sec)} · ${won(sec * S.settings.wage / 3600)}</p>
+      <div class="se-acts">
+        <button type="button" class="ask-yes" data-ses-save="${escapeAttr(b.rid)}">저장</button>
+        <button type="button" class="btn-ghost sm" data-ses-close="1">취소</button>
+        <button type="button" class="ses-del" data-ses-del="${escapeAttr(b.rid)}">삭제</button>
+      </div>
+    </div>`;
+  }
+
   function renderDayDetail() {
     const key = selectedKey;
     const d = new Date(key + 'T00:00:00');
@@ -2598,13 +2886,16 @@
         `<span class="ds${r.id === 'free' ? ' free' : ''}"><b>${escapeHTML(r.name)}</b>${fmtShort(r.seconds)}</span>`).join('');
       ddSubj.style.display = rows.length ? '' : 'none';
     }
-    /* 그날 공부한 시간대 (v1.4.9) — 09:10~10:40 수어 */
+    /* 그날 공부한 시간대 (v1.4.9) — 09:10~10:40 수어 · 한 줄을 눌러 고치거나 지운다 (v1.5.4) */
     const ddSes = $('ddSessions');
     if (ddSes) {
-      const list = sessionsOf(key);
+      const list = sessionsOf(key, { rids: true });
+      if (openSession && !list.some(b => b.rid === openSession)) openSession = '';
       const doneBox = doneHtml(key);
       ddSes.innerHTML = (list.length
-        ? `<div class="dd-plan">${plannerHtml(key, { compact: true, list })}</div><div class="pl-legend">${plannerLegend(list)}</div><div class="dd-ses">${list.map(r => `<span><b>${rangeLabel(r)}</b>${escapeHTML(r.n || '자유공부')}</span>`).join('')}</div>`
+        ? `<div class="dd-plan">${plannerHtml(key, { compact: true, list })}</div><div class="pl-legend">${plannerLegend(list)}</div>`
+          + `<div class="dd-ses">${list.map(b => sessionRowHtml(b)).join('')}</div>`
+          + '<p class="dd-ses-hint">기록을 누르면 시간·과목을 고치거나 지울 수 있어요</p>'
         : '') + doneBox + (list.length || doneBox ? quoteHtml(key) : '');
       ddSes.hidden = !list.length && !doneBox;
     }
@@ -3150,6 +3441,35 @@
       d.events = d.events.filter(x => x.id !== b.dataset.delEv);
       save(true); renderCalendar();
     });
+    /* 달력 아래 플래너의 기록 — 누르면 시간·과목 고치기, 삭제 (v1.5.4) */
+    const ddSesBox = $('ddSessions');
+    if (ddSesBox) {
+      ddSesBox.addEventListener('click', (e) => {
+        const open = e.target.closest('[data-ses-open]');
+        if (open) {
+          const rid = open.dataset.sesOpen;
+          openSession = openSession === rid ? '' : rid;
+          renderDayDetail();
+          return;
+        }
+        if (e.target.closest('[data-ses-close]')) { openSession = ''; renderDayDetail(); return; }
+        const del = e.target.closest('[data-ses-del]');
+        if (del) { askDeleteSession(del.dataset.sesDel); return; }
+        const saveBtn = e.target.closest('[data-ses-save]');
+        if (saveBtn) { applySessionForm(saveBtn.dataset.sesSave); return; }
+      });
+      const dur = (e) => { if (e.target.closest('[data-ses-edit]')) updateSessionDur(e.target); };
+      ddSesBox.addEventListener('input', dur);
+      ddSesBox.addEventListener('change', dur);
+      /* 고치기 상자에서 Enter 를 누르면 바로 저장 */
+      ddSesBox.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        const box = e.target.closest('[data-ses-edit]');
+        if (!box) return;
+        e.preventDefault();
+        applySessionForm(box.dataset.sesEdit);
+      });
+    }
     $('ddMemo').addEventListener('input', (e) => {
       /* 지금 칸이 보여 주는 날짜에 저장한다 (그 사이 공부일이 바뀌어도 어제 글이 오늘로 새지 않게) */
       dayOf(e.target.dataset.key || selectedKey).memo = e.target.value;
@@ -4924,15 +5244,26 @@
         const od = ot.days[k] || {};
         const ld = lt.days[k];
         if (!ld) { lt.days[k] = JSON.parse(JSON.stringify(od)); return; }
-        ld.seconds = Math.max(Number(ld.seconds) || 0, Number(od.seconds) || 0);
-        ld.earned = Math.max(Number(ld.earned) || 0, Number(od.earned) || 0);
+        /* 그날 기록을 손으로 고친 쪽(aggAt 이 더 나중)의 합계를 그대로 쓴다 (v1.5.4)
+           — 지운·줄인 기록이 다른 기기의 예전 숫자로 되살아나지 않게. 안 고쳤으면 지금처럼 큰 쪽. */
+        const lAgg = Number(ld.aggAt) || 0, oAgg = Number(od.aggAt) || 0;
+        if (oAgg > lAgg) {
+          ld.seconds = Number(od.seconds) || 0;
+          ld.earned = Number(od.earned) || 0;
+          ld.subjects = JSON.parse(JSON.stringify(od.subjects || {}));
+          ld.aggAt = oAgg;
+        } else if (!(lAgg > oAgg)) {
+          ld.seconds = Math.max(Number(ld.seconds) || 0, Number(od.seconds) || 0);
+          ld.earned = Math.max(Number(ld.earned) || 0, Number(od.earned) || 0);
+        }
         if (!ld.firstStart) ld.firstStart = od.firstStart || '';
         if (!ld.memo) ld.memo = od.memo || '';
         if (od.closed) ld.closed = true;
         if (od.closedAt && !ld.closedAt) ld.closedAt = od.closedAt;
         ld.events = unionList(ld.events, od.events);
-        ld.sessions = mergeSessions(ld.sessions, od.sessions);
+        ld.sessions = mergeSessions(ld.sessions, od.sessions, lt.deleted.recs);
         ld.todoLog = mergeTodoLog(ld.todoLog, od.todoLog);
+        if (!(lAgg > oAgg)) {
         const os2 = od.subjects || {};
         const ls2 = ld.subjects || (ld.subjects = {});
         const subKeyByName = {};
@@ -4946,13 +5277,23 @@
           a.earned = Math.max(Number(a.earned) || 0, Number(b.earned) || 0);
           if (!a.name) a.name = b.name;
         });
+        }
       });
       const ltot = lt.total || (lt.total = { seconds: 0, earned: 0 });
       const otot = ot.total || {};
-      ltot.seconds = Math.max(Number(ltot.seconds) || 0, Number(otot.seconds) || 0);
-      ltot.earned = Math.max(Number(ltot.earned) || 0, Number(otot.earned) || 0);
-      /* 어느 쪽에서든 지운 할 일은 합친 결과에 남기지 않는다 (v1.4.27) */
+      /* 학기 누적도 기록을 고친 쪽(totalAt 이 더 나중)을 따른다 (v1.5.4) */
+      const lTotAt = Number(lt.totalAt) || 0, oTotAt = Number(ot.totalAt) || 0;
+      if (oTotAt > lTotAt) {
+        ltot.seconds = Number(otot.seconds) || 0;
+        ltot.earned = Number(otot.earned) || 0;
+        lt.totalAt = oTotAt;
+      } else if (!(lTotAt > oTotAt)) {
+        ltot.seconds = Math.max(Number(ltot.seconds) || 0, Number(otot.seconds) || 0);
+        ltot.earned = Math.max(Number(ltot.earned) || 0, Number(otot.earned) || 0);
+      }
+      /* 어느 쪽에서든 지운 할 일·공부 기록은 합친 결과에 남기지 않는다 (v1.4.27 · v1.5.4) */
       dropDeletedTodos(lt);
+      dropDeletedRecs(lt);
     });
     /* 설정(D-day·시급·목표·테마…)은 통째로 '더 나중에 바꾼 기기' 것을 쓴다 (v1.4.8)
        — 예전엔 올리는 쪽 설정이 늘 이겨서, 폰에서 바꾼 D-day 가 PC 의 5초 올리기에 덮였다 */

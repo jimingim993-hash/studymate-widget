@@ -84,6 +84,7 @@ input,textarea,select,[contenteditable],[contenteditable="true"],
 .st-add,.st-add input,.st-add button,
 .goal-add,.goal-add input,.goal-add button,
 .dd-add,.dd-add input,.dd-add button,#ddMemo,
+.dd-ses,.dd-ses *,.ses-row,.ses-edit,.ses-edit *,.se-l input,.se-subj select,
 .sheet,.sheet-body,.sheet-foot,.term-list,.term-row,.term-pick,
 .goal,.g-del,.list li,.cell,.tab,.tabs{
   -webkit-app-region:no-drag !important;
@@ -1100,13 +1101,55 @@ html[data-theme="dark"] .sync-warn{border-color:#6A4A35;background:color-mix(in 
 .dd-sessions[hidden]{display:none}
 .dd-tl{color:var(--ink2)}
 .dd-tl svg{display:block;width:100%;height:auto}
-.dd-ses{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:3px;font-size:9px;color:var(--mute)}
+.dd-ses{display:flex;flex-direction:column;gap:2px;margin-top:4px;font-size:9px;color:var(--mute)}
 .dd-ses b{font-weight:600;color:var(--ink2);margin-right:3px;font-variant-numeric:tabular-nums}
+/* ── 기록 고치기 (v1.5.4) — 달력 아래 플래너의 한 줄을 눌러 시간·과목을 고치거나 지운다 ── */
+.ses-item{display:flex;flex-direction:column}
+.ses-row{display:flex;align-items:center;gap:6px;width:100%;text-align:left;padding:3px 5px;
+  border:1px solid transparent;border-radius:8px;font-size:9px;color:var(--mute)}
+.ses-row:hover,.ses-row:focus-visible{background:var(--accent-soft);border-color:var(--line)}
+.ses-row b{font-weight:600;color:var(--ink2);font-variant-numeric:tabular-nums;min-width:70px}
+.ses-name{flex:1;min-width:0;display:inline-flex;align-items:center;gap:4px;color:var(--ink2);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ses-name i{width:7px;height:7px;border-radius:2px;flex:0 0 auto;display:inline-block}
+.ses-row em{font-style:normal;color:var(--mute);font-variant-numeric:tabular-nums}
+.ses-pen{opacity:.45;font-size:9px}
+.ses-item.open .ses-row{background:var(--accent-soft);border-color:var(--line);
+  border-bottom-left-radius:0;border-bottom-right-radius:0}
+.ses-edit{display:flex;flex-direction:column;gap:5px;padding:6px 7px 7px;border:1px solid var(--line);border-top:0;
+  border-radius:0 0 8px 8px;background:var(--card2)}
+.se-times{display:flex;align-items:flex-end;gap:5px}
+.se-l{display:flex;flex-direction:column;gap:2px;font-size:8.5px;color:var(--mute);flex:1;min-width:0}
+.se-l input[type="time"]{width:100%;height:28px;padding:0 5px;border:1px solid var(--line2);border-radius:8px;
+  background:var(--card);color:var(--ink);font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+.se-tilde{color:var(--mute);font-size:10px;padding-bottom:8px}
+.se-subj{margin-top:1px}
+.se-subj select{width:100%;height:28px;padding:0 5px;border:1px solid var(--line2);border-radius:8px;
+  background:var(--card);color:var(--ink);font-size:11px;font-weight:600}
+.se-dur{margin:0;font-size:9px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.se-dur.warn{color:#B4705E}
+html[data-theme="dark"] .se-dur.warn{color:#E7A78F}
+.se-acts{display:flex;gap:5px;align-items:center}
+.se-acts .ask-yes{height:30px;flex:1;border-radius:9px;font-size:10px}
+.se-acts .btn-ghost.sm{height:30px;font-size:9.5px;border-radius:9px}
+.ses-del{height:30px;padding:0 10px;border-radius:9px;border:1px solid #EBD3C9;color:#B4705E;font-size:9.5px;font-weight:600;flex:0 0 auto}
+html[data-theme="dark"] .ses-del{color:#E7A78F;border-color:#4C3A31}
+.ses-del:hover{background:rgba(180,112,94,.10)}
+.dd-ses-hint{margin:3px 0 0;font-size:8.5px;color:var(--mute)}
 @media (max-width: 520px) and (pointer: coarse){
   .tl-rec{font-size:10.5px}
   .tl-list li{font-size:12px}
   .tl-today{font-size:12px !important}
   .dd-ses{font-size:11px}
+  .ses-row{font-size:11px;padding:7px 6px;gap:7px}
+  .ses-row b{min-width:78px}
+  .ses-pen{font-size:12px;opacity:.6}
+  .se-l{font-size:10px}
+  .se-l input[type="time"],.se-subj select{height:38px;font-size:16px;border-radius:10px}
+  .se-dur{font-size:11px}
+  .se-acts .ask-yes{height:40px;font-size:12px}
+  .se-acts .btn-ghost.sm,.ses-del{height:40px;font-size:11.5px}
+  .dd-ses-hint{font-size:9.5px}
 }
 
 /* ── 폰에서도 PC 위젯과 같은 배경 (v1.4.9) ─────────────────────
