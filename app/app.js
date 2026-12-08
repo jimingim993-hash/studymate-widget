@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.5.4';
+  const APP_VERSION = '1.5.5';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -1238,11 +1238,13 @@
   const today = () => dayOf(studyKey());
 
   /* 과목·자유공부에 딸린 할 일 목록 정리 (예전 데이터에는 없으므로 빈 배열로 채운다) */
+  /* v1.5.5 — 할 일 글자 수 제한을 사실상 풀었다(예전 60자). 동기화 데이터가 비정상적으로 커지지 않게 1000자만 남긴다 */
+  const TODO_MAX = 1000;
   function normTodos(list) {
     if (!Array.isArray(list)) return [];
     return list.filter(x => x && typeof x.text === 'string' && x.text.trim()).map(x => ({
       id: (x.id && String(x.id)) || uid(),
-      text: String(x.text).trim().slice(0, 80),
+      text: String(x.text).trim().slice(0, TODO_MAX),
       done: !!x.done,
       created: x.created || Date.now(),
       ...(typeof x.day === 'string' && x.day ? { day: x.day } : {})
@@ -1773,7 +1775,7 @@
       <div class="sc-body">
         <ul class="stodos">${todoRows(sid, todos, free)}</ul>
         <form class="st-add" data-add-stodo="${sid}" autocomplete="off">
-          <input type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="${free ? '자유공부 할 일 추가 (예: 기출 1회독)' : '할 일 추가 (예: 5장 요약 읽기)'}">
+          <input type="text" autocomplete="off" spellcheck="false" placeholder="${free ? '자유공부 할 일 추가 (예: 기출 1회독)' : '할 일 추가 (예: 5장 요약 읽기)'}">
           <button type="submit" aria-label="할 일 추가">＋</button>
         </form>
       </div>
@@ -1865,7 +1867,7 @@
   }
 
   function addTodo(sid, text) {
-    const v = String(text || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+    const v = String(text || '').trim().replace(/\s+/g, ' ').slice(0, TODO_MAX);
     if (!v) return false;
     const arr = todosOf(sid);
     if (!arr) return false;
