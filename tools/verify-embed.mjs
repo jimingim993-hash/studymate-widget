@@ -186,6 +186,16 @@ const CHAR_LIST = [
   ['modeJob', '지원서', 'char-mode-job.png'],
   ['modeWorker', '사무실', 'char-mode-worker.png'],
   ['gongsiFocus', '열공', 'char-gongsi-focus.png'],
+  ['modeCollegeFill', '필기', 'char-college-fill.png'],
+  ['modeCollegeNight', '밤샘', 'char-college-night.png'],
+  ['modeHighSleep', '야자', 'char-high-sleep.png'],
+  ['modeHighPaper', '시험지', 'char-high-paper.png'],
+  ['modeJobInterview', '면접', 'char-job-interview.png'],
+  ['modeJobEssay', '자소서', 'char-job-essay.png'],
+  ['modeExamStudy', '스터디', 'char-exam-study.png'],
+  ['modeExamTicket', '수험표', 'char-exam-ticket.png'],
+  ['modeWorkerMeeting', '회의', 'char-worker-meeting.png'],
+  ['modeWorkerCommute', '퇴근', 'char-worker-commute.png'],
 ];
 const charsBlock = (js.match(/const CHARACTERS = \{[\s\S]*?\n  \};/) || [''])[0];
 for (const [key, label, file] of CHAR_LIST) {
@@ -197,8 +207,8 @@ for (const [key, label, file] of CHAR_LIST) {
     `app/app.js 의 ${key} 는 name: '${label}' · img: 'assets/${file}' 여야 해요`);
   need(sw.includes(`./assets/${file}`), `app/sw.js 오프라인 캐시 목록에 ${label} 그림이 없어요`);
 }
-need((js.match(/img: 'assets\/char-[a-z-]+\.png'/g) || []).length === 14,
-  'app/app.js 의 기본 캐릭터가 열넷이 아니에요');
+need((js.match(/img: 'assets\/char-[a-z-]+\.png'/g) || []).length === 24,
+  'app/app.js 의 기본 캐릭터가 스물넷이 아니에요');
 
 
 /* v1.5.0 — 공부 모드 6종 · 모드별 디자인 · 사진 두 장 · 내 글꼴 · 미니 탭 순공 */

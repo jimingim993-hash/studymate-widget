@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.5.8';
+  const APP_VERSION = '1.5.9';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -749,6 +749,57 @@
       name: '열공',
       title: '열공 머리띠 쓰고 형광펜',
       img: 'assets/char-gongsi-focus.png'
+    },
+    /* v1.5.9 — 모드마다 두 명씩 더 그린 친구 */
+    modeCollegeFill: {
+      name: '필기',
+      title: '강의실에서 노트 필기하는 대학생',
+      img: 'assets/char-college-fill.png'
+    },
+    modeCollegeNight: {
+      name: '밤샘',
+      title: '후드 입고 밤샘 공부하는 대학생',
+      img: 'assets/char-college-night.png'
+    },
+    modeHighSleep: {
+      name: '야자',
+      title: '야자 시간에 엎드려 잔 고등학생',
+      img: 'assets/char-high-sleep.png'
+    },
+    modeHighPaper: {
+      name: '시험지',
+      title: '시험지 들고 삐친 고등학생',
+      img: 'assets/char-high-paper.png'
+    },
+    modeJobInterview: {
+      name: '면접',
+      title: '면접 기다리는 지원자',
+      img: 'assets/char-job-interview.png'
+    },
+    modeJobEssay: {
+      name: '자소서',
+      title: '자소서 쓰다 머리 싸매는 취준생',
+      img: 'assets/char-job-essay.png'
+    },
+    modeExamStudy: {
+      name: '스터디',
+      title: '스터디카페에서 집중하는 공시생',
+      img: 'assets/char-exam-study.png'
+    },
+    modeExamTicket: {
+      name: '수험표',
+      title: '수험표 들고 시험장 앞에 선 공시생',
+      img: 'assets/char-exam-ticket.png'
+    },
+    modeWorkerMeeting: {
+      name: '회의',
+      title: '회의 중 꾸벅 조는 직장인',
+      img: 'assets/char-worker-meeting.png'
+    },
+    modeWorkerCommute: {
+      name: '퇴근',
+      title: '밤에 커피 들고 퇴근하는 직장인',
+      img: 'assets/char-worker-commute.png'
     }
   };
 
@@ -5836,11 +5887,11 @@
      내가 올린 사진(내 이미지)은 모드와 상관없이 모든 모드에서 쓴다. */
   const MODE_CHAR_POOL = {
     general: ['doodleDog', 'doodleMeerkat', 'doodleHoodie', 'doodleCat'],
-    college: ['doodleStudent', 'modeCollege'],
-    high: ['doodleRabbit', 'modeHigh'],
-    job: ['judyPapers', 'modeJob'],
-    exam: ['doodleBear', 'gongsiFocus'],
-    worker: ['judyLaptop', 'modeWorker']
+    college: ['doodleStudent', 'modeCollege', 'modeCollegeFill', 'modeCollegeNight'],
+    high: ['doodleRabbit', 'modeHigh', 'modeHighSleep', 'modeHighPaper'],
+    job: ['judyPapers', 'modeJob', 'modeJobInterview', 'modeJobEssay'],
+    exam: ['doodleBear', 'gongsiFocus', 'modeExamStudy', 'modeExamTicket'],
+    worker: ['judyLaptop', 'modeWorker', 'modeWorkerMeeting', 'modeWorkerCommute']
   };
   function charVisibleInMode(key, mode) {
     return (MODE_CHAR_POOL[mode] || MODE_CHAR_POOL.general).includes(key);
