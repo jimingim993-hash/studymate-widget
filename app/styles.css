@@ -258,6 +258,86 @@ html[data-theme="dark"] .goalchip{background:rgba(255,255,255,.04)}
   transition:left .9s cubic-bezier(.22,.9,.24,1);
 }
 
+/* ── 타이머 종류 · 포모도로 (v1.6.0) ────────────────────────
+   시계 바로 위에서 스톱워치↔포모도로를 고르고, 포모도로일 때만
+   집중/휴식 배지 · 시간 바꾸기(⚙)가 함께 나온다. */
+.tsrow{display:flex;align-items:center;gap:5px;margin:3px 0 0;flex-wrap:wrap;-webkit-app-region:no-drag}
+.seg.tseg{flex:0 0 auto;padding:1.5px;border-radius:8px}
+.seg.tseg button{font-size:9px;padding:3px 7px;border-radius:6px;letter-spacing:-.01em;white-space:nowrap;line-height:1.35}
+.seg.tseg button.on{font-weight:700}
+.pbadge{
+  flex:0 0 auto;font-size:8.5px;font-weight:700;letter-spacing:-.01em;
+  padding:2.5px 7px;border-radius:99px;white-space:nowrap;line-height:1.3;
+  background:color-mix(in srgb,var(--accent) 20%,transparent);
+  color:var(--accent-deep);
+  border:1px solid color-mix(in srgb,var(--accent) 34%,transparent);
+}
+html[data-theme="dark"] .pbadge{color:var(--accent)}
+.pbadge.break{background:rgba(120,150,190,.16);border-color:rgba(120,150,190,.34);color:#5C7796}
+html[data-theme="dark"] .pbadge.break{background:rgba(120,150,190,.2);color:#B7CBE2}
+.pbadge[hidden]{display:none}
+.pchip{
+  flex:0 0 auto;display:inline-flex;align-items:center;gap:3px;
+  font-size:8.5px;color:var(--ink2);padding:2.5px 7px;border-radius:99px;
+  background:rgba(255,255,255,.62);border:1px solid var(--line2);white-space:nowrap;line-height:1.3;
+  font-variant-numeric:tabular-nums;
+}
+html[data-theme="dark"] .pchip{background:rgba(255,255,255,.05)}
+.pchip[hidden]{display:none}
+.pchip b{font-weight:700;letter-spacing:-.01em}
+.pchip i{font-style:normal;font-size:8px;opacity:.6}
+.pchip:hover,.pchip.on{background:color-mix(in srgb,var(--accent) 16%,transparent);border-color:color-mix(in srgb,var(--accent) 34%,transparent)}
+.pchip.on{color:var(--accent-deep)}
+/* 이 구간 다시 · 다음 단계 */
+.pacts{margin-left:auto;display:inline-flex;gap:3px;flex:0 0 auto}
+.pacts[hidden]{display:none}
+.pact{
+  min-width:22px;height:20px;padding:0 3px;border-radius:7px;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:10px;line-height:1;color:var(--ink2);
+  background:var(--card2);border:1px solid var(--line);
+}
+.pact:hover{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent-deep)}
+/* 시간 바로 바꾸기 패널 — 홈에서 설정 탭까지 가지 않아도 되게 */
+.ppanel{
+  margin:5px 0 1px;padding:6px 8px 7px;border-radius:12px;
+  background:var(--card);border:1px solid var(--line);
+  box-shadow:0 4px 12px rgba(100,78,50,.06);
+  -webkit-app-region:no-drag;
+}
+.ppanel[hidden]{display:none}
+.pp-row{display:flex;align-items:center;gap:4px;margin:1px 0}
+.pp-lb{width:26px;font-size:9px;color:var(--ink2);font-weight:600;flex:0 0 auto}
+.pp-step{
+  min-width:24px;height:22px;padding:0 4px;border-radius:7px;
+  font-size:9px;color:var(--ink2);background:var(--card2);border:1px solid var(--line);
+  font-variant-numeric:tabular-nums;
+}
+.pp-step:hover{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent-deep)}
+.pp-val{
+  width:42px;height:22px;border-radius:7px;text-align:center;padding:0;
+  font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;
+  border:1px solid var(--line2);background:var(--card);color:var(--ink);
+  appearance:textfield;-moz-appearance:textfield;
+}
+.pp-val::-webkit-outer-spin-button,.pp-val::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.pp-unit{font-size:8.5px;color:var(--mute);margin-right:2px}
+.pp-presets{display:flex;gap:4px;margin-top:5px;flex-wrap:wrap}
+.pp-presets button{
+  font-size:8.5px;padding:3px 8px;border-radius:99px;color:var(--ink2);
+  background:var(--card2);border:1px solid var(--line);font-variant-numeric:tabular-nums;
+}
+.pp-presets button:hover{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent-deep)}
+.pp-presets button.on{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 42%,transparent);color:var(--accent-deep);font-weight:700}
+.set-presets{margin:2px 0 6px;padding:0}
+/* 포모도로 시계 — 남은 시간(분:초, 분은 60을 넘어도 그대로) */
+.clock[hidden]{display:none}
+.clock.pclk[hidden]{display:none}
+.clock.pclk{gap:1px}
+.clock.pclk i{font-size:16px;font-weight:700;color:inherit;margin:0 1px;transform:translateY(-2px)}
+.clock.pclk b{font-variant-numeric:tabular-nums}
+.clock.pclk.rest b{color:var(--ink2)}
+
 /* ── money card ──────────────────────────────────────────── */
 .money{
   flex:0 0 auto;margin:10px 18px 0;padding:9px 14px 9px;
@@ -895,6 +975,21 @@ html:not(.has-bridge) #pinBtnHome{display:none}
   .hero{padding:0 14px}
   .subjnow{height:30px}
   .hero-body{gap:8px}
+  /* 포모도로 전환 · 시간 바꾸기 — 손가락으로 누를 수 있게 키운다 (v1.6.0) */
+  .tsrow{gap:6px;margin-top:6px}
+  .seg.tseg{padding:2px;border-radius:10px}
+  .seg.tseg button{font-size:10.5px;padding:6px 11px;border-radius:8px}
+  .pbadge{font-size:10px;padding:4px 9px}
+  .pchip{font-size:10px;padding:4px 9px}
+  .pchip i{font-size:10px}
+  .ppanel{padding:9px 10px 10px}
+  .pp-row{gap:6px;margin:3px 0}
+  .pp-lb{width:32px;font-size:11px}
+  .pp-step{min-width:32px;height:30px;font-size:11px;border-radius:9px}
+  .pp-val{width:52px;height:30px;font-size:13px;border-radius:9px}
+  .pp-unit{font-size:10.5px}
+  .pp-presets button{font-size:10.5px;padding:6px 11px}
+  .pact{min-width:30px;height:28px;font-size:13px;border-radius:9px}
   .money{margin:9px 14px 0;padding:12px 15px 11px}
   .controls{margin:9px 14px 0;gap:8px}
   .controls .btn-play{height:46px;font-size:13.5px}

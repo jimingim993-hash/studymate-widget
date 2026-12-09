@@ -52,7 +52,7 @@ need(/const SYNC_PULL_MS = 5000;/.test(js), '동기화 내려받기 주기가 5�
 need(js.includes('DEVICE_KEY') && js.includes('MY_DEVICE'), 'app/app.js 에 기기 고유 ID(deviceId)가 없어요');
 need(js.includes('runningChangedAt') && js.includes('ownerId'), 'app/app.js 의 timer 에 runningChangedAt/ownerId 가 없어요');
 need(/function pickTimer\(/.test(js), 'app/app.js 에 타이머 상태 선택(pickTimer)이 없어요');
-need(/function setRunning\(on\)[\s\S]{0,1600}?syncPush\(\{ force: true \}\)/.test(js),
+need(/function setRunning\(on(?:,\s*opts)?\)[\s\S]{0,1600}?syncPush\(\{ force: true \}\)/.test(js),
   'setRunning 이 시작/정지 직후 바로 올리지 않아요 (다른 기기가 몇 초 안에 따라와야 해요)');
 need(js.includes('remoteActiveSubject'), 'app/app.js 가 타이머를 따라갈 때 선택 과목도 맞추지 않아요');
 need(js.includes('unionStates'), 'app/app.js 에 기기 간 합치기(unionStates)가 없어요');

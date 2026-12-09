@@ -4,7 +4,7 @@ const { app, BrowserWindow, ipcMain, Tray, Menu, screen, nativeImage, Notificati
 const path = require('node:path');
 const fs = require('node:fs');
 
-const APP_VERSION = '1.5.9';
+const APP_VERSION = '1.6.0';
 
 const WIN_W = 400;
 const WIN_H = 740;

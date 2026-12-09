@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.5.9';
+  const APP_VERSION = '1.6.0';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -1205,6 +1205,12 @@
         customChar2At: 0,
         accentPreset: true,  // 모드에 어울리는 기본 색을 쓴다 (직접 고르면 false)
         modeChars: {},       // 모드별로 직접 고른 캐릭터 { exam: 'gongsiFocus', ... } (v1.5.7)
+        /* v1.6.0 — 타이머 종류 · 포모도로 시간 */
+        timerType: 'stopwatch',   // 'stopwatch' | 'pomodoro'
+        pomoFocusMin: 25,         // 집중 (1~180분)
+        pomoBreakMin: 5,          // 휴식 (1~60분)
+        pomoSound: true,          // 구간이 끝날 때 차임 소리
+        pomoAuto: true,           // 다음 구간(휴식↔집중) 자동 시작
         accentCustom: '',    // 꾸미기에서 직접 고른 색 #rrggbb (v1.5.1)
         fontPreset: 'default', // 꾸미기 추천 글꼴 (v1.5.1)
         palette: { point: '', card: '', bg: '', text: '' },  // 직접 바꾸기 (v1.5.1)
@@ -1216,7 +1222,9 @@
       memos: [],
       todos: [],
       goals: [],
-      timer: { running: false, lastAt: null, runningChangedAt: 0, ownerId: '' }
+      timer: { running: false, lastAt: null, runningChangedAt: 0, ownerId: '' },
+      /* v1.6.0 — 포모도로 진행 상태 (공부일이 바뀌면 세트 수를 0으로) */
+      pomo: { day: '', phase: 'focus', left: 0, sets: 0, at: 0 }
     };
   };
 
@@ -1474,6 +1482,12 @@
     base.settings.fontPreset = FONT_PRESETS.some(p => p.id === base.settings.fontPreset)
       ? base.settings.fontPreset : 'default';
     base.settings.modeChosen = !!base.settings.modeChosen || base.settings.mode !== 'general';
+    /* v1.6.0 — 타이머 종류 · 포모도로 시간 (없는 예전 저장은 기본값으로) */
+    base.settings.timerType = base.settings.timerType === 'pomodoro' ? 'pomodoro' : 'stopwatch';
+    base.settings.pomoFocusMin = clampPomoInt(base.settings.pomoFocusMin, POMO_FOCUS_MIN, POMO_FOCUS_MAX, POMO_DEFAULT_FOCUS);
+    base.settings.pomoBreakMin = clampPomoInt(base.settings.pomoBreakMin, POMO_BREAK_MIN, POMO_BREAK_MAX, POMO_DEFAULT_BREAK);
+    base.settings.pomoSound = base.settings.pomoSound !== false;
+    base.settings.pomoAuto = base.settings.pomoAuto !== false;
     /* 모드별 캐릭터 (v1.5.7) — 아는 모드·아는 캐릭터만 남긴다 */
     if (!base.settings.modeChars || typeof base.settings.modeChars !== 'object') base.settings.modeChars = {};
     Object.keys(base.settings.modeChars).forEach(k => {
@@ -1496,6 +1510,8 @@
     base.todos = Array.isArray(raw.todos) ? raw.todos : [];
     base.goals = Array.isArray(raw.goals) ? raw.goals : [];
     base.timer = Object.assign(base.timer, raw.timer || {});
+    /* v1.6.0 — 포모도로 진행 상태 (모양이 이상하면 집중 구간 만점으로) */
+    base.pomo = normPomo(raw.pomo);
 
     if (raw.terms && typeof raw.terms === 'object' && Object.keys(raw.terms).length) {
       base.terms = {};
@@ -1692,7 +1708,22 @@
 
     let h, m, sec, pct, leftText, pctText, lapBadge = '';
 
-    if (freeMode) {
+    const pomo = pomoOn();
+    const p = pomo ? pomoState() : null;
+
+    if (pomo) {
+      /* 포모도로 — 시계는 '지금 구간의 남은 시간', 트랙은 그 구간의 진행률 */
+      const total = pomoPhaseSec(p.phase);
+      const leftSec = Math.max(0, Math.ceil(p.left));
+      const clk = pomoClockText(leftSec);
+      h = Math.floor(leftSec / 3600);
+      m = clk.min % 60;
+      sec = clk.sec;
+      pct = total > 0 ? clamp(((total - leftSec) / total) * 100, 0, 100) : 0;
+      pctText = Math.round(pct) + '%';
+      leftText = `오늘 ${fmtShort(d.seconds)}`;
+      lapBadge = p.sets > 0 ? `🍅 ${p.sets}세트` : '';
+    } else if (freeMode) {
       const total = d.seconds;
       h = Math.floor(total / 3600);
       m = Math.floor((total % 3600) / 60);
@@ -1718,7 +1749,19 @@
     $('subjNowName').textContent = selSubject ? selSubject.name : '자유공부';
     $('subjNow').classList.toggle('free', !selSubject);
     $('termName').textContent = term().name;
-    $('clock').innerHTML = `<b>${h}</b><i>시간</i><b>${pad(m)}</b><i>분</i><em>${pad(sec)}초</em>`;
+    /* 포모도로면 남은 시간(분:초) 시계, 스톱워치면 오늘 공부 시간 */
+    if ($('clock')) $('clock').hidden = pomo;
+    if ($('pclock')) {
+      $('pclock').hidden = !pomo;
+      if (pomo) {
+        const clk = pomoClockText(Math.max(0, Math.ceil(p.left)));
+        $('pclock').classList.toggle('rest', p.phase === 'break');
+        $('pMin').textContent = clk.minText;
+        $('pSec').textContent = clk.secText;
+      }
+    }
+    if (!pomo) $('clock').innerHTML = `<b>${h}</b><i>시간</i><b>${pad(m)}</b><i>분</i><em>${pad(sec)}초</em>`;
+    renderPomoControls();
     if ($('goalChip')) $('goalChip').textContent = badgeText();
     $('pctText').textContent = pctText;
     $('leftText').textContent = leftText;
@@ -1754,7 +1797,7 @@
       : (freeMode ? `1시간 채우면 ${won(S.settings.wage)}` : `하루 다 채우면 ${won(goalSec * S.settings.wage / 3600)}`);
 
     // 접힌 미니
-    $('miniTime').textContent = `${h}:${pad(m)}`;
+    $('miniTime').textContent = pomo ? `${pomoClockText(p.left).minText}:${pomoClockText(p.left).secText}` : `${h}:${pad(m)}`;
     $('miniWon').textContent = won(earned);
 
     const running = S.timer.running;
@@ -1765,7 +1808,9 @@
     $('miniChar').classList.toggle('walking', running);
     $('mini').classList.toggle('running', running);
 
-    const title = `${freeMode ? '공부 ' + h + ':' + pad(m) : pad(h) + ':' + pad(m) + ' 남음'} · ${won(earned)} · 공부메이트`;
+    const title = pomo
+      ? `${p.phase === 'break' ? '☕ 휴식' : '🍅 집중'} ${pomoClockText(p.left).minText}:${pomoClockText(p.left).secText} · ${won(earned)} · 공부메이트`
+      : (freeMode ? '공부 ' + h + ':' + pad(m) : pad(h) + ':' + pad(m) + ' 남음') + ` · ${won(earned)} · 공부메이트`;
     document.title = title;
 
     renderQuote();
@@ -2707,19 +2752,259 @@
     }
   }
 
-  function setRunning(on) {
+  /* ─────────────── 포모도로 (v1.6.0) ───────────────
+     집중·휴식을 번갈아 돌리는 타이머. 집중 구간에만 accrue() 로 공부 시간·시급이 쌓이고,
+     휴식 구간은 카운트다운만 된다. 스톱워치↔포모도로를 바꿔도 쌓인 기록·할 일은 그대로다. */
+  const POMO_FOCUS_MIN = 1;
+  const POMO_FOCUS_MAX = 180;
+  const POMO_BREAK_MIN = 1;
+  const POMO_BREAK_MAX = 60;
+  const POMO_DEFAULT_FOCUS = 25, POMO_DEFAULT_BREAK = 5;
+  function clampPomoInt(v, lo, hi, dflt) {
+    const n = Math.round(Number(v));
+    if (!Number.isFinite(n)) return dflt;
+    return Math.min(hi, Math.max(lo, n));
+  }
+  /* 저장·동기화에서 읽은 포모도로 상태를 안전한 모양으로 */
+  function normPomo(src) {
+    const p = (src && typeof src === 'object') ? src : {};
+    const left = Number(p.left);
+    return {
+      day: /^\d{4}-\d{2}-\d{2}$/.test(String(p.day || '')) ? String(p.day) : '',
+      phase: p.phase === 'break' ? 'break' : 'focus',
+      /* left 는 소수점까지 그대로 둔다 — 0.25초씩 줄어드는데 반올림하면 남은 시간이 멈춘다 */
+      left: Number.isFinite(left) ? Math.max(0, Math.min(POMO_FOCUS_MAX * 60, left)) : 0,
+      sets: Math.max(0, Math.min(999, Math.round(Number(p.sets) || 0))),
+      at: Number(p.at) || 0
+    };
+  }
+  const pomoOn = () => S.settings.timerType === 'pomodoro';
+  const pomoFocusMin = () => clampPomoInt(S.settings.pomoFocusMin, POMO_FOCUS_MIN, POMO_FOCUS_MAX, POMO_DEFAULT_FOCUS);
+  const pomoBreakMin = () => clampPomoInt(S.settings.pomoBreakMin, POMO_BREAK_MIN, POMO_BREAK_MAX, POMO_DEFAULT_BREAK);
+  const pomoPhaseSec = (phase) => (phase === 'break' ? pomoBreakMin() : pomoFocusMin()) * 60;
+  /* 지금 돌고 있는 포모도로 상태 — 공부일이 바뀌었으면 세트 수 0 · 집중 구간부터 */
+  function pomoState() {
+    S.pomo = normPomo(S.pomo);
+    const p = S.pomo;
+    const key = studyKey();
+    if (p.day !== key) {
+      p.day = key;
+      p.sets = 0;
+      p.phase = 'focus';
+      p.left = pomoPhaseSec('focus');
+      p.at = Date.now();
+    }
+    if (!(p.left > 0)) p.left = pomoPhaseSec(p.phase);
+    return p;
+  }
+  /* 남은 시간을 '분:초' 로 — 60분을 넘으면 분을 그대로 (예: 90:00) */
+  function pomoClockText(sec) {
+    const s = Math.max(0, Math.ceil(Number(sec) || 0));
+    return { min: Math.floor(s / 60), sec: s % 60, minText: String(Math.floor(s / 60)), secText: pad(s % 60) };
+  }
+  /* 구간 끝 → 다음 구간으로 넘기고 소리·토스트·알림으로 알린다
+     skip(직접 '다음 단계')이면 세트 수를 올리지 않고 조용히 넘긴다 */
+  function pomoFinishPhase(opts) {
+    const skip = !!(opts && opts.skip);
+    const p = pomoState();
+    const wasFocus = p.phase === 'focus';
+    if (wasFocus) {
+      if (!skip) p.sets = Math.min(999, (p.sets || 0) + 1);
+      p.phase = 'break';
+    } else {
+      p.phase = 'focus';
+    }
+    p.left = pomoPhaseSec(p.phase);
+    p.at = Date.now();
+    const mm = p.phase === 'break' ? pomoBreakMin() : pomoFocusMin();
+    if (skip) {
+      toast(`다음 단계 · ${p.phase === 'break' ? '☕ ' : '🍅 '}${mm}분 ${p.phase === 'break' ? '휴식' : '집중'}`);
+    } else if (wasFocus) {
+      chime('break');
+      toast(`🍅 ${p.sets}세트 완료 · ${mm}분 휴식`);
+      pomoNotify(`🍅 집중 끝 · ${p.sets}세트`, `${mm}분 쉬어요 · 오늘 ${fmtShort(today().seconds)}`);
+    } else {
+      chime('focus');
+      toast(`휴식 끝 · ${mm}분 집중 시작`);
+      pomoNotify('휴식 끝 · 다시 집중', `${mm}분 집중할 시간이에요`);
+    }
+    /* 자동 시작을 꺼 두었으면 다음 구간에서 멈춰 기다린다 */
+    if (!skip && S.settings.pomoAuto === false) setRunning(false, { quiet: true });
+    save(true);
+  }
+  /* 다음 단계로 건너뛰기 */
+  function pomoSkipPhase() {
+    if (!pomoOn()) return;
+    pomoFinishPhase({ skip: true });
+    renderHero();
+  }
+  /* 지금 구간을 처음부터 다시 (세트 수·오늘 기록은 그대로) */
+  function pomoResetPhase() {
+    if (!pomoOn()) return;
+    const p = pomoState();
+    p.left = pomoPhaseSec(p.phase);
+    p.at = Date.now();
+    save(true);
+    renderHero();
+    toast(`이 구간을 처음부터 · ${p.phase === 'break' ? '휴식' : '집중'} ${Math.floor(p.left / 60)}분`);
+  }
+  /* loop() 가 부르는 카운트다운 — 집중·휴식 모두 흐르고, 0 이 되면 다음 구간으로 */
+  function pomoAdvance(dt) {
+    if (!pomoOn() || !(dt > 0)) return;
+    const p = pomoState();
+    p.left = Math.max(0, (Number(p.left) || 0) - dt);
+    if (p.left > 0) return;
+    pomoFinishPhase();
+  }
+  /* 집중·휴식 분 바꾸기 — 멈춰 있으면 지금 남은 시간에 바로 반영한다 */
+  function pomoSetTimes(focus, brk, opts) {
+    const f = clampPomoInt(focus, POMO_FOCUS_MIN, POMO_FOCUS_MAX, pomoFocusMin());
+    const b = clampPomoInt(brk, POMO_BREAK_MIN, POMO_BREAK_MAX, pomoBreakMin());
+    const changed = f !== pomoFocusMin() || b !== pomoBreakMin();
+    S.settings.pomoFocusMin = f;
+    S.settings.pomoBreakMin = b;
+    const p = pomoState();
+    const full = pomoPhaseSec(p.phase);
+    if (!S.timer.running) p.left = full;          // 멈춰 있으면 새 시간으로 바로
+    else if (p.left > full) p.left = full;        // 도는 중에도 새 시간보다 길 수는 없다
+    p.at = Date.now();
+    S.settingsAt = Date.now();
+    save(true);
+    renderHero();
+    renderSettings();
+    if (changed && !(opts && opts.quiet)) {
+      toast(pomoOn() ? `집중 ${f}분 · 휴식 ${b}분으로 바꿨어요` : `포모도로 ${f}/${b}분으로 저장했어요`);
+    }
+  }
+  /* 스톱워치 ↔ 포모도로 — 오늘 쌓은 시간·시급·할 일은 건드리지 않는다 */
+  function setTimerType(t) {
+    const want = t === 'pomodoro' ? 'pomodoro' : 'stopwatch';
+    if (S.settings.timerType === want) { closePomoPanel(); return; }
+    S.settings.timerType = want;
+    S.settingsAt = Date.now();
+    if (want === 'pomodoro') {
+      const p = pomoState();
+      if (!S.timer.running) p.left = pomoPhaseSec(p.phase);
+      p.at = Date.now();
+      toast(`🍅 포모도로 · 집중 ${pomoFocusMin()}분 / 휴식 ${pomoBreakMin()}분`);
+    } else {
+      toast('스톱워치로 바꿨어요 · 쌓인 시간은 그대로예요');
+    }
+    closePomoPanel();
+    save(true);
+    renderHero();
+    renderSettings();
+    if (syncOn()) { clearTimeout(syncPushTimer); syncPushTimer = 0; syncPush({ force: true }); }
+  }
+
+  /* 구간 종료 차임 — Web Audio 로 만든 부드러운 세 음 (설정에서 끌 수 있다) */
+  let audioCtx = null;
+  function primeAudio() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = audioCtx || new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) {}
+  }
+  function chime(kind) {
+    if (S.settings.pomoSound === false) return;
+    try {
+      primeAudio();
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime + 0.02;
+      /* 집중 끝 → 올라가는 소리, 휴식 끝 → 내려오는 소리 */
+      const notes = kind === 'break' ? [659.25, 783.99, 987.77] : [783.99, 659.25, 523.25];
+      notes.forEach((f, i) => {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = 'sine';
+        o.frequency.value = f;
+        const t0 = now + i * 0.16;
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.exponentialRampToValueAtTime(0.16, t0 + 0.05);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.3);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(t0); o.stop(t0 + 1.4);
+      });
+    } catch (e) { pushBugLog('[chime] ' + ((e && e.message) || e)); }
+  }
+  /* OS·브라우저 알림 (권한이 있을 때만) — 없으면 위 토스트가 알려 준다 */
+  function pomoNotify(title, body) {
+    try {
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
+      const n = new Notification(title, { body, tag: 'studymate-pomo', icon: 'icons/icon-192.png', silent: false });
+      setTimeout(() => { try { n.close(); } catch (e) {} }, 9000);
+      return true;
+    } catch (e) { return false; }
+  }
+  /* 홈 포모도로 조작부(배지·⚙·시간 패널)의 화면 상태 */
+  let pomoPanelOpen = false;
+  function renderPomoControls() {
+    const on = pomoOn();
+    const p = on ? pomoState() : null;
+    const badge = $('pomoBadge');
+    if (badge) {
+      badge.hidden = !on;
+      if (on) {
+        badge.textContent = p.phase === 'break' ? '☕ 휴식' : '🍅 집중';
+        badge.classList.toggle('break', p.phase === 'break');
+      }
+    }
+    const chip = $('pomoChip');
+    if (chip) {
+      chip.hidden = !on;
+      chip.classList.toggle('on', pomoPanelOpen);
+      chip.setAttribute('aria-expanded', pomoPanelOpen ? 'true' : 'false');
+      if ($('pomoChipTxt')) $('pomoChipTxt').textContent = `${pomoFocusMin()}/${pomoBreakMin()}`;
+    }
+    if ($('pomoPanel')) $('pomoPanel').hidden = !(on && pomoPanelOpen);
+    if ($('pomoActs')) $('pomoActs').hidden = !on;
+    if ($('ppFocus') && document.activeElement !== $('ppFocus')) $('ppFocus').value = pomoFocusMin();
+    if ($('ppBreak') && document.activeElement !== $('ppBreak')) $('ppBreak').value = pomoBreakMin();
+    document.querySelectorAll('[data-timer-type]').forEach(b => b.classList.toggle('on', b.dataset.timerType === S.settings.timerType));
+    const cur = `${pomoFocusMin()}|${pomoBreakMin()}`;
+    document.querySelectorAll('[data-pomo-preset]').forEach(b => b.classList.toggle('on', b.dataset.pomoPreset === cur));
+  }
+  function togglePomoPanel(force) {
+    pomoPanelOpen = force === undefined ? !pomoPanelOpen : !!force;
+    renderPomoControls();
+  }
+  function closePomoPanel() {
+    if (!pomoPanelOpen) return;
+    pomoPanelOpen = false;
+    renderPomoControls();
+  }
+
+  /* 시작·멈춤 알림 문구 — 포모도로면 지금 구간과 남은 시간까지 */
+  function pomoRunToast(on) {
+    const p = pomoState();
+    const left = Math.max(1, Math.ceil(p.left / 60));
+    const name = p.phase === 'break' ? '☕ 휴식' : '🍅 집중';
+    if (on) toast(`${name} 시작 · ${left}분`);
+    else toast(`잠깐 멈춤 · ${name} ${left}분 남음 · ${won(today().earned)}`);
+  }
+
+  function setRunning(on, opts) {
+    const quiet = !!(opts && opts.quiet);
     const now = Date.now();
     let changed = false;
     if (on && !S.timer.running) {
       S.timer.running = true;
       S.timer.lastAt = now;
       changed = true;
-      toast('공부 시작 · 1분에 ' + won(S.settings.wage / 60) + '씩 쌓여요');
+      primeAudio();   // 차임은 사용자가 시작을 누른 뒤에 울릴 수 있다
+      if (!quiet) {
+        if (pomoOn()) pomoRunToast(true);
+        else toast('공부 시작 · 1분에 ' + won(S.settings.wage / 60) + '씩 쌓여요');
+      }
     } else if (!on && S.timer.running) {
       S.timer.running = false;
       S.timer.lastAt = null;
       changed = true;
-      toast('잠깐 쉬는 중 · 여기까지 ' + won(today().earned));
+      if (!quiet) {
+        if (pomoOn()) pomoRunToast(false);
+        else toast('잠깐 쉬는 중 · 여기까지 ' + won(today().earned));
+      }
     }
     if (changed) {
       /* 이 기기가 마지막으로 시작/정지를 눌렀다 — 다른 기기는 이 시각을 보고 따라온다 (v1.4.1) */
@@ -2744,17 +3029,24 @@
       let span = (nowMs - from) / 1000;
       if (span > 30) { span = 1; from = nowMs - 1000; } // 창이 잠들었다 깼을 때 과적립 방지
 
+      /* 휴식 구간은 카운트다운만 하고 공부 시간·시급을 쌓지 않는다 (v1.6.0) */
+      const resting = pomoOn() && pomoState().phase === 'break';
+
       // 공부일 경계를 걸친 구간: 직전 공부일에 먼저 정산하고 새 공부일로 넘어간다
       if (from < boundary && nowMs >= boundary) {
-        const before = Math.max(0, (boundary - from) / 1000);
-        accrue(before, studyKey(from));
+        if (!resting) {
+          const before = Math.max(0, (boundary - from) / 1000);
+          accrue(before, studyKey(from));
+        }
         S.timer.lastAt = boundary;
         from = boundary;
         rollover();
       }
       const dt = Math.max(0, (nowMs - from) / 1000);
-      if (dt > 0) accrue(dt, studyKey());
-      S.timer.lastAt = nowMs;
+      if (dt > 0 && !resting) accrue(dt, studyKey());
+      /* 포모도로는 집중·휴식 모두 남은 시간이 줄어들고, 0 이 되면 다음 구간으로 */
+      if (dt > 0 && pomoOn()) pomoAdvance(dt);
+      if (S.timer.running) S.timer.lastAt = nowMs;
       renderHero();
       if (activeTab === 'cal' && nowMs - lastCalRender > 5000) {
         lastCalRender = nowMs;
@@ -2816,6 +3108,8 @@
 
     currentStudyKey = key;
     if (S.timer.running) S.timer.lastAt = Date.now();
+    /* 새 공부일 — 포모도로 세트 수 0, 집중 구간부터 (v1.6.0) */
+    if (S.pomo) { S.pomo = normPomo(S.pomo); S.pomo.day = ''; pomoState(); }
 
     /* 새 공부일이 곧 달력의 기준 날짜 */
     const [ry, rm] = key.split('-').map(Number);
@@ -3081,7 +3375,7 @@
   /* 설정 접기 상자 (v1.4.10) — '기록 · 부가 기능' / '동기화 · 백업' 묶음.
      처음 열면 접힌 채로 두어 기본 설정만 보이게 하고, 열어 둔 상태는
      이 화면을 쓰는 동안만 기억한다(앱을 다시 켜면 다시 접힘). */
-  const setFoldOpen = { time: false, record: false, sync: false };
+  const setFoldOpen = { time: false, record: false, sync: false, pomo: false };
 
   function applyFoldState() {
     document.querySelectorAll('#sheet-settings .set-fold').forEach((sec) => {
@@ -3111,6 +3405,11 @@
       const text = `${hh === 0 ? '자정' : (hh < 12 ? '오전 ' + hh + '시' : (hh === 12 ? '낮 12시' : '오후 ' + (hh - 12) + '시'))} 초기화 · ${won(S.settings.wage)} · ${name}`;
       if (tm.textContent !== text) tm.textContent = text;
     }
+    const pm = $('foldPomoSum');
+    if (pm) {
+      const text = `${pomoOn() ? '포모도로' : '스톱워치'} · 집중 ${pomoFocusMin()}분 · 휴식 ${pomoBreakMin()}분`;
+      if (pm.textContent !== text) pm.textContent = text;
+    }
     const sy = $('foldSyncSum');
     if (sy) {
       const st = !syncOn() ? '미연결'
@@ -3127,6 +3426,12 @@
     refreshAutoStartSeg();
     renderNotiSeg();
     renderTlSeg();
+    /* v1.6.0 — 포모도로 (타이머 선택 · 집중/휴식 분 · 소리 · 자동 시작) */
+    renderPomoControls();
+    if ($('setPomoFocus') && document.activeElement !== $('setPomoFocus')) $('setPomoFocus').value = pomoFocusMin();
+    if ($('setPomoBreak') && document.activeElement !== $('setPomoBreak')) $('setPomoBreak').value = pomoBreakMin();
+    if ($('pomoSoundSeg')) [...$('pomoSoundSeg').children].forEach(b => b.classList.toggle('on', (b.dataset.pomoSound === 'on') === (S.settings.pomoSound !== false)));
+    if ($('pomoAutoSeg')) [...$('pomoAutoSeg').children].forEach(b => b.classList.toggle('on', (b.dataset.pomoAuto === 'on') === (S.settings.pomoAuto !== false)));
     const free = !(S.settings.goalHours > 0);
     $('setGoal').value = free ? 3 : S.settings.goalHours;
     $('goalRow').style.display = free ? 'none' : 'flex';
@@ -3518,6 +3823,7 @@
     bindAutoStart();
     bindNoti();
     bindTimelapse();
+    bindPomo();
     // 머리줄의 빈 곳(왼쪽 여백·제목 옆)을 눌러도 닫힌다 — 창 이동용 .spacer 만 그대로 둔다
     ['deco', 'settings', 'guide', 'term', 'bug', 'mode'].forEach(n => {
       const head = document.querySelector('#sheet-' + n + ' .sheet-head');
@@ -3819,7 +4125,8 @@
       if (e.key === 'Escape' && !e.isComposing) {
         if ($('askTop') && !$('askTop').hidden) { e.preventDefault(); closeAskTop(); return; }
         if ($('askNoti') && !$('askNoti').hidden) { e.preventDefault(); $('askNoti').hidden = true; return; }
-        if (sheetsOpen()) { e.preventDefault(); closeSheets(); }
+        if (sheetsOpen()) { e.preventDefault(); closeSheets(); return; }
+        if (pomoPanelOpen) { e.preventDefault(); closePomoPanel(); return; }
         return;
       }
       const tag = (e.target.tagName || '').toLowerCase();
@@ -3874,6 +4181,71 @@
       toast('다시 연결됐어요 · 동기화하는 중');
       syncPull({ force: true }).then(r => { if (r === 'none') syncPush({ force: true }); });
     });
+  }
+
+  /* ─────────────── 포모도로 조작 (v1.6.0) ───────────────
+     홈(시계 위)과 설정의 토글·시간을 한 곳에서 받는다 — 버튼이 다시 그려져도 위임이라 살아 있다. */
+  function bindPomo() {
+    document.addEventListener('click', (e) => {
+      const tBtn = e.target.closest('[data-timer-type]');
+      if (tBtn) { setTimerType(tBtn.dataset.timerType); return; }
+      if (e.target.closest('#pomoChip')) { togglePomoPanel(); return; }
+      if (e.target.closest('#pomoReset')) { pomoResetPhase(); return; }
+      if (e.target.closest('#pomoSkip')) { pomoSkipPhase(); return; }
+      const step = e.target.closest('[data-pomo-step]');
+      if (step) {
+        const [which, d] = String(step.dataset.pomoStep || '').split('|');
+        const delta = Number(d) || 0;
+        if (which === 'break') pomoSetTimes(pomoFocusMin(), pomoBreakMin() + delta);
+        else pomoSetTimes(pomoFocusMin() + delta, pomoBreakMin());
+        return;
+      }
+      const pre = e.target.closest('[data-pomo-preset]');
+      if (pre) {
+        const [f, b] = String(pre.dataset.pomoPreset || '').split('|').map(Number);
+        pomoSetTimes(f, b);
+        return;
+      }
+      const snd = e.target.closest('[data-pomo-sound]');
+      if (snd) {
+        S.settings.pomoSound = snd.dataset.pomoSound === 'on';
+        S.settingsAt = Date.now();
+        save(true); renderSettings();
+        toast(S.settings.pomoSound ? '구간이 끝나면 소리로 알려 드릴게요' : '구간 종료 소리를 꿨어요');
+        return;
+      }
+      const auto = e.target.closest('[data-pomo-auto]');
+      if (auto) {
+        S.settings.pomoAuto = auto.dataset.pomoAuto === 'on';
+        S.settingsAt = Date.now();
+        save(true); renderSettings();
+        toast(S.settings.pomoAuto ? '다음 구간이 저절로 시작돼요' : '구간이 끝나면 멈춰서 기다려요');
+        return;
+      }
+      /* 패널 밖을 눌러도 접힌다 (⚙·패널 안 클릭은 그대로) */
+      if (pomoPanelOpen && !e.target.closest('#pomoPanel') && !e.target.closest('#pomoChip') && !e.target.closest('#pomoActs')) closePomoPanel();
+    });
+    /* 분 칸 — 직접 입력한 값을 엔터·포커스 이동 때 반영 */
+    const commit = (id, isBreak) => {
+      const el = $(id);
+      if (!el) return;
+      const go = () => {
+        const v = el.value;
+        if (isBreak) pomoSetTimes(pomoFocusMin(), v);
+        else pomoSetTimes(v, pomoBreakMin());
+      };
+      el.addEventListener('change', go);
+      el.addEventListener('keydown', (ev) => {
+        if (ev.key !== 'Enter') return;
+        ev.preventDefault();
+        go();
+        el.blur();
+      });
+    };
+    commit('ppFocus', false);
+    commit('ppBreak', true);
+    commit('setPomoFocus', false);
+    commit('setPomoBreak', true);
   }
 
   async function toggleCollapse() {
@@ -4619,6 +4991,12 @@
     const subj = sid === SUBJECT_ALL ? '자유공부' : ((subjectById(sid) || {}).name || '공부');
     const startAt = Number(S.timer.runningChangedAt) || 0;
     const since = startAt ? (() => { const t = new Date(startAt); return ` · ${pad(t.getHours())}:${pad(t.getMinutes())}부터`; })() : '';
+    /* 포모도로 휴식 중에는 '공부 중' 대신 쉬는 중으로 (v1.6.0) */
+    const p = pomoOn() ? pomoState() : null;
+    if (p && p.phase === 'break') {
+      const c = pomoClockText(p.left);
+      return { title: '☕ 휴식 중', body: `${c.minText}:${c.secText} 남음 · 오늘 ${h}시간 ${pad(m)}분 · ${won(d.earned)}` };
+    }
     return { title: `📚 공부 중 · ${subj}`, body: `오늘 ${h}시간 ${pad(m)}분 · ${won(d.earned)}${since}` };
   }
   let notiBusy = false;
@@ -5320,6 +5698,15 @@
     let out;
     try { out = JSON.parse(JSON.stringify(base || {})); } catch (e) { out = {}; }
     if (!other || typeof other !== 'object') return out;
+    /* v1.6.0 — 포모도로 진행 상태: 그날 세트 수는 큰 쪽, 구간은 마지막으로 움직인(at) 쪽 */
+    const bp = normPomo(out.pomo), op = normPomo(other.pomo);
+    if (bp.day && bp.day === op.day) {
+      bp.sets = Math.max(bp.sets, op.sets);
+      if (op.at > bp.at) { bp.phase = op.phase; bp.left = op.left; bp.at = op.at; }
+    } else if (op.at > bp.at || (op.day && !bp.day)) {
+      bp.day = op.day || bp.day; bp.phase = op.phase; bp.left = op.left; bp.sets = op.sets; bp.at = op.at;
+    }
+    out.pomo = bp;
     out.terms = out.terms || {};
     const oterms = other.terms || {};
     const termByName = new Map();
@@ -6401,11 +6788,16 @@
       $('streakBadge').textContent = n >= 2 ? `🔥 연속 ${n}일` : '';
       $('streakBadge').title = '10분 이상 공부한 날이 이어지고 있어요';
     }
-    /* 접힌 미니 탭 — 오늘 순공시간 + 활성 수업/일정 수 (v1.5.0) */
+    /* 접힌 미니 탭 — 포모도로면 남은 시간과 집중/휴식 (v1.6.0) */
     const m = S.settings.mode;
+    const pomoMini = pomoOn() ? pomoState() : null;
     let mainTime = `${Math.floor(today().seconds / 3600)}:${pad(Math.floor((today().seconds % 3600) / 60))}`;
     let infoText = `순공 ${fmtShort(today().seconds)}`;
-    if (m === 'worker') {
+    if (pomoMini) {
+      const c = pomoClockText(pomoMini.left);
+      mainTime = `${c.minText}:${c.secText}`;
+      infoText = pomoMini.phase === 'break' ? '☕ 휴식' : `🍅 집중 ${pomoMini.sets}`;
+    } else if (m === 'worker') {
       const w = modeData('worker');
       const start = hmToMin(w.workStart), end = hmToMin(w.workEnd);
       const dow = new Date().getDay() === 0 ? 7 : new Date().getDay();

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-theme="light" data-mode="general" data-app-version="1.5.9">
+<html lang="ko" data-theme="light" data-mode="general" data-app-version="1.6.0">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" id="viewport" content="width=400, initial-scale=1, viewport-fit=cover">
@@ -62,8 +62,51 @@
             <span class="tl-rec" id="tlRec" hidden title="공부 타임랩스 촬영 중">● 타임랩스</span>
           </span>
         </div>
+        <!-- 타이머 종류 — 6개 모드 어느 화면에서나 시계 바로 위에서 고른다 (v1.6.0) -->
+        <div class="tsrow">
+          <div class="seg tseg" id="timerSeg" role="group" aria-label="타이머 종류">
+            <button type="button" data-timer-type="stopwatch" class="on">스톱워치</button>
+            <button type="button" data-timer-type="pomodoro">🍅 포모도로</button>
+          </div>
+          <span class="pbadge" id="pomoBadge" hidden>집중</span>
+          <button type="button" class="pchip" id="pomoChip" hidden title="포모도로 시간 바꾸기" aria-expanded="false">
+            <b id="pomoChipTxt">25/5</b><i aria-hidden="true">⚙</i>
+          </button>
+          <span class="pacts" id="pomoActs" hidden>
+            <button type="button" class="pact" id="pomoReset" title="이 구간을 처음부터" aria-label="이 구간 다시 시작">↺</button>
+            <button type="button" class="pact" id="pomoSkip" title="다음 단계로 건너뛰기" aria-label="다음 단계로 건너뛰기">⏭</button>
+          </span>
+        </div>
+        <!-- 집중·휴식 시간 바로 바꾸기 (설정 탭에 들어가지 않아도) -->
+        <div class="ppanel" id="pomoPanel" hidden>
+          <div class="pp-row">
+            <span class="pp-lb">집중</span>
+            <button type="button" class="pp-step" data-pomo-step="focus|-5" aria-label="집중 5분 줄이기">−5</button>
+            <button type="button" class="pp-step" data-pomo-step="focus|-1" aria-label="집중 1분 줄이기">−</button>
+            <input class="pp-val" id="ppFocus" type="number" min="1" max="180" step="1" inputmode="numeric" aria-label="집중 분">
+            <span class="pp-unit">분</span>
+            <button type="button" class="pp-step" data-pomo-step="focus|1" aria-label="집중 1분 늘리기">＋</button>
+            <button type="button" class="pp-step" data-pomo-step="focus|5" aria-label="집중 5분 늘리기">＋5</button>
+          </div>
+          <div class="pp-row">
+            <span class="pp-lb">휴식</span>
+            <button type="button" class="pp-step" data-pomo-step="break|-5" aria-label="휴식 5분 줄이기">−5</button>
+            <button type="button" class="pp-step" data-pomo-step="break|-1" aria-label="휴식 1분 줄이기">−</button>
+            <input class="pp-val" id="ppBreak" type="number" min="1" max="60" step="1" inputmode="numeric" aria-label="휴식 분">
+            <span class="pp-unit">분</span>
+            <button type="button" class="pp-step" data-pomo-step="break|1" aria-label="휴식 1분 늘리기">＋</button>
+            <button type="button" class="pp-step" data-pomo-step="break|5" aria-label="휴식 5분 늘리기">＋5</button>
+          </div>
+          <div class="pp-presets" id="pomoPresets">
+            <button type="button" data-pomo-preset="25|5">25/5</button>
+            <button type="button" data-pomo-preset="50|10">50/10</button>
+            <button type="button" data-pomo-preset="15|3">15/3</button>
+            <button type="button" data-pomo-preset="90|15">90/15</button>
+          </div>
+        </div>
         <div class="hero-body">
           <div class="clock" id="clock"><b>3</b><i>시간</i><b>0</b><i>분</i></div>
+          <div class="clock pclk" id="pclock" hidden><b id="pMin">25</b><i>:</i><b id="pSec">00</b></div>
           <div class="meter">
             <div class="meter-top"><span class="lap" id="lapBadge"></span><span id="pctText">1시간까지</span><span class="middot">·</span><span id="leftText">1시간 남음</span></div>
             <div class="track-row">
@@ -306,6 +349,29 @@
           <p class="hint" id="goalModeHint">1시간마다 트랙 한 바퀴를 채워요.</p>
         </div>
 
+        <!-- ── 🍅 포모도로 (접기) — v1.6.0 ── -->
+        <div class="set-fold" data-fold-sec="pomo">
+          <button class="set-fold-head" type="button" data-fold="pomo" aria-expanded="false" aria-controls="foldPomoBody">
+            <span class="sf-emo" aria-hidden="true">🍅</span>
+            <span class="sf-main"><b>포모도로</b><i id="foldPomoSum">스톱워치 · 집중 25분 · 휴식 5분</i></span>
+            <span class="sf-arrow" aria-hidden="true">▾</span>
+          </button>
+          <div class="set-fold-body" id="foldPomoBody" hidden>
+            <div class="field"><label>타이머</label><div class="seg" id="timerSeg2"><button type="button" data-timer-type="stopwatch">스톱워치</button><button type="button" data-timer-type="pomodoro">포모도로</button></div></div>
+            <div class="field"><label>집중 시간</label><div class="inline"><input id="setPomoFocus" type="number" min="1" max="180" step="1"><span>분</span></div></div>
+            <div class="field"><label>휴식 시간</label><div class="inline"><input id="setPomoBreak" type="number" min="1" max="60" step="1"><span>분</span></div></div>
+            <div class="pp-presets set-presets" id="pomoPresets2">
+              <button type="button" data-pomo-preset="25|5">25/5</button>
+              <button type="button" data-pomo-preset="50|10">50/10</button>
+              <button type="button" data-pomo-preset="15|3">15/3</button>
+              <button type="button" data-pomo-preset="90|15">90/15</button>
+            </div>
+            <div class="field"><label>구간 종료 소리</label><div class="seg" id="pomoSoundSeg"><button type="button" data-pomo-sound="on">켬</button><button type="button" data-pomo-sound="off">끔</button></div></div>
+            <div class="field"><label>다음 구간 자동 시작</label><div class="seg" id="pomoAutoSeg"><button type="button" data-pomo-auto="on">켬</button><button type="button" data-pomo-auto="off">끔</button></div></div>
+            <p class="hint">집중 구간에서만 공부 시간·번 돈이 쌓여요. 휴식 구간에는 시간이 늘지 않아요. 시간을 바꾸면 멈춰 있는 타이머에 바로 반영돼요.</p>
+          </div>
+        </div>
+
         <!-- ── 시간 · 시급 · D-day (접기) — 자주 안 바꾸는 값 (v1.5.1) ── -->
         <div class="set-fold" data-fold-sec="time">
           <button class="set-fold-head" type="button" data-fold="time" aria-expanded="false" aria-controls="foldTimeBody">
@@ -394,7 +460,7 @@
 
             <h4 class="set-sub">도움 · 정보</h4>
             <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
-            <p class="set-ver" id="setVersion">공부메이트 StudyMate · v1.5.9</p>
+            <p class="set-ver" id="setVersion">공부메이트 StudyMate · v1.6.0</p>
           </div>
         </div>
       </div>
@@ -432,6 +498,7 @@
       <div class="sheet-body guide">
         <ol>
           <li><b>타이머 · 과목 · 학기</b> — <b>시작</b>을 누르면 공부 시간과 금액이 쌓여요. <b>과목</b> 탭에서 과목과 과목별 할 일을 만들고, 상단 학기 이름을 눌러 학기를 바꾸거나 새로 열어요.</li>
+          <li><b>🍅 포모도로</b> — 시계 위 <b>포모도로</b>를 고르면 집중·휴식이 번갈아 돌아가요. 시간은 그 옆 <b>⚙</b>나 설정 → 포모도로에서 바꾸고, <b>집중</b> 구간에만 공부 시간·번 돈이 쌓여요.</li>
           <li><b>하루 정산</b> — 하루는 <b>오전 7시</b>에 새로 시작해요. <b>오늘 저장</b>을 누르면 지금까지를 기록으로 남기고 타이머를 멈춰요.</li>
           <li><b>공부기록 고치기</b> — 달력에서 날짜를 누르면 아래 플래너 밑에 그날 기록이 한 줄씩 나와요. 줄을 누르면 <b>시작·끝 시각</b>을 고치고 <b>과목</b>을 바꿀 수 있고, <b>삭제</b>로 지울 수 있어요. 고친 값은 그날 시간·번 돈·과목별 합계·플래너·주간/월간 PDF에 그대로 쓰여요.</li>
           <li class="desk-only"><b>창 조작 (PC)</b> — <b>접기</b>는 화면 끝에 붙이기, <b>고정</b>은 항상 위, <b>×</b>는 완전 종료(기록은 자동 저장)예요.</li>
@@ -446,7 +513,7 @@
         </div>
         <p class="keys desk-only">단축키 · Space 시작/일시정지 · D 다크 · F 접기 · Esc 화면 닫기</p>
         <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
-        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.5.9</p>
+        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.6.0</p>
       </div>
     </section>
 

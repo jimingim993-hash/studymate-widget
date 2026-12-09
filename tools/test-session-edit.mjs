@@ -20,9 +20,11 @@ function grab(name) {
 const constLine = (name) => (src.match(new RegExp(`const ${name} = [^;]+;`)) || [])[0] || '';
 
 const names = ['normDeleted', 'mergeDeleted', 'dropDeletedTodos', 'dropDeletedRecs', 'isDeletedSubject',
-  'unionTodos', 'mergeTodoLog', 'unionList', 'creditedSec', 'mergeSessions', 'unionStates'];
+  'unionTodos', 'mergeTodoLog', 'unionList', 'creditedSec', 'mergeSessions', 'unionStates',
+  'normPomo'];
 const code = [constLine('TODO_TOMB_MS'), constLine('SESSION_TOMB_MS'), constLine('SESSION_GAP_MS'),
   constLine('SESSION_MAX'), constLine('legacySessionId'), constLine('sessionIdOf'),
+  constLine('POMO_FOCUS_MAX'), constLine('POMO_BREAK_MAX'),
   "const SUBJECT_ALL = '__all__';",
   ...names.map(grab), 'this.api = { mergeSessions, unionStates };'].join('\n');
 const ctx = {};

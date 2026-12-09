@@ -21,9 +21,10 @@ const constLine = (name) => (src.match(new RegExp(`const ${name} = [^;]+;`)) || 
 
 const names = ['normModeData', 'defaultModeData', 'defaultPeriods', 'uid', 'semNameFor', 'semNextName', 'newSemester',
   'normDeleted', 'mergeDeleted', 'dropDeletedTodos', 'isDeletedSubject',
-  'unionTodos', 'mergeTodoLog', 'unionList', 'mergeSessions', 'unionStates'];
+  'unionTodos', 'mergeTodoLog', 'unionList', 'mergeSessions', 'unionStates', 'normPomo'];
 const code = [
   constLine('GRADE_POINTS'), constLine('TODO_TOMB_MS'),
+  constLine('POMO_FOCUS_MAX'), constLine('POMO_BREAK_MAX'),
   "const MODES = { general: 1, college: 1, high: 1, job: 1, exam: 1, worker: 1 };",
   "const SUBJECT_ALL = '__all__';",
   "const str = (v, n) => String(v == null ? '' : v).slice(0, n || 300);",
