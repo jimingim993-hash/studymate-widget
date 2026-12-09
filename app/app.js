@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.5.7';
+  const APP_VERSION = '1.5.8';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -745,20 +745,10 @@
       title: '사원증 단 채 커피 든 직장인',
       img: 'assets/char-mode-worker.png'
     },
-    gongsiBooks: {
-      name: '책산',
-      title: '책 산에 파묻혀 눈만 빼꼼',
-      img: 'assets/char-gongsi-books.png'
-    },
     gongsiFocus: {
       name: '열공',
       title: '열공 머리띠 쓰고 형광펜',
       img: 'assets/char-gongsi-focus.png'
-    },
-    gongsiHug: {
-      name: '책동무',
-      title: '큰 책 끌어안고 가는 친구',
-      img: 'assets/char-gongsi-hug.png'
     }
   };
 
@@ -1591,7 +1581,7 @@
        두 번째까지 올리면 두 칸이 되고, 둘을 함께 고르면 번갈아 움직인다 (v1.5.0) */
     const customOn = S.settings.character === 'custom' && !!S.settings.customChar;
     const custom2On = S.settings.character === 'custom2' && !!S.settings.customChar2;
-    list.innerHTML = Object.keys(CHARACTERS).map(k =>
+    list.innerHTML = Object.keys(CHARACTERS).filter(k => charVisibleInMode(k, S.settings.mode)).map(k =>
       `<button data-char="${k}" class="${k === S.settings.character ? 'on' : ''}" title="${escapeAttr(CHARACTERS[k].title || CHARACTERS[k].name)}">
         ${charMarkup(k)}<span>${CHARACTERS[k].name}</span></button>`).join('')
       + (S.settings.customChar
@@ -1621,7 +1611,7 @@
         ? (S.settings.customChar2
           ? '사진 두 장을 번갈아 움직여요 · 사진은 모든 모드에 함께 써요. 지우려면 사진 칸의 ×, 바꾸려면 [내 이미지 올리기]를 눌러요.'
           : '사진은 모든 모드에 함께 써요. 한 장 더 올리면 두 장이 번갈아 움직여요. 배경은 자동으로 지워 줘요.')
-        : '모드마다 기본 캐릭터가 달라요 — 고르면 그 모드만 바뀌고, 올린 사진은 모든 모드에 함께 써요. 사진은 배경을 자동으로 지워 캐릭터만 띄워 줘요 (최대 256×256).';
+        : '모드마다 그 모드의 친구 두 명 중에서 고를 수 있어요 — 고른 친구는 그 모드만 바뀌고, 올린 사진은 모든 모드에 함께 써요. 사진은 배경을 자동으로 지워 캐릭터만 띄워 줘요 (최대 256×256).';
     }
     renderFontRow();
     renderFontPresets();
@@ -5841,6 +5831,20 @@
     exam: 'gongsiFocus',
     worker: 'modeWorker'
   };
+  /* 꾸미기 캐릭터 목록 (v1.5.8) — 모드마다 그 모드의 친구만 보인다.
+     일반: 멍뭉이 + 미어캣·후드·고양이 / 모드별: 기존 친구 하나 + 새로 그린 친구 하나.
+     내가 올린 사진(내 이미지)은 모드와 상관없이 모든 모드에서 쓴다. */
+  const MODE_CHAR_POOL = {
+    general: ['doodleDog', 'doodleMeerkat', 'doodleHoodie', 'doodleCat'],
+    college: ['doodleStudent', 'modeCollege'],
+    high: ['doodleRabbit', 'modeHigh'],
+    job: ['judyPapers', 'modeJob'],
+    exam: ['doodleBear', 'gongsiFocus'],
+    worker: ['judyLaptop', 'modeWorker']
+  };
+  function charVisibleInMode(key, mode) {
+    return (MODE_CHAR_POOL[mode] || MODE_CHAR_POOL.general).includes(key);
+  }
   function modeCharFallback(settings) {
     const s = settings || {};
     const pick = (s.modeChars && CHARACTERS[s.modeChars[s.mode]]) ? s.modeChars[s.mode] : (MODE_CHARACTER[s.mode] || CHARACTER_DEFAULT);

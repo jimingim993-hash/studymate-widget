@@ -23,9 +23,7 @@ const ASSETS = [
   './assets/char-mode-high.png',
   './assets/char-mode-job.png',
   './assets/char-mode-worker.png',
-  './assets/char-gongsi-books.png',
   './assets/char-gongsi-focus.png',
-  './assets/char-gongsi-hug.png',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];
