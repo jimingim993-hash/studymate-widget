@@ -723,6 +723,42 @@
       name: '주디(노트북)',
       title: '노트북 앞에 앉은 주디',
       img: 'assets/char-judy-laptop.png'
+    },
+    /* v1.5.7 — 모드별로 그린 여섯 친구 + 공시생 시안 셋 */
+    modeCollege: {
+      name: '캠퍼스',
+      title: '에코백 들고 노트북 켠 대학생',
+      img: 'assets/char-mode-college.png'
+    },
+    modeHigh: {
+      name: '교실',
+      title: '교복 입고 문제집 든 고등학생',
+      img: 'assets/char-mode-high.png'
+    },
+    modeJob: {
+      name: '지원서',
+      title: '서류 뭉치 안은 취준생',
+      img: 'assets/char-mode-job.png'
+    },
+    modeWorker: {
+      name: '사무실',
+      title: '사원증 단 채 커피 든 직장인',
+      img: 'assets/char-mode-worker.png'
+    },
+    gongsiBooks: {
+      name: '책산',
+      title: '책 산에 파묻혀 눈만 빼꼼',
+      img: 'assets/char-gongsi-books.png'
+    },
+    gongsiFocus: {
+      name: '열공',
+      title: '열공 머리띠 쓰고 형광펜',
+      img: 'assets/char-gongsi-focus.png'
+    },
+    gongsiHug: {
+      name: '책동무',
+      title: '큰 책 끌어안고 가는 친구',
+      img: 'assets/char-gongsi-hug.png'
     }
   };
 
@@ -1067,7 +1103,7 @@
     delete S.settings.customChar2;
     S.settings.customCharAt = Date.now();   // 지운 시각 — 다른 기기의 사진이 되살아나지 않게
     S.settings.customChar2At = Date.now();
-    if (S.settings.character === 'custom' || S.settings.character === 'custom2') S.settings.character = CHARACTER_DEFAULT;
+    if (S.settings.character === 'custom' || S.settings.character === 'custom2') S.settings.character = modeCharOf(S.settings.mode);
     save(true);
     refreshAll();
     renderDeco();
@@ -1079,7 +1115,7 @@
     if (!S.settings.customChar2) { toast('지울 두 번째 사진이 없어요'); return; }
     delete S.settings.customChar2;
     S.settings.customChar2At = Date.now();
-    if (S.settings.character === 'custom2') S.settings.character = S.settings.customChar ? 'custom' : CHARACTER_DEFAULT;
+    if (S.settings.character === 'custom2') S.settings.character = S.settings.customChar ? 'custom' : modeCharOf(S.settings.mode);
     save(true);
     refreshAll();
     renderDeco();
@@ -1127,6 +1163,7 @@
         customChar2: '',
         customChar2At: 0,
         accentPreset: true,  // 모드에 어울리는 기본 색을 쓴다 (직접 고르면 false)
+        modeChars: {},       // 모드별로 직접 고른 캐릭터 { exam: 'gongsiFocus', ... } (v1.5.7)
         accentCustom: '',    // 꾸미기에서 직접 고른 색 #rrggbb (v1.5.1)
         fontPreset: 'default', // 꾸미기 추천 글꼴 (v1.5.1)
         palette: { point: '', card: '', bg: '', text: '' },  // 직접 바꾸기 (v1.5.1)
@@ -1396,12 +1433,17 @@
     base.settings.fontPreset = FONT_PRESETS.some(p => p.id === base.settings.fontPreset)
       ? base.settings.fontPreset : 'default';
     base.settings.modeChosen = !!base.settings.modeChosen || base.settings.mode !== 'general';
-    if (base.settings.character === 'custom' && !base.settings.customChar) base.settings.character = CHARACTER_DEFAULT;
+    /* 모드별 캐릭터 (v1.5.7) — 아는 모드·아는 캐릭터만 남긴다 */
+    if (!base.settings.modeChars || typeof base.settings.modeChars !== 'object') base.settings.modeChars = {};
+    Object.keys(base.settings.modeChars).forEach(k => {
+      if (!isKnownMode(k) || !CHARACTERS[base.settings.modeChars[k]]) delete base.settings.modeChars[k];
+    });
+    if (base.settings.character === 'custom' && !base.settings.customChar) base.settings.character = modeCharFallback(base.settings);
     if (base.settings.character === 'custom2' && !(base.settings.customChar && base.settings.customChar2)) {
-      base.settings.character = base.settings.customChar ? 'custom' : CHARACTER_DEFAULT;
+      base.settings.character = base.settings.customChar ? 'custom' : modeCharFallback(base.settings);
     }
     if (base.settings.character !== 'custom' && base.settings.character !== 'custom2' && !CHARACTERS[base.settings.character]) {
-      base.settings.character = CHARACTER_DEFAULT;
+      base.settings.character = modeCharFallback(base.settings);
     }
     /* 모드별 자료 (v1.5.0) — 예전 저장에는 없으므로 기본값으로 채운다 */
     base.modeData = normModeData(raw.modeData);
@@ -1577,9 +1619,9 @@
     if ($('charCustomHint')) {
       $('charCustomHint').textContent = S.settings.customChar
         ? (S.settings.customChar2
-          ? '사진 두 장을 번갈아 움직여요. 지우려면 사진 칸의 ×, 바꾸려면 [내 이미지 올리기]를 눌러요.'
-          : '사진을 한 장 더 올리면 두 장이 번갈아 움직여요. 배경은 자동으로 지워 줘요.')
-        : '사진을 올리면 배경을 자동으로 지워서 캐릭터만 깔끔하게 띄워 줘요. (최대 256×256) 한 장 더 올리면 두 장이 번갈아 움직여요.';
+          ? '사진 두 장을 번갈아 움직여요 · 사진은 모든 모드에 함께 써요. 지우려면 사진 칸의 ×, 바꾸려면 [내 이미지 올리기]를 눌러요.'
+          : '사진은 모든 모드에 함께 써요. 한 장 더 올리면 두 장이 번갈아 움직여요. 배경은 자동으로 지워 줘요.')
+        : '모드마다 기본 캐릭터가 달라요 — 고르면 그 모드만 바뀌고, 올린 사진은 모든 모드에 함께 써요. 사진은 배경을 자동으로 지워 캐릭터만 띄워 줘요 (최대 256×256).';
     }
     renderFontRow();
     renderFontPresets();
@@ -3580,6 +3622,12 @@
       if (!b) return;
       if (b.dataset.char === 'custom' && !S.settings.customChar) { const f = $('charFile'); if (f) f.click(); return; }
       S.settings.character = b.dataset.char;
+      /* 낙서 친구를 고르면 '이 모드'의 캐릭터로 저장한다 — 모드마다 따로 (v1.5.7).
+         내가 올린 사진(custom)은 모드와 상관없이 모든 모드에 공통으로 쓴다. */
+      if (S.settings.character !== 'custom' && S.settings.character !== 'custom2') {
+        if (!S.settings.modeChars) S.settings.modeChars = {};
+        S.settings.modeChars[S.settings.mode] = S.settings.character;
+      }
       applyCharacter(); save(true); renderDeco();
     });
     if ($('charFile')) $('charFile').addEventListener('change', async (e) => {
@@ -5783,6 +5831,23 @@
   const DAY7 = ['일', '월', '화', '수', '목', '금', '토'];
   /* 모드별 기본 테마 색 — 꾸미기에서 직접 고르면 그 선택을 존중한다 */
   const MODE_ACCENT = { general: 'sage', college: 'sky', high: 'peach', job: 'lavender', exam: 'gold', worker: 'teal' };
+  /* 모드별 기본 캐릭터 (v1.5.7) — 모드를 바꾸면 캐릭터도 따라 바뀌고,
+     꾸미기에서 직접 고르면 그 모드만 바뀐다(modeChars). 내 사진은 모든 모드 공통. */
+  const MODE_CHARACTER = {
+    general: 'doodleDog',
+    college: 'modeCollege',
+    high: 'modeHigh',
+    job: 'modeJob',
+    exam: 'gongsiFocus',
+    worker: 'modeWorker'
+  };
+  function modeCharFallback(settings) {
+    const s = settings || {};
+    const pick = (s.modeChars && CHARACTERS[s.modeChars[s.mode]]) ? s.modeChars[s.mode] : (MODE_CHARACTER[s.mode] || CHARACTER_DEFAULT);
+    return CHARACTERS[pick] ? pick : CHARACTER_DEFAULT;
+  }
+  function modeCharOf(m) { return modeCharFallback({ mode: m, modeChars: (S && S.settings && S.settings.modeChars) || {} }); }
+  function isCustomCharKey(k) { return k === 'custom' || k === 'custom2'; }
   /* 함수 하나만 떼어 검사하는 테스트(tools/test-todo-delete.mjs)에서도 안전하게 */
   function isKnownMode(v) { return typeof MODES !== 'undefined' && Object.prototype.hasOwnProperty.call(MODES, v); }
   const GRADE_POINTS = { 'A+': 4.5, 'A': 4.0, 'B+': 3.5, 'B': 3.0, 'C+': 2.5, 'C': 2.0, 'D+': 1.5, 'D': 1.0, 'F': 0 };
@@ -6153,6 +6218,12 @@
       if (S.settings.accent !== want) { S.settings.accent = want; }
     }
     applyAccent();
+    /* 모드 캐릭터 (v1.5.7) — 내가 올린 사진은 모든 모드 공통, 낙서 친구만 모드별로 바뀐다 */
+    if (!isCustomCharKey(S.settings.character)) {
+      const wantChar = modeCharOf(m);
+      if (S.settings.character !== wantChar) S.settings.character = wantChar;
+      applyCharacter();
+    }
     if ($('modeChipIco')) $('modeChipIco').textContent = MODES[m].icon;
     if ($('modeChipName')) $('modeChipName').textContent = MODES[m].name;
     if ($('modeChip')) $('modeChip').hidden = false;   /* 모드 바꾸기 입구 — 어느 모드에서나 (v1.5.1) */

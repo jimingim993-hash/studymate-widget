@@ -180,6 +180,14 @@ const CHAR_LIST = [
   ['doodleBear', '곰돌이', 'char-doodle-bear.png'],
   ['judyPapers', '주디(서류)', 'char-judy-papers.png'],
   ['judyLaptop', '주디(노트북)', 'char-judy-laptop.png'],
+  /* v1.5.7 — 모드별로 그린 여섯 친구 + 공시생 시안 셋 */
+  ['modeCollege', '캠퍼스', 'char-mode-college.png'],
+  ['modeHigh', '교실', 'char-mode-high.png'],
+  ['modeJob', '지원서', 'char-mode-job.png'],
+  ['modeWorker', '사무실', 'char-mode-worker.png'],
+  ['gongsiBooks', '책산', 'char-gongsi-books.png'],
+  ['gongsiFocus', '열공', 'char-gongsi-focus.png'],
+  ['gongsiHug', '책동무', 'char-gongsi-hug.png'],
 ];
 const charsBlock = (js.match(/const CHARACTERS = \{[\s\S]*?\n  \};/) || [''])[0];
 for (const [key, label, file] of CHAR_LIST) {
@@ -191,8 +199,8 @@ for (const [key, label, file] of CHAR_LIST) {
     `app/app.js 의 ${key} 는 name: '${label}' · img: 'assets/${file}' 여야 해요`);
   need(sw.includes(`./assets/${file}`), `app/sw.js 오프라인 캐시 목록에 ${label} 그림이 없어요`);
 }
-need((js.match(/img: 'assets\/char-[a-z-]+\.png'/g) || []).length === 9,
-  'app/app.js 의 기본 캐릭터가 아홉이 아니에요');
+need((js.match(/img: 'assets\/char-[a-z-]+\.png'/g) || []).length === 16,
+  'app/app.js 의 기본 캐릭터가 열여섯이 아니에요');
 
 
 /* v1.5.0 — 공부 모드 6종 · 모드별 디자인 · 사진 두 장 · 내 글꼴 · 미니 탭 순공 */
