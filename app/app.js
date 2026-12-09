@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.5.5';
+  const APP_VERSION = '1.5.6';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -286,7 +286,8 @@
   const FIXED_DDAY_RE = /(^|\s)D[-+]\d+$|D-DAY$/i;
   function badgeText() {
     const b = S.settings.badge || '오늘도 화이팅';
-    if (b === BADGE_DDAY) return ddayText() || 'D-day를 설정해 주세요';
+    /* v1.5.6 — 이 모드에 D-day 가 없으면 D-day 배지 대신 기본 문구 (다른 모드의 D-day 를 끌어오지 않는다) */
+    if (b === BADGE_DDAY) return ddayText() || '오늘도 화이팅';
     return b;
   }
   function badgeLabel(b) {
@@ -1110,8 +1111,8 @@
       settings: {
         wage: WAGE_DEFAULT,
         goalHours: 0,   // 0 = 자유 스톳워치
-        ddayName: '기말',
-        ddayDate: '2026-12-08',
+        /* v1.5.6 — D-day 는 모드마다 따로 { college: { name, date }, ... } — 지금 모드에 없으면 안 보인다 */
+        ddays: {},
         theme: 'light',
         character: CHARACTER_DEFAULT,
         customChar: '',   // 꾸미기에서 올린 내 사진 (data URL, v1.4.20)
@@ -1370,6 +1371,9 @@
     base.settings.customChar2At = Number(base.settings.customChar2At) || 0;
     /* v1.5.0 — 모드 */
     if (!isKnownMode(base.settings.mode)) base.settings.mode = 'general';
+    base.settings.ddays = normDdays(base.settings);
+    delete base.settings.ddayName;
+    delete base.settings.ddayDate;
     if (raw.settings && raw.settings.accentPreset === undefined) {
       const want = MODE_ACCENT[base.settings.mode] || 'sage';
       base.settings.accentPreset = !(raw.settings.accent && raw.settings.accent !== want);
@@ -2247,8 +2251,40 @@
     renderQuote(true);
   }
 
+  /* v1.5.6 — 모드별 D-day. 모드를 바꾸면 공부 기록만 이어지고 D-day 는 따라가지 않는다.
+     예전 한 개짜리(ddayName·ddayDate)는 학교(대학생) 모드의 D-day 로 옮긴다. 새로 시작하면 D-day 는 비어 있다 */
+  const DDAY_LEGACY_MODE = 'college';
+  const DDAY_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+  function normDdays(set) {
+    const out = {};
+    const src = set && set.ddays && typeof set.ddays === 'object' ? set.ddays : {};
+    Object.keys(src).forEach(m => {
+      const v = src[m];
+      if (!isKnownMode(m) || !v || typeof v !== 'object') return;
+      const date = DDAY_DATE_RE.test(String(v.date || '')) ? String(v.date) : '';
+      const name = String(v.name || '').trim().slice(0, 12);
+      if (date || name) out[m] = { name, date };
+    });
+    if (set && typeof set.ddayDate === 'string' && DDAY_DATE_RE.test(set.ddayDate) && !out[DDAY_LEGACY_MODE]) {
+      out[DDAY_LEGACY_MODE] = { name: String(set.ddayName || '').trim().slice(0, 12), date: set.ddayDate };
+    }
+    return out;
+  }
+  function ddayOf(mode) {
+    const d = (S.settings.ddays || {})[mode || S.settings.mode];
+    return d && typeof d === 'object' ? d : { name: '', date: '' };
+  }
+  function setDday(field, value) {
+    const m = S.settings.mode;
+    const all = Object.assign({}, S.settings.ddays || {});
+    const cur = Object.assign({ name: '', date: '' }, all[m] || {});
+    cur[field] = value;
+    if (cur.name || cur.date) all[m] = cur; else delete all[m];
+    S.settings.ddays = all;
+    S.settingsAt = Date.now();
+  }
   function ddayText() {
-    const { ddayName, ddayDate } = S.settings;
+    const { name: ddayName, date: ddayDate } = ddayOf();
     if (!ddayDate) return '';
     const t = new Date(ddayDate + 'T00:00:00');
     if (isNaN(t)) return '';
@@ -2988,7 +3024,7 @@
     if (tm) {
       const hs = Number(S.settings.dayStart);
       const hh = Number.isFinite(hs) && hs >= 0 && hs <= 12 ? hs : 7;
-      const name = String(S.settings.ddayName || 'D-day').trim() || 'D-day';
+      const name = ddayOf().date ? (String(ddayOf().name || 'D-day').trim() || 'D-day') : 'D-day 없음';
       const text = `${hh === 0 ? '자정' : (hh < 12 ? '오전 ' + hh + '시' : (hh === 12 ? '낮 12시' : '오후 ' + (hh - 12) + '시'))} 초기화 · ${won(S.settings.wage)} · ${name}`;
       if (tm.textContent !== text) tm.textContent = text;
     }
@@ -3027,8 +3063,12 @@
     }
     sel.value = String(dayStartHour());
     $('setWage').value = S.settings.wage;
-    $('setDdayName').value = S.settings.ddayName || '';
-    $('setDdayDate').value = S.settings.ddayDate || '';
+    $('setDdayName').value = ddayOf().name || '';
+    $('setDdayDate').value = ddayOf().date || '';
+    if ($('setDdayModeNote')) {
+      const mm = MODES[S.settings.mode] || MODES.general;
+      $('setDdayModeNote').textContent = `${mm.icon} ${mm.name} 모드의 D-day예요 · 모드마다 따로 저장되고, 비우면 안 보여요`;
+    }
     $('wageHint').textContent = (S.settings.wage === WAGE_DEFAULT ? '2026년 최저시급은 10,320원이에요. ' : '')
       + `1시간 공부하면 ${won(S.settings.wage)}이 쌓여요.`;
     $('savePath').textContent = window.studymate
@@ -3630,10 +3670,10 @@
       toast(`하루 초기화 시각을 ${pad(S.settings.dayStart)}:00로 바꿨어요`);
     });
     $('setDdayName').addEventListener('input', (e) => {
-      S.settings.ddayName = e.target.value.trim(); save(); renderHero();
+      setDday('name', e.target.value.trim()); save(); renderHero();
     });
     $('setDdayDate').addEventListener('change', (e) => {
-      S.settings.ddayDate = e.target.value; save(true); renderHero();
+      setDday('date', e.target.value); save(true); renderHero(); renderSettings();
     });
 
     // 백업 · 복원
