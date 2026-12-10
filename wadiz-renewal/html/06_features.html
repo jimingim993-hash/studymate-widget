@@ -1,0 +1,32 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><style>
+.blk{padding:28px 28px 30px;margin-top:22px}
+.blk .lb{display:inline-block;font-size:14px;font-weight:800;padding:5px 12px;border-radius:999px;background:var(--coral2);color:var(--coral)}
+.blk h3{font-size:26px;margin-top:10px}
+.blk p{font-size:16px;color:var(--sub);margin-top:6px;line-height:1.6}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chips i{font-style:normal;font-size:14px;font-weight:700;padding:6px 12px;border-radius:10px;background:#F6EFE3;color:#6B5D50}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:24px;align-items:center}
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-top:22px}
+.duo .card{padding:22px 20px 24px}
+.duo h3{font-size:21px;margin-top:14px}
+.duo p{font-size:15px;color:var(--sub);margin-top:5px;line-height:1.55}
+.shot.sm{border-radius:14px;box-shadow:0 6px 16px rgba(90,70,40,.12)}
+.mt22{margin-top:22px}
+</style></head><body><div class="sec">
+<span class="eyebrow">올인원 기능</span>
+<h2>공부에 필요한 건<br><span class="hl">위젯 하나에 다</span></h2>
+<div class="card blk" style="margin-top:40px"><span class="lb">NEW · v1.6.0</span><h3>🍅 포모도로 / 스톱워치</h3>
+ <p>시계 위 토글 하나로 바꿔요. 포모도로에서는 <b>집중 구간에만</b> 공부 시간·시급이 쌓이고, 휴식은 카운트다운만 돼요. 구간이 끝나면 부드러운 차임과 알림으로 알려 줘요.</p>
+ <div class="shot crop mt22" data-src="../captures/pomodoro.png" data-x="0" data-y="30" data-w="400" data-h="140"></div>
+ <div class="chips"><i>25/5</i><i>50/10</i><i>15/3</i><i>90/15</i><i>집중 1~180분 · 휴식 1~60분 직접 설정</i><i>완료한 🍅 세트 수</i></div></div>
+<div class="card blk"><div class="row">
+ <div><span class="lb">대학생 모드</span><h3>📅 주간 격자 시간표</h3><p>요일 × 시간 칸에 수업이 블록으로 놓여요. 강의실까지 적어 두고, 홈에서는 “지금 수업 끝까지 ○○분”이 떠요.</p></div>
+ <div class="shot crop" data-src="../captures/college-timetable.png" data-x="10" data-y="128" data-w="380" data-h="352"></div></div></div>
+<div class="card blk"><span class="lb">공부하면 쌓이는 돈</span><h3>🐷 가상 용돈 저금통 · 셀프 보상 게이지</h3>
+ <p>공부한 시간이 시급(2026년 최저시급 10,320원)만큼 ‘오늘 번 돈’으로 쌓여요. 갖고 싶은 것을 목표로 정하면 “○○까지 N%”로 채워져요.</p>
+ <div class="shot crop mt22" data-src="../captures/mode-general.png" data-x="18" data-y="174" data-w="364" data-h="86"></div></div>
+<div class="duo">
+ <div class="card"><div class="shot sm crop" data-src="../captures/mode-exam.png" data-x="18" data-y="266" data-w="364" data-h="47"></div><h3>⏳ D-day</h3><p>시험·과제·마감 D-day를 모드마다 따로 관리해요</p></div>
+ <div class="card"><div class="shot sm crop" data-src="../captures/mode-worker.png" data-x="18" data-y="266" data-w="364" data-h="51"></div><h3>🏢 퇴근까지 남은 시간</h3><p>직장인 모드는 퇴근 카운트다운과 오늘 집중 시간을 함께</p></div>
+</div>
+<div class="foot"></div></div><script src="crop.js"></script></body></html>

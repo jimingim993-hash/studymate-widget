@@ -1,0 +1,36 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="base.css"><style>
+.two{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:22px;margin-top:44px}
+.pane{padding:26px 24px 28px}
+.pane .lb{display:inline-block;font-size:15px;font-weight:800;padding:6px 14px;border-radius:999px}
+.pane .lb.o{background:var(--sage2);color:var(--sage)}.pane .lb.c{background:var(--lav2);color:var(--lav)}
+.pane h3{margin-top:12px}
+.pane p{font-size:16px;color:var(--sub);margin-top:6px;line-height:1.55}
+.pane .shot{margin-top:18px}
+.minibox{margin-top:18px;height:330px;border-radius:20px;background:linear-gradient(160deg,#DCE8EF,#F1E2D2);position:relative;overflow:hidden;border:1.5px solid #EFE6D6}
+.minibox .m{position:absolute;right:6px;top:46px;width:78px;border-radius:30px;filter:drop-shadow(0 10px 18px rgba(60,45,35,.2))}
+.minibox .ln{position:absolute;left:24px;height:10px;border-radius:5px;background:rgba(255,255,255,.75)}
+.minibox .tip{position:absolute;left:24px;bottom:22px;right:110px;font-size:15px;font-weight:700;color:#5C5048;line-height:1.5}
+.grid4{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:22px}
+.grid4 .card{padding:22px 22px;display:flex;gap:14px;align-items:flex-start}
+.grid4 .em{font-size:28px;line-height:1}
+.grid4 b{display:block;font-size:19px;font-weight:800;letter-spacing:-.03em}
+.grid4 span{display:block;font-size:15px;color:var(--sub);margin-top:4px;line-height:1.5}
+</style></head><body><div class="sec">
+<span class="eyebrow">해결책</span>
+<h2>열지 않아도 <span class="hl">늘 떠 있는</span><br>공부메이트</h2>
+<p class="lead">PC 바탕화면 구석에 위젯으로 떠 있어요. 펼치면 한 화면, 접으면 화면 끝에 얇게.</p>
+<div class="two">
+ <div class="card pane"><span class="lb o">펼쳤을 때</span><h3>오늘 공부가 한눈에</h3><p>공부 시간 · 오늘 번 돈 · 목표 · 오늘의 명언</p>
+  <div class="shot crop" data-src="../captures/mode-general.png" data-x="0" data-y="34" data-w="400" data-h="354"></div></div>
+ <div class="card pane"><span class="lb c">접었을 때</span><h3>화면 끝에 얇게</h3><p>공부를 방해하지 않고 시간·번 돈만 조용히</p>
+  <div class="minibox"><div class="ln" style="top:40px;width:170px"></div><div class="ln" style="top:64px;width:200px"></div><div class="ln" style="top:88px;width:140px"></div><div class="ln" style="top:112px;width:185px"></div>
+   <div class="m crop" data-src="../captures/mini.png" data-x="340" data-y="290" data-w="57" data-h="160"></div>
+   <div class="tip">오른쪽·왼쪽·위·아래 어느 가장자리에 놓아도 붙어요</div></div></div>
+</div>
+<div class="grid4">
+ <div class="card"><div class="em">⚡</div><div><b>컴퓨터 켜면 자동 실행</b><span>설정 한 번이면 PC를 켤 때 같이 떠요</span></div></div>
+ <div class="card"><div class="em">▶️</div><div><b>시작 한 번이면 끝</b><span>1초마다 공부 시간과 오늘 번 돈이 쌓여요</span></div></div>
+ <div class="card"><div class="em">📌</div><div><b>항상 위에 고정</b><span>다른 창 위에도 위젯을 띄워 둘 수 있어요</span></div></div>
+ <div class="card"><div class="em">🌙</div><div><b>라이트 · 다크</b><span>밤 공부에도 눈부시지 않게</span></div></div>
+</div>
+<div class="foot"></div></div><script src="crop.js"></script></body></html>
