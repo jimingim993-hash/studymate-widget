@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.6.0';
+  const APP_VERSION = '1.6.1';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -5443,10 +5443,12 @@
     }
   }
 
-  /* ─────────────── 오류 제보 (v1.4.3) ───────────────
-     같은 Supabase 의 bug_submit RPC 로 보낸다. 담기는 것은 버전·실행 환경·화면 크기·최근 오류 20줄(2KB)·
-     동기화 코드 앞뒤 2글자뿐 — 전체 코드·과목 이름·할 일·공부 기록은 절대 싣지 않는다.
+  /* ─────────────── 오류 제보 (v1.4.3 · v1.6.1 중계 교체) ───────────────
+     v1.6.1부터는 Supabase RPC 대신 Google Apps Script 웹 앱(중계)으로 POST 한다 —
+     중계가 Neon DB(public.studymate_bug_reports)에 한 줄 넣는다. 담기는 것은 버전·실행 환경·화면 크기·
+     최근 오류 20줄(2KB)·동기화 코드 앞뒤 2글자뿐 — 전체 코드·과목 이름·할 일·공부 기록은 절대 싣지 않는다.
      보내기 실패(오프라인·서버 오류)면 내용을 클립보드에 복사하고 메일로 보내 달라고 안내한다. */
+  const BUG_RELAY_URL = 'https://script.google.com/macros/s/AKfycbxz9CT7Ap23DyfA6wUVD3lAFVL8q4a8aH8P0q5ypVOaOo-ZwTUn6LzqsQUWRLSd5H1z/exec';  // 오류 제보 중계 (Google Apps Script 웹 앱 /exec)
   const BUG_FORM_URL = '';   // 예비 제보 폼 주소가 생기면 여기에 (없으면 열지 않는다)
   const BUG_MAIL_TO = '';    // 제보 받을 메일 주소 (비워 두면 받는 사람 없이 메일 앱만 연다)
   const BUG_DUP_MS = 30000;
@@ -5554,6 +5556,42 @@
     updateBugCount();
   }
 
+  /* 중계(Apps Script 웹 앱)로 제보 한 건을 보낸다.
+     Content-Type 을 text/plain 으로 두면 브라우저가 OPTIONS 프리플라이트 없이 바로 POST 하고,
+     중계는 본문 JSON 을 그대로 읽는다. Apps Script 는 응답을 302 로 넘기므로 redirect: 'follow'.
+     12초 안에 답이 없으면 멈추고 클립보드·메일 안내로 넘어간다. */
+  async function sendBugToRelay(p) {
+    if (!BUG_RELAY_URL) throw new Error('relay_not_configured');
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12000);
+    try {
+      const res = await fetch(BUG_RELAY_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          version: p.p_version,
+          runtime: p.p_runtime,
+          screen: p.p_screen,
+          summary: p.p_summary,
+          steps: p.p_steps,
+          logs: p.p_logs,
+          contact: p.p_contact,
+          code_masked: p.p_code_masked
+        }),
+        redirect: 'follow',
+        signal: ctrl.signal
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const text = await res.text();
+      let out = null;
+      try { out = text ? JSON.parse(text) : null; } catch (e) {}
+      if (out && out.ok === false) throw new Error(out.error || 'relay_error');
+      return out;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function sendBug() {
     if (bugSending || bugNeedSummary()) return;
     const p = bugPayload();
@@ -5567,13 +5605,13 @@
     if (btn) { btn.disabled = true; btn.textContent = '보내는 중…'; }
     try {
       if (navigator.onLine === false) throw new Error('offline');
-      await rpc('bug_submit', p);
+      await sendBugToRelay(p);
       bugLast = { sig, at: Date.now() };
       toast('제보 고마워요! 순서대로 확인할게요');
       clearBugForm();
       closeSheets();
     } catch (err) {
-      pushBugLog(`[bug_submit] ${(err && err.message) || err}`);
+      pushBugLog(`[bug_relay] ${(err && err.message) || err}`);
       const copied = await copyText(bugText(p));
       toast(copied ? '복사했어요. 메일로 보내 주세요' : '보내지 못했어요 · 복사해서 메일로 보내기를 눌러 주세요');
       if (BUG_FORM_URL) openOutside(BUG_FORM_URL);
