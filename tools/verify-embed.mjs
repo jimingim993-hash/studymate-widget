@@ -124,10 +124,15 @@ need(/loadedRemoteVersion/.test(main) && /checkingRemote/.test(main),
 need(js.includes('controllerchange') && /location\.reload\(\)/.test(js),
   'app/app.js 가 새 서비스워커(controllerchange)에서 새로고침하지 않아요');
 
-/* v1.4.3 — 오류 제보: 시트·버튼·RPC·개인정보 마스킹 */
+/* v1.6.1 — 오류 제보: 시트·버튼·중계(Apps Script)·개인정보 마스킹 */
 need(html.includes('id="sheet-bug"'), 'app/index.html 에 오류 제보 시트(#sheet-bug)가 없어요');
 need((html.match(/data-open-bug="1"/g) || []).length === 2, '설정·사용법 맨 아래에 오류 제보 버튼이 둘 다 있어야 해요');
-need(js.includes("rpc('bug_submit'"), 'app/app.js 가 bug_submit RPC 로 제보를 보내지 않아요');
+need(/BUG_RELAY_URL = 'https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec'/.test(js),
+  'app/app.js 에 오류 제보 중계 주소(BUG_RELAY_URL, Apps Script /exec)가 없어요');
+need(/async function sendBugToRelay\(p\)[\s\S]{0,900}?Content-Type': 'text\/plain;charset=utf-8'[\s\S]{0,900}?redirect: 'follow'/.test(js),
+  'app/app.js 가 중계로 text/plain POST(프리플라이트 없음, redirect follow)를 보내지 않아요');
+need(js.includes('await sendBugToRelay(p)') && !js.includes("rpc('bug_submit'"),
+  'app/app.js 의 제보 전송이 아직 예전 Supabase RPC(bug_submit)를 써요');
 need(/function bugCodeMasked\(\)[\s\S]{0,200}?c\.slice\(0, 2\)[\s\S]{0,40}?c\.slice\(-2\)/.test(js), '동기화 코드는 앞 2·뒤 2글자만 보내야 해요');
 need(/\.bug-in\{[^}]*font-size:16px/.test(css), '오류 제보 입력칸 글자 크기가 16px 이상이 아니에요');
 
