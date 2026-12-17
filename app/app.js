@@ -5559,11 +5559,11 @@
   /* 중계(Apps Script 웹 앱)로 제보 한 건을 보낸다.
      Content-Type 을 text/plain 으로 두면 브라우저가 OPTIONS 프리플라이트 없이 바로 POST 하고,
      중계는 본문 JSON 을 그대로 읽는다. Apps Script 는 응답을 302 로 넘기므로 redirect: 'follow'.
-     12초 안에 답이 없으면 멈추고 클립보드·메일 안내로 넘어간다. */
+     20초 안에 답이 없으면 멈추고 클립보드·메일 안내로 넘어간다. */
   async function sendBugToRelay(p) {
     if (!BUG_RELAY_URL) throw new Error('relay_not_configured');
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 12000);
+    const timer = setTimeout(() => ctrl.abort(), 20000);
     try {
       const res = await fetch(BUG_RELAY_URL, {
         method: 'POST',
