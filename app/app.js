@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.6.1';
+  const APP_VERSION = '1.6.2';
   window.STUDYMATE_VERSION = APP_VERSION;
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
@@ -1224,7 +1224,10 @@
       goals: [],
       timer: { running: false, lastAt: null, runningChangedAt: 0, ownerId: '' },
       /* v1.6.0 — 포모도로 진행 상태 (공부일이 바뀌면 세트 수를 0으로) */
-      pomo: { day: '', phase: 'focus', left: 0, sets: 0, at: 0 }
+      pomo: { day: '', phase: 'focus', left: 0, sets: 0, at: 0 },
+      /* v1.6.2 — 알림 [{ id, time:'HH:MM', text, rep:'daily'|'once', on, done, created, updatedAt, lastFired }] · 지운 기록 alertsDel{ id: ms } */
+      alerts: [],
+      alertsDel: {}
     };
   };
 
@@ -1444,6 +1447,85 @@
     return t;
   }
 
+  /* ── 알림 자료 정리 · 합치기 (v1.6.2) ────────────────────────
+     알림 하나: { id, time:'HH:MM', text, rep:'daily'|'once', on, done, created, updatedAt, lastFired }
+     · lastFired = 'YYYY-MM-DDTHH:MM' — 같은 분에 두 번 울리지 않게 기억한다.
+       날짜가 바뀌면(다음 날 같은 시각) 매일 알림이 다시 울린다.
+     · 지운 알림은 alertsDel{ id: 지운ms } 로 남겨 기기 간 동기화로 되살아나지 않게 한다. */
+  function normAlert(x) {
+    if (!x || typeof x !== 'object') return null;
+    const id = x.id ? String(x.id).slice(0, 24) : '';
+    const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(x.time || '')) ? String(x.time) : '';
+    const text = String(x.text == null ? '' : x.text).trim().slice(0, 60);
+    if (!id || !time || !text) return null;
+    const created = Number(x.created) || 0;
+    const updatedAt = Number(x.updatedAt) || created;
+    return {
+      id, time, text,
+      rep: x.rep === 'once' ? 'once' : 'daily',
+      on: x.on !== false,
+      done: !!x.done,
+      created: created || updatedAt,
+      updatedAt,
+      lastFired: typeof x.lastFired === 'string' ? x.lastFired.slice(0, 24) : ''
+    };
+  }
+  function normAlerts(list) {
+    if (!Array.isArray(list)) return [];
+    const out = [];
+    const seen = new Set();
+    list.forEach(x => {
+      const a = normAlert(x);
+      if (!a || seen.has(a.id)) return;
+      seen.add(a.id);
+      out.push(a);
+    });
+    out.sort((p, q) => (p.time === q.time ? (p.created - q.created) : p.time.localeCompare(q.time)));
+    return out.slice(-30);
+  }
+  function normAlertDel(d) {
+    const out = {};
+    if (d && typeof d === 'object') {
+      Object.keys(d).forEach(k => {
+        const t = Number(d[k]);
+        if (t > 0) out[String(k).slice(0, 24)] = t;
+      });
+    }
+    return out;
+  }
+  function mergeAlertDel(a, b) {
+    const out = Object.assign({}, normAlertDel(a));
+    const bb = normAlertDel(b);
+    Object.keys(bb).forEach(k => { out[k] = Math.max(Number(out[k]) || 0, bb[k]); });
+    const now = Date.now();
+    Object.keys(out).forEach(k => { if (now - out[k] > 90 * 24 * 3600 * 1000) delete out[k]; });
+    return out;
+  }
+  function mergeAlerts(baseAlerts, otherAlerts, baseDel, otherDel) {
+    const del = mergeAlertDel(baseDel, otherDel);
+    const map = new Map();
+    [].concat(Array.isArray(baseAlerts) ? baseAlerts : [], Array.isArray(otherAlerts) ? otherAlerts : []).forEach(x => {
+      const a = normAlert(x);
+      if (!a) return;
+      const cur = map.get(a.id);
+      if (!cur) { map.set(a.id, a); return; }
+      if (a.updatedAt > cur.updatedAt) { map.set(a.id, a); return; }
+      if (a.updatedAt === cur.updatedAt) {
+        if (a.lastFired > cur.lastFired) cur.lastFired = a.lastFired;
+        if (a.on) cur.on = true;
+        if (a.done) cur.done = true;
+      }
+    });
+    const out = [];
+    map.forEach(a => {
+      const dAt = Number(del[a.id]) || 0;
+      if (dAt && dAt >= a.updatedAt) return;
+      out.push(a);
+    });
+    out.sort((p, q) => (p.time === q.time ? (p.created - q.created) : p.time.localeCompare(q.time)));
+    return out.slice(-30);
+  }
+
   function merge(raw) {
     const base = DEFAULT();
     if (!raw || typeof raw !== 'object') return base;
@@ -1512,6 +1594,9 @@
     base.timer = Object.assign(base.timer, raw.timer || {});
     /* v1.6.0 — 포모도로 진행 상태 (모양이 이상하면 집중 구간 만점으로) */
     base.pomo = normPomo(raw.pomo);
+    /* v1.6.2 — 알림 (없는 예전 저장은 빈 목록 · 지운 기록에 걸린 알림은 뺀다) */
+    base.alertsDel = normAlertDel(raw.alertsDel);
+    base.alerts = normAlerts(raw.alerts).filter(a => !(Number(base.alertsDel[a.id]) >= a.updatedAt));
 
     if (raw.terms && typeof raw.terms === 'object' && Object.keys(raw.terms).length) {
       base.terms = {};
@@ -1812,6 +1897,9 @@
       ? `${p.phase === 'break' ? '☕ 휴식' : '🍅 집중'} ${pomoClockText(p.left).minText}:${pomoClockText(p.left).secText} · ${won(earned)} · 공부메이트`
       : (freeMode ? '공부 ' + h + ':' + pad(m) : pad(h) + ':' + pad(m) + ' 남음') + ` · ${won(earned)} · 공부메이트`;
     document.title = title;
+
+    /* v1.6.2 — 접힌 칸의 한 줄 요약(타이머·오늘 번 돈·탭)을 최신 값으로 */
+    updateHomeFolds({ pomo, p, freeMode, d, leftText, pctText, earned, running });
 
     renderQuote();
     renderSubjectTab();
@@ -2360,6 +2448,8 @@
     lastQuoteSig = sig;
     $('quoteText').textContent = q[0];
     $('quoteAuthor').textContent = q[1] ? `— ${q[1]}` : '';
+    /* v1.6.2 — 명언 칸을 접었을 때 한 줄 요약 */
+    if ($('quoteSum')) $('quoteSum').textContent = q[0];
     $('quoteSwitch').textContent = `매일 ${pad(dayStartHour())}:00 · 366일 순환`;
     if (force || dayChanged) {
       const card = $('quoteCard');
@@ -3061,6 +3151,7 @@
     if (studyKey() !== currentCalKey || todayKey() !== currentTodayKey) syncCalendarDate();
     notiTick(nowMs);
     modeTick(nowMs);
+    alertTick(nowMs);   // v1.6.2 — 정한 시각이 되면 말풍선 알림
   }
 
   /* 달력이 따라가는 날짜는 '공부일'(studyKey)이다 — 자정이 지나도 경계 시각(기본 오전 7시) 전에는
@@ -3154,7 +3245,8 @@
     lastCalRender = Date.now();
     [...$('tabs').querySelectorAll('button')].forEach(b => b.classList.toggle('on', b.dataset.tab === name));
     all.forEach(t => { const p = $('panel-' + t); if (p) p.classList.toggle('on', t === name); });
-    const vis = [...$('tabs').querySelectorAll('button')].filter(b => !b.hidden);
+    /* v1.6.2 — 맨 끝의 접기 버튼(.tab-fold)은 탭 개수에서 뺀다 */
+    const vis = [...$('tabs').querySelectorAll('button')].filter(b => b.dataset.tab && !b.hidden);
     const n = Math.max(1, vis.length);
     const idx = Math.max(0, vis.findIndex(b => b.dataset.tab === name));
     $('tabInk').style.width = (100 / n) + '%';
@@ -3167,6 +3259,7 @@
     if (name === 'job') renderJobPanel();
     if (name === 'exam') renderExamPanel();
     if (name === 'work') renderWorkPanel();
+    if (typeof updatePanelSum === 'function') updatePanelSum();
   }
 
   /* ─────────────── 캘린더 ─────────────── */
@@ -3543,6 +3636,20 @@
   function bind() {
     $('playBtn').addEventListener('click', () => setRunning(!S.timer.running));
     $('quoteNext').addEventListener('click', nextQuote);
+
+    /* v1.6.2 — 홈 칸 접기/펼치기 (제목 줄·화살표 누르기) · 알림 칸 */
+    if ($('homeView')) $('homeView').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-fold-sec]');
+      if (!b) return;
+      e.preventDefault();
+      const key = b.dataset.foldSec;
+      setFold(key);
+      /* 탭 칸을 다시 펼치면 지금 탭 내용을 바로 그린다 */
+      if (key === 'panel' && !foldState.panel) {
+        setTimeout(() => { try { switchTab(activeTab); } catch (err) {} }, 0);
+      }
+    });
+    bindAlerts();
     $('saveBtn').addEventListener('click', () => {
       setRunning(false);
       save(true);
@@ -3837,7 +3944,10 @@
     // 탭
     $('tabs').addEventListener('click', (e) => {
       const b = e.target.closest('[data-tab]');
-      if (b) switchTab(b.dataset.tab);
+      if (!b) return;
+      /* v1.6.2 — 탭 칸이 접혀 있으면 탭을 누를 때 펼친다 */
+      if (foldState.panel) setFold('panel', false);
+      switchTab(b.dataset.tab);
     });
 
     // 캘린더
@@ -4125,6 +4235,7 @@
       if (e.key === 'Escape' && !e.isComposing) {
         if ($('askTop') && !$('askTop').hidden) { e.preventDefault(); closeAskTop(); return; }
         if ($('askNoti') && !$('askNoti').hidden) { e.preventDefault(); $('askNoti').hidden = true; return; }
+        if ($('alertBubble') && !$('alertBubble').hidden) { e.preventDefault(); closeAlertBubble(); return; }
         if (sheetsOpen()) { e.preventDefault(); closeSheets(); return; }
         if (pomoPanelOpen) { e.preventDefault(); closePomoPanel(); return; }
         return;
@@ -5903,6 +6014,10 @@
     }
     out.memos = unionList(out.memos, other.memos, (a, b) => (b.ts || 0) - (a.ts || 0));
     out.goals = unionList(out.goals, other.goals);
+    /* v1.6.2 — 알림: 더 나중에 고친 쪽(updatedAt), 지운 것은 기록(alertsDel)으로 막는다.
+       구버전 앱은 알림을 모른 채 자기 자료를 올리지만, 여기서 이 기기의 알림을 다시 더해 살린다. */
+    out.alerts = mergeAlerts(out.alerts, other.alerts, out.alertsDel, other.alertsDel);
+    out.alertsDel = mergeAlertDel(out.alertsDel, other.alertsDel);
     out.updatedAt = Math.max(Number(out.updatedAt) || 0, Number(other.updatedAt) || 0);
     return out;
   }
@@ -5917,6 +6032,7 @@
     renderMemos();
     renderSubjectTab(true);
     renderGoals();
+    renderAlerts();
     renderSettings();
   }
 
@@ -8202,6 +8318,389 @@
     }
   }
 
+  /* ─────────────── 🔔 알림 · 말풍선 (v1.6.2) ───────────────
+     정한 시각(HH:MM)이 되면 위젯 위쪽에 말풍선이 뜬다. 알림은 S.alerts 에 쌓여
+     기기 간 동기화에도 함께 실린다. 말풍선은 브라우저 알림 권한과 상관없이 항상 뜨고,
+     권한이 있으면 OS 알림도 함께 보낸다(보조). */
+  let alertFormOpen = false;
+  let alertEditingId = '';
+  let alertRep = 'daily';
+  let alertQueue = [];
+  let alertShowing = null;
+  let bubbleTimer = 0;
+  let lastAlertCheck = '';
+
+  /* '18:00' → '오후 6:00' */
+  function alertTimeLabel(t) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || ''));
+    if (!m) return String(t || '');
+    const hh = Number(m[1]), mm = Number(m[2]);
+    const ampm = hh < 12 ? '오전' : '오후';
+    const h12 = hh % 12 === 0 ? 12 : hh % 12;
+    return `${ampm} ${h12}:${pad(mm)}`;
+  }
+  function alertById(id) {
+    return (S.alerts || []).find(a => a && a.id === id) || null;
+  }
+  /* 헤더 한 줄 요약 — '2개 · 다음 오후 6:00' */
+  function alertSummary(items) {
+    const list = items || normAlerts(S.alerts);
+    if (!list.length) return '0개';
+    const act = list.filter(a => a.on && !(a.rep === 'once' && a.done));
+    if (!act.length) return `${list.length}개 · 모두 완료`;
+    const d = new Date();
+    const nowMin = d.getHours() * 60 + d.getMinutes();
+    let best = null, bestDelta = Infinity;
+    act.forEach(a => {
+      const m = /^(\d{1,2}):(\d{2})$/.exec(a.time || '');
+      if (!m) return;
+      const am = Number(m[1]) * 60 + Number(m[2]);
+      let delta = am - nowMin;
+      if (delta <= 0) delta += 1440;
+      if (delta < bestDelta) { bestDelta = delta; best = a; }
+    });
+    if (!best) return `${act.length}개`;
+    const m = /^(\d{1,2}):(\d{2})$/.exec(best.time || '');
+    const am = Number(m[1]) * 60 + Number(m[2]);
+    return `${act.length}개 · 다음 ${am <= nowMin ? '내일 ' : ''}${alertTimeLabel(best.time)}`;
+  }
+  function alertRowHtml(a) {
+    if (a.id === alertEditingId) {
+      const once = a.rep === 'once';
+      return `<li class="al-item editing" data-al-id="${escapeAttr(a.id)}">
+        <div class="al-frow">
+          <input class="al-time" data-al-edit-time type="time" step="60" value="${escapeAttr(a.time)}" aria-label="알림 시간">
+          <div class="seg al-rep" data-al-edit-rep="${once ? 'once' : 'daily'}" role="group" aria-label="반복">
+            <button type="button" data-al-rep="daily" class="${once ? '' : 'on'}">매일</button>
+            <button type="button" data-al-rep="once" class="${once ? 'on' : ''}">한 번</button>
+          </div>
+        </div>
+        <div class="al-frow">
+          <input class="al-text" data-al-edit-text type="text" maxlength="60" value="${escapeAttr(a.text)}" placeholder="알림 문구" aria-label="알림 문구" spellcheck="false">
+          <button type="button" class="al-save" data-al-edit-save>저장</button>
+          <button type="button" class="al-cancel" data-al-edit-cancel>취소</button>
+        </div>
+      </li>`;
+    }
+    const done = a.rep === 'once' && a.done;
+    const chip = done ? '완료' : (a.rep === 'once' ? '한 번' : '매일');
+    return `<li class="al-item${a.on ? '' : ' off'}${done ? ' done' : ''}" data-al-id="${escapeAttr(a.id)}">
+      <button type="button" class="al-check${a.on ? ' on' : ''}" role="checkbox" aria-checked="${a.on ? 'true' : 'false'}" data-al-check title="${a.on ? '끄기' : (done ? '다시 켜기' : '켜기')}" aria-label="알림 ${a.on ? '끄기' : '켜기'}">✓</button>
+      <b class="al-t">${escapeHTML(alertTimeLabel(a.time))}</b>
+      <span class="al-txt">${escapeHTML(a.text)}</span>
+      <span class="al-rep-chip">${chip}</span>
+      <button type="button" class="al-ic" data-al-edit title="수정" aria-label="알림 수정">✎</button>
+      <button type="button" class="al-ic del" data-al-del title="삭제" aria-label="알림 삭제">×</button>
+    </li>`;
+  }
+  function renderAlerts() {
+    const list = $('alList');
+    if (!list) return;
+    const items = normAlerts(S.alerts);
+    if ($('alSum')) $('alSum').textContent = alertSummary(items);
+    if ($('alForm')) $('alForm').hidden = !alertFormOpen || !!alertEditingId;
+    if ($('alAddBtn')) $('alAddBtn').textContent = alertFormOpen ? '접기' : '＋ 추가';
+    if ($('alEmpty')) $('alEmpty').hidden = items.length > 0 || alertFormOpen;
+    if ($('alNote')) $('alNote').hidden = !items.length;
+    list.innerHTML = items.map(alertRowHtml).join('');
+  }
+  function openAlertForm() {
+    alertEditingId = '';
+    alertFormOpen = true;
+    if (foldState.alerts) setFold('alerts', false);
+    /* 기본 시간 — 지금에서 10분 뒤, 5분 단위로 올림 */
+    const next = new Date(Date.now() + 10 * 60000);
+    next.setSeconds(0, 0);
+    next.setMinutes(Math.ceil(next.getMinutes() / 5) * 5);
+    alertRep = 'daily';
+    if ($('alTime')) $('alTime').value = `${pad(next.getHours())}:${pad(next.getMinutes())}`;
+    if ($('alText')) $('alText').value = '';
+    if ($('alRepSeg')) [...$('alRepSeg').children].forEach(b => b.classList.toggle('on', b.dataset.alRep === alertRep));
+    renderAlerts();
+    if ($('alText')) setTimeout(() => { try { $('alText').focus(); } catch (e) {} }, 30);
+  }
+  function saveNewAlert() {
+    const time = $('alTime') ? String($('alTime').value || '').slice(0, 5) : '';
+    const text = $('alText') ? $('alText').value.trim().slice(0, 60) : '';
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) { toast('알림 시간을 먼저 정해 주세요'); return; }
+    if (!text) { toast('알림 문구를 적어 주세요'); if ($('alText')) $('alText').focus(); return; }
+    const items = normAlerts(S.alerts);
+    if (items.length >= 30) { toast('알림은 30개까지 만들 수 있어요'); return; }
+    const now = Date.now();
+    items.push({ id: 'a' + uid(), time, text, rep: alertRep === 'once' ? 'once' : 'daily', on: true, done: false, created: now, updatedAt: now, lastFired: '' });
+    S.alerts = items;
+    alertFormOpen = false;
+    lastAlertCheck = '';   // 방금 정한 시간이 지금 이 분이면 바로 울리게
+    save(true);
+    renderAlerts();
+    toast(`알림을 추가했어요 · ${alertRep === 'once' ? '한 번' : '매일'} ${alertTimeLabel(time)}`);
+  }
+  function saveEditAlert(id) {
+    const a = alertById(id);
+    const row = $('alList') ? $('alList').querySelector('[data-al-id="' + id + '"]') : null;
+    if (!a || !row) { alertEditingId = ''; renderAlerts(); return; }
+    const timeEl = row.querySelector('[data-al-edit-time]');
+    const textEl = row.querySelector('[data-al-edit-text]');
+    const repEl = row.querySelector('[data-al-edit-rep]');
+    const time = timeEl ? String(timeEl.value || '').slice(0, 5) : '';
+    const text = textEl ? textEl.value.trim().slice(0, 60) : '';
+    const rep = repEl && repEl.dataset.alEditRep === 'once' ? 'once' : 'daily';
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) { toast('알림 시간을 먼저 정해 주세요'); return; }
+    if (!text) { toast('알림 문구를 적어 주세요'); return; }
+    a.time = time; a.text = text; a.rep = rep;
+    a.on = true; a.done = false; a.lastFired = '';
+    a.updatedAt = Date.now();
+    alertEditingId = '';
+    lastAlertCheck = '';
+    save(true);
+    renderAlerts();
+    toast('알림을 고쳤어요');
+  }
+  function deleteAlert(id) {
+    const now = Date.now();
+    S.alerts = normAlerts(S.alerts).filter(a => a.id !== id);
+    S.alertsDel = Object.assign({}, normAlertDel(S.alertsDel), { [id]: now });
+    if (alertEditingId === id) alertEditingId = '';
+    save(true);
+    renderAlerts();
+    toast('알림을 지웠어요');
+  }
+  function toggleAlert(id) {
+    const a = alertById(id);
+    if (!a) return;
+    if (a.on) { a.on = false; toast('알림을 꺼 뒀어요'); }
+    else { a.on = true; a.done = false; a.lastFired = ''; toast('알림을 켰어요'); }
+    a.updatedAt = Date.now();
+    save(true);
+    renderAlerts();
+  }
+
+  /* ── 말풍선 ── */
+  function updateBubMore() {
+    const more = $('bubMore');
+    if (!more) return;
+    more.hidden = !alertQueue.length;
+    more.textContent = alertQueue.length ? '+' + alertQueue.length : '';
+  }
+  function queueAlertBubble(a) {
+    alertQueue.push({ id: a.id, time: a.time, text: a.text, rep: a.rep });
+    if (alertQueue.length > 10) alertQueue = alertQueue.slice(-10);
+    if (alertShowing) updateBubMore();
+    else showNextBubble();
+  }
+  function showNextBubble() {
+    const wrap = $('alertBubble');
+    if (!wrap || alertShowing || !alertQueue.length) return;
+    const item = alertQueue.shift();
+    alertShowing = item;
+    if ($('bubChar')) $('bubChar').innerHTML = charMarkup(S.settings.character);
+    if ($('bubTime')) $('bubTime').textContent = alertTimeLabel(item.time);
+    if ($('bubMsg')) $('bubMsg').textContent = item.text;
+    updateBubMore();
+    const bub = wrap.querySelector('.bubble');
+    if (bub) bub.classList.remove('out');
+    wrap.hidden = false;
+  }
+  function closeAlertBubble() {
+    const wrap = $('alertBubble');
+    if (!wrap || wrap.hidden || !alertShowing) return;
+    const bub = wrap.querySelector('.bubble');
+    if (bub) bub.classList.add('out');
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(() => {
+      wrap.hidden = true;
+      if (bub) bub.classList.remove('out');
+      alertShowing = null;
+      if (alertQueue.length) showNextBubble();
+    }, 190);
+  }
+  /* OS 알림은 보조 — 권한이 이미 허용돼 있을 때만 보낸다. 거절·미지원이어도 말풍선은 그대로 뜬다. */
+  function sendAlertOS(a) {
+    try {
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      const title = '🔔 ' + a.text;
+      const body = `${alertTimeLabel(a.time)} · 공부메이트 알림`;
+      if (!window.studymate && 'serviceWorker' in navigator && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.ready.then(reg => {
+          if (!reg || !reg.showNotification) return;
+          try {
+            const p = reg.showNotification(title, {
+              body, tag: 'studymate-alert-' + a.id, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png',
+              data: { url: location.href }
+            });
+            if (p && p.catch) p.catch(() => {});
+          } catch (err) {}
+        }).catch(() => {});
+        return;
+      }
+      const n = new Notification(title, { body, tag: 'studymate-alert-' + a.id, icon: 'icons/icon-192.png' });
+      setTimeout(() => { try { n.close(); } catch (err) {} }, 9000);
+    } catch (err) { pushBugLog('[alertOS] ' + ((err && err.message) || err)); }
+  }
+  /* loop() 에서 매 틱 부른다 — 분이 바뀔 때만 알림을 살핀다 */
+  function alertTick(nowMs) {
+    const d = new Date(nowMs);
+    const hhmm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    const stamp = keyOf(d) + 'T' + hhmm;   // 날짜가 바뀌면 다음 날 같은 시각에 다시 울린다
+    if (stamp === lastAlertCheck) return;
+    lastAlertCheck = stamp;
+    const list = normAlerts(S.alerts);
+    const due = [];
+    list.forEach(a => {
+      if (!a.on || a.time !== hhmm || a.lastFired === stamp) return;
+      if (a.rep === 'once' && a.done) return;
+      a.lastFired = stamp;
+      a.updatedAt = nowMs;
+      if (a.rep === 'once') { a.done = true; a.on = false; }   // 한 번 알림은 울린 뒤 완료
+      due.push(a);
+    });
+    if (!due.length) return;
+    S.alerts = list;
+    save(true);
+    renderAlerts();
+    due.forEach(a => { queueAlertBubble(a); sendAlertOS(a); });
+  }
+  function bindAlerts() {
+    const addBtn = $('alAddBtn');
+    if (addBtn) addBtn.addEventListener('click', () => {
+      if (alertFormOpen) { alertFormOpen = false; renderAlerts(); return; }
+      openAlertForm();
+    });
+    const form = $('alForm');
+    if (form) form.addEventListener('submit', (e) => { e.preventDefault(); saveNewAlert(); });
+    if ($('alCancelBtn')) $('alCancelBtn').addEventListener('click', () => { alertFormOpen = false; renderAlerts(); });
+    if ($('alRepSeg')) $('alRepSeg').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-al-rep]');
+      if (!b) return;
+      alertRep = b.dataset.alRep === 'once' ? 'once' : 'daily';
+      [...$('alRepSeg').children].forEach(x => x.classList.toggle('on', x === b));
+    });
+    const list = $('alList');
+    if (list) {
+      list.addEventListener('click', (e) => {
+        const row = e.target.closest('[data-al-id]');
+        if (!row) return;
+        const id = row.dataset.alId;
+        const repBtn = e.target.closest('[data-al-rep]');
+        if (repBtn) {
+          const box = repBtn.closest('[data-al-edit-rep]');
+          if (box) {
+            box.dataset.alEditRep = repBtn.dataset.alRep === 'once' ? 'once' : 'daily';
+            [...box.children].forEach(x => x.classList.toggle('on', x === repBtn));
+          }
+          return;
+        }
+        if (e.target.closest('[data-al-edit-save]')) { saveEditAlert(id); return; }
+        if (e.target.closest('[data-al-edit-cancel]')) { alertEditingId = ''; renderAlerts(); return; }
+        if (e.target.closest('[data-al-check]')) { toggleAlert(id); return; }
+        if (e.target.closest('[data-al-edit]')) {
+          alertEditingId = id; alertFormOpen = false; renderAlerts();
+          const inp = list.querySelector('[data-al-edit-text]');
+          if (inp) setTimeout(() => { try { inp.focus(); } catch (err) {} }, 30);
+          return;
+        }
+        if (e.target.closest('[data-al-del]')) { deleteAlert(id); return; }
+      });
+      list.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== 'Escape') return;
+        const row = e.target.closest('[data-al-id]');
+        if (!row || !alertEditingId) return;
+        e.preventDefault(); e.stopPropagation();
+        if (e.key === 'Enter') saveEditAlert(row.dataset.alId);
+        else { alertEditingId = ''; renderAlerts(); }
+      });
+    }
+    if ($('bubClose')) $('bubClose').addEventListener('click', closeAlertBubble);
+  }
+
+  /* ─────────────── 홈 칸 접기 (v1.6.2) ───────────────
+     칸별 접힘은 '이 기기 화면 설정'이라 localStorage 에만 둔다(기기 동기화 안 함).
+     hero(타이머) · money(오늘 번 돈) · quote(명언) · alerts(알림) · panel(탭 내용) 다섯 칸. */
+  const FOLD_KEY = 'studymate.fold.v1';
+  const FOLD_KEYS = ['hero', 'money', 'quote', 'alerts', 'panel'];
+  const foldState = { hero: false, money: false, quote: false, alerts: false, panel: false };
+  let foldLoaded = false;
+  function loadFold() {
+    foldLoaded = true;
+    let o = null;
+    try { o = JSON.parse(localStorage.getItem(FOLD_KEY) || 'null'); } catch (e) { o = null; }
+    FOLD_KEYS.forEach(k => { foldState[k] = !!(o && o[k]); });
+  }
+  function saveFold() {
+    const o = {};
+    FOLD_KEYS.forEach(k => { o[k] = !!foldState[k]; });
+    try { localStorage.setItem(FOLD_KEY, JSON.stringify(o)); } catch (e) {}
+  }
+  function applyFoldHome() {
+    if (!foldLoaded) loadFold();
+    const hide = (id, hidden) => { const el = $(id); if (el) el.hidden = !!hidden; };
+    const cls = (id, folded) => { const el = $(id); if (el) el.classList.toggle('folded', !!folded); };
+    cls('hero', foldState.hero);
+    hide('heroBody', foldState.hero); hide('heroSum', !foldState.hero);
+    if ($('heroFold')) $('heroFold').setAttribute('aria-expanded', foldState.hero ? 'false' : 'true');
+    cls('moneyCard', foldState.money);
+    hide('moneyBody', foldState.money); hide('moneySum', !foldState.money);
+    if ($('moneyFold')) $('moneyFold').setAttribute('aria-expanded', foldState.money ? 'false' : 'true');
+    cls('quoteCard', foldState.quote);
+    hide('quoteBody', foldState.quote); hide('quoteSum', !foldState.quote);
+    if ($('quoteFold')) $('quoteFold').setAttribute('aria-expanded', foldState.quote ? 'false' : 'true');
+    cls('alertCard', foldState.alerts);
+    hide('alBody', foldState.alerts);
+    if ($('alToggle')) $('alToggle').setAttribute('aria-expanded', foldState.alerts ? 'false' : 'true');
+    document.documentElement.classList.toggle('panel-folded', !!foldState.panel);
+    hide('panelSumBar', !foldState.panel);
+    if ($('panelFoldBtn')) $('panelFoldBtn').setAttribute('aria-expanded', foldState.panel ? 'false' : 'true');
+    updatePanelSum();
+  }
+  function setFold(key, val) {
+    if (!FOLD_KEYS.includes(key)) return;
+    foldState[key] = (val === undefined) ? !foldState[key] : !!val;
+    saveFold();
+    applyFoldHome();
+  }
+  function updatePanelSum() {
+    if (!foldState.panel || !$('panelSum')) return;
+    const btn = [...$('tabs').querySelectorAll('[data-tab]')].find(b => b.dataset.tab === activeTab);
+    const name = btn ? btn.textContent.trim() : '내용';
+    let sum = '';
+    if (activeTab === 'cal') {
+      sum = `${$('calTitle') ? $('calTitle').textContent : ''} · 오늘 ${fmtShort(today().seconds)} · ${$('calSum') ? $('calSum').textContent : ''}`;
+    } else if (activeTab === 'memo') {
+      sum = `메모 ${(S.memos || []).length}개`;
+    } else if (activeTab === 'subject') {
+      const t = term();
+      sum = `${t.name} · 과목 ${(t.subjects || []).length}개`;
+    } else if (activeTab === 'goal') {
+      sum = `공부로 모은 돈 ${$('goalTotal') ? $('goalTotal').textContent : ''}`;
+    } else {
+      sum = `${name} 탭 내용`;
+    }
+    if ($('panelSumTitle') && $('panelSumTitle').textContent !== name) $('panelSumTitle').textContent = name;
+    if ($('panelSum').textContent !== sum) $('panelSum').textContent = sum;
+  }
+  /* 접힌 칸의 한 줄 요약 — renderHero() 끝에서 부른다 */
+  function updateHomeFolds(o) {
+    if ($('heroSumMain')) {
+      let main, sub;
+      if (o.pomo) {
+        const c = pomoClockText(o.p.left);
+        main = `${o.p.phase === 'break' ? '☕ 휴식' : '🍅 집중'} ${c.minText}:${c.secText}`;
+        sub = `오늘 ${fmtShort(o.d.seconds)}`;
+      } else {
+        main = `오늘 ${fmtShort(o.d.seconds)}`;
+        sub = `${o.pctText} · ${o.leftText}`;
+      }
+      if ($('heroSumMain').textContent !== main) $('heroSumMain').textContent = main;
+      if ($('heroSumSub').textContent !== sub) $('heroSumSub').textContent = sub;
+      if ($('heroSumRun')) $('heroSumRun').hidden = !o.running;
+    }
+    if ($('moneySum')) {
+      const t = `${won(o.earned)} · ${$('earnedPct').textContent}`;
+      if ($('moneySum').textContent !== t) $('moneySum').textContent = t;
+    }
+    updatePanelSum();
+  }
+
   /* ─────────────── 부팅 ─────────────── */
   async function boot() {
     const isDesktopApp = !!(window.studymate && window.studymate.isDesktop);
@@ -8274,6 +8773,10 @@
     renderSubjectTab(true);
     renderGoals();
     switchTab(activeTab || 'cal');
+    /* v1.6.2 — 저장해 둔 칸 접힘 상태 적용 · 알림 칸 그리기 */
+    loadFold();
+    applyFoldHome();
+    renderAlerts();
 
     setupInstall();
     renderSync();

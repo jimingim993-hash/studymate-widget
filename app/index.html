@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-theme="light" data-mode="general" data-app-version="1.6.1">
+<html lang="ko" data-theme="light" data-mode="general" data-app-version="1.6.2">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" id="viewport" content="width=400, initial-scale=1, viewport-fit=cover">
@@ -60,9 +60,17 @@
             <button class="modechip" id="modeChip" title="공부 모드 바꾸기"><span id="modeChipIco">🌿</span><span id="modeChipName">일반</span></button>
             <span class="streak" id="streakBadge" hidden></span>
             <span class="tl-rec" id="tlRec" hidden title="공부 타임랩스 촬영 중">● 타임랩스</span>
+            <button class="sec-chev" id="heroFold" type="button" data-fold-sec="hero" aria-expanded="true" title="타이머 칸 접기 · 펼치기" aria-label="타이머 칸 접기 · 펼치기">▾</button>
           </span>
         </div>
+        <!-- v1.6.2 — 칸을 접으면 한 줄 요약만 남는다 -->
+        <div class="sec-sum hero-sum" id="heroSum" hidden>
+          <span class="hs-run" id="heroSumRun" hidden>● 공부 중</span>
+          <b id="heroSumMain">오늘 0분</b>
+          <span id="heroSumSub"></span>
+        </div>
         <!-- 타이머 종류 — 6개 모드 어느 화면에서나 시계 바로 위에서 고른다 (v1.6.0) -->
+        <div class="sec-body" id="heroBody">
         <div class="tsrow">
           <div class="seg tseg" id="timerSeg" role="group" aria-label="타이머 종류">
             <button type="button" data-timer-type="stopwatch" class="on">스톱워치</button>
@@ -121,21 +129,25 @@
           <div class="dl-top"><span id="firstStart">시작 —</span><span id="nowText">지금 20:14</span></div>
           <div class="dl-track"><div class="dl-fill" id="dlFill"></div><span class="dl-dot" id="dlDot"></span></div>
         </div>
+        </div>
       </section>
 
       <section class="money" id="moneyCard">
         <div class="money-head">
-          <span class="label">오늘 번 돈</span>
+          <button class="label sec-head" id="moneyFold" type="button" data-fold-sec="money" aria-expanded="true" title="오늘 번 돈 칸 접기 · 펼치기"><span>오늘 번 돈</span><i class="sec-arrow" aria-hidden="true">▾</i></button>
+          <span class="sec-sum" id="moneySum" hidden></span>
           <span class="sub" id="wageLine">시급 ₩10,320</span>
           <span class="goalchip money-badge" id="goalChip">오늘도 화이팅</span>
         </div>
-        <div class="money-row">
-          <strong class="amount" id="earned">₩0</strong>
-          <span class="pct" id="earnedPct">0%</span>
-        </div>
-        <div class="money-foot">
-          <span id="totalLine">누적 ₩0</span>
-          <span id="goalLine">목표를 더해보세요</span>
+        <div class="sec-body" id="moneyBody">
+          <div class="money-row">
+            <strong class="amount" id="earned">₩0</strong>
+            <span class="pct" id="earnedPct">0%</span>
+          </div>
+          <div class="money-foot">
+            <span id="totalLine">누적 ₩0</span>
+            <span id="goalLine">목표를 더해보세요</span>
+          </div>
         </div>
       </section>
 
@@ -156,27 +168,69 @@
 
       <section class="quote" id="quoteCard">
         <div class="q-top">
-          <span class="q-label">오늘의 공부 명언</span>
+          <button class="q-label sec-head" id="quoteFold" type="button" data-fold-sec="quote" aria-expanded="true" title="명언 칸 접기 · 펼치기"><span>오늘의 공부 명언</span><i class="sec-arrow" aria-hidden="true">▾</i></button>
+          <span class="sec-sum q-sum" id="quoteSum" hidden></span>
           <span class="q-side">
             <span class="q-when" id="quoteSwitch">매일 07:00</span>
             <button id="quoteNext" title="다른 명언 보기" aria-label="다른 명언 보기">↻</button>
           </span>
         </div>
-        <p class="q-text" id="quoteText"></p>
-        <p class="q-author" id="quoteAuthor"></p>
+        <div class="sec-body" id="quoteBody">
+          <p class="q-text" id="quoteText"></p>
+          <p class="q-author" id="quoteAuthor"></p>
+        </div>
+      </section>
+
+      <!-- 🔔 알림 (v1.6.2) — 정한 시간이 되면 위에 말풍선으로 뜬다 -->
+      <section class="alerts" id="alertCard">
+        <div class="al-head">
+          <button class="sec-toggle sec-head" id="alToggle" type="button" data-fold-sec="alerts" aria-expanded="true" aria-controls="alBody" title="알림 칸 접기 · 펼치기">
+            <span class="al-ico" aria-hidden="true">🔔</span><b>알림</b><i class="sec-arrow" aria-hidden="true">▾</i>
+          </button>
+          <span class="sec-sum" id="alSum">0개</span>
+          <button class="al-add-btn" id="alAddBtn" type="button" title="알림 추가">＋ 추가</button>
+        </div>
+        <div class="sec-body al-body" id="alBody">
+          <form class="al-form" id="alForm" hidden autocomplete="off" novalidate>
+            <div class="al-frow">
+              <input class="al-time" id="alTime" type="time" step="60" value="18:00" aria-label="알림 시간">
+              <div class="seg al-rep" id="alRepSeg" role="group" aria-label="반복">
+                <button type="button" data-al-rep="daily" class="on">매일</button>
+                <button type="button" data-al-rep="once">한 번</button>
+              </div>
+              <span class="al-form-hint">시간이 되면 말풍선으로 알려요</span>
+            </div>
+            <div class="al-frow">
+              <input class="al-text" id="alText" type="text" maxlength="60" placeholder="예: 한국사 40분 시작 · 약 먹기 · 저녁 공부 체크" aria-label="알림 문구" spellcheck="false">
+              <button class="al-save" id="alSaveBtn" type="submit">저장</button>
+              <button class="al-cancel" id="alCancelBtn" type="button">취소</button>
+            </div>
+          </form>
+          <ul class="al-list" id="alList"></ul>
+          <p class="al-empty" id="alEmpty">아직 알림이 없어요 · <b>＋ 추가</b>로 시간과 문구를 정해 보세요.</p>
+          <p class="al-note" id="alNote" hidden>정한 시간이 되면 위쪽에 말풍선이 떠요 · 매일 알림은 날마다 다시, 한 번 알림은 한 번 울리면 완료돼요.</p>
+        </div>
       </section>
 
       <nav class="tabs" id="tabs">
-        <button data-tab="school" hidden>학교</button>
-        <button data-tab="job" hidden>취업</button>
-        <button data-tab="exam" hidden>공시</button>
-        <button data-tab="work" hidden>직장</button>
-        <button data-tab="cal" class="on">캘린더</button>
-        <button data-tab="memo">메모</button>
-        <button data-tab="subject">과목</button>
-        <button data-tab="goal">목표</button>
-        <span class="tab-ink" id="tabInk"></span>
+        <span class="tabbtns" id="tabBtns">
+          <button data-tab="school" hidden>학교</button>
+          <button data-tab="job" hidden>취업</button>
+          <button data-tab="exam" hidden>공시</button>
+          <button data-tab="work" hidden>직장</button>
+          <button data-tab="cal" class="on">캘린더</button>
+          <button data-tab="memo">메모</button>
+          <button data-tab="subject">과목</button>
+          <button data-tab="goal">목표</button>
+          <span class="tab-ink" id="tabInk"></span>
+        </span>
+        <button type="button" class="tab-fold" id="panelFoldBtn" data-fold-sec="panel" aria-expanded="true" title="탭 칸 접기 · 펼치기" aria-label="탭 칸 접기 · 펼치기">▾</button>
       </nav>
+      <button type="button" class="panel-sum" id="panelSumBar" data-fold-sec="panel" hidden>
+        <i class="sec-arrow" aria-hidden="true">▸</i>
+        <b id="panelSumTitle">캘린더</b>
+        <span class="sec-sum" id="panelSum"></span>
+      </button>
 
       <section class="panel on" id="panel-cal">
         <div class="cal-head">
@@ -243,6 +297,18 @@
       <section class="panel" id="panel-work"></section>
 
     </main>
+
+    <!-- 🔔 알림 말풍선 (v1.6.2) — 정한 시간이 되면 위쪽에 뜨는 말풍선 -->
+    <div class="bubble-wrap" id="alertBubble" hidden role="alertdialog" aria-live="assertive" aria-atomic="true" aria-label="알림">
+      <div class="bubble">
+        <span class="bub-char" id="bubChar" aria-hidden="true"></span>
+        <div class="bub-texts">
+          <div class="bub-top"><span class="bub-bell" aria-hidden="true">🔔</span><span class="bub-time" id="bubTime">오후 6:00</span><span class="bub-more" id="bubMore" hidden></span></div>
+          <b class="bub-msg" id="bubMsg">알림 내용</b>
+        </div>
+        <button class="bub-close" id="bubClose" type="button">닫기</button>
+      </div>
+    </div>
 
     <section class="sheet" id="sheet-term">
       <div class="sheet-head"><button class="back" data-close="1" aria-label="뒤로">‹</button><b data-close="1">학기</b><span class="spacer"></span><button class="x" data-close="1" aria-label="닫기">✕</button></div>
@@ -460,7 +526,7 @@
 
             <h4 class="set-sub">도움 · 정보</h4>
             <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
-            <p class="set-ver" id="setVersion">공부메이트 StudyMate · v1.6.1</p>
+            <p class="set-ver" id="setVersion">공부메이트 StudyMate · v1.6.2</p>
           </div>
         </div>
       </div>
@@ -501,6 +567,8 @@
           <li><b>🍅 포모도로</b> — 시계 위 <b>포모도로</b>를 고르면 집중·휴식이 번갈아 돌아가요. 시간은 그 옆 <b>⚙</b>나 설정 → 포모도로에서 바꾸고, <b>집중</b> 구간에만 공부 시간·번 돈이 쌓여요.</li>
           <li><b>하루 정산</b> — 하루는 <b>오전 7시</b>에 새로 시작해요. <b>오늘 저장</b>을 누르면 지금까지를 기록으로 남기고 타이머를 멈춰요.</li>
           <li><b>공부기록 고치기</b> — 달력에서 날짜를 누르면 아래 플래너 밑에 그날 기록이 한 줄씩 나와요. 줄을 누르면 <b>시작·끝 시각</b>을 고치고 <b>과목</b>을 바꿀 수 있고, <b>삭제</b>로 지울 수 있어요. 고친 값은 그날 시간·번 돈·과목별 합계·플래너·주간/월간 PDF에 그대로 쓰여요.</li>
+          <li><b>🔔 알림</b> — 홈의 <b>알림</b> 칸에서 <b>＋ 추가</b>를 눌러 시간과 문구를 넣으면, 정한 시간이 되면 위쪽에 말풍선으로 알려 줘요. <b>매일</b>은 날마다 다시 울리고, <b>한 번</b>은 한 번 울리면 완료돼요. 항목의 ✓로 켜고 끄거나 ✎로 고치고 ×로 지울 수 있어요.</li>
+          <li><b>칸 접기</b> — 타이머·오늘 번 돈·명언·알림·탭(달력 등) 제목을 누르면 그 칸을 접어 두어요. 접은 상태는 다음에 열어도 그대로예요.</li>
           <li class="desk-only"><b>창 조작 (PC)</b> — <b>접기</b>는 화면 끝에 붙이기, <b>고정</b>은 항상 위, <b>×</b>는 완전 종료(기록은 자동 저장)예요.</li>
           <li><b>6가지 공부 모드</b> — 상단 <b>모드</b>에서 일반·대학생·고등학생·취준생·공시생·직장인을 골라요. 모드를 바꿔도 공부 기록·할 일·과목은 그대로 남아요. <b>대학생은 방학 때 일반 모드</b>로 바꿔 쓰면 깔끔하고, 지난 학기 시간표·성적도 그대로 남아 있어요.</li>
           <li><b>꾸미기</b> — 내 사진 <b>두 장</b>(번갈아 움직임)·<b>글꼴</b>(추천 5종·내 TTF/OTF)·<b>내 색</b>·문구를 바꿀 수 있어요.</li>
@@ -513,7 +581,7 @@
         </div>
         <p class="keys desk-only">단축키 · Space 시작/일시정지 · D 다크 · F 접기 · Esc 화면 닫기</p>
         <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
-        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.6.1</p>
+        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.6.2</p>
       </div>
     </section>
 
