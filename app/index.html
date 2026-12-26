@@ -409,6 +409,10 @@
             <div class="row-btns"><button class="btn-ghost" id="notiDiagBtn">🔍 알림 점검</button><button class="btn-ghost" id="notiDiagCopy">결과 복사</button></div>
             <pre class="noti-diag-out" id="notiDiag" hidden></pre>
           </div>
+          <!-- 안드로이드 APK 앱에서만 (2026-12-26) — 다른 앱 위에 뜨는 미니 타이머 -->
+          <div class="field android-only" id="floatRow"><label>다른 앱 위에 미니 타이머 띄우기</label><div class="seg"><button type="button" data-float="on">켬</button><button type="button" data-float="off">끔</button></div></div>
+          <p class="hint android-only" id="floatHint">켜면 공부하는 동안 다른 앱 위에 작은 미니 타이머가 떠 있어요.</p>
+          <button class="btn-ghost sm wide android-only" id="floatPermBtn" hidden>⚙ '다른 앱 위에 표시' 권한 열기</button>
 
           <div class="field"><label>공부 목표</label><div class="seg" id="goalSeg"><button data-goal-mode="free">없음</button><button data-goal-mode="goal">목표</button></div></div>
           <div class="field" id="goalRow"><label>하루 목표 시간</label><div class="inline"><input id="setGoal" type="number" min="0.5" max="16" step="0.5"><span>시간</span></div></div>

@@ -117,5 +117,6 @@ python3 tools/build_single.py   # 인터넷 없이 열리는 단일 HTML 생성
 - `tools/prep-chromium-libs.py` — (개발 환경용) Chromium이 요구하는 공유 라이브러리를 root 없이 풀어 두는 도우미
 - `tools/qa-v133.py` — v1.3.3 새벽 달력 검수 (참고)
 - `.github/workflows/deploy-pages.yml` — `app/`을 GitHub Pages로 배포
+- `android/` — 공부메이트 **Android APK** 프로젝트 (WebView로 웹을 불러오고 네이티브 알림·다른 앱 위 미니 타이머를 붙임). 자세한 건 `android/README.md`. 빌드 워크플로 원본은 `tools/github-workflows/build-android.yml` → `.github/workflows/build-android.yml` (`android-v{version}` Release 에 APK 첨부)
 
 개인정보·비밀값은 저장소에 없습니다. 공부 기록은 기본으로 각 기기에만 저장되고, `☁️ 기기 간 자동 동기화`를 켜면 그 기기에서 정한 동기화 코드의 칸에만 올라갑니다(코드를 아는 기기만 읽고 씀). 저장소에는 동기화 공개 키(anon publishable key)만 있고 비밀 키는 없습니다.

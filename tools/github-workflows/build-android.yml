@@ -1,0 +1,109 @@
+name: build-android
+
+# 공부메이트 Android APK (android/)
+#   - android/** 또는 이 워크플로우가 바뀌면 main 에서 자동 빌드 → android-v{version} Release 에 APK 첨부
+#   - android-v* 태그를 밀거나 Actions 탭에서 직접 실행(workflow_dispatch)해도 같은 일을 한다
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/build-android.yml'
+    tags: ['android-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages (API 35 · build-tools 35)
+        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+
+      - name: Set up Gradle (wrapper 8.9 캐시)
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build release APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --console=plain assembleRelease
+
+      - name: Name APK and checksum
+        id: apk
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' android/app/build.gradle.kts | head -1)
+          NAME="StudyMate-Android-v${VERSION}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$NAME"
+          SHA=$(sha256sum "$NAME" | awk '{print $1}')
+          echo "$SHA" > "$NAME.sha256"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          ls -la "$NAME"
+          cat "$NAME.sha256"
+
+      - name: Verify APK (package · permissions · signature)
+        run: |
+          set -euo pipefail
+          BT="${ANDROID_HOME}/build-tools/35.0.0"
+          "$BT/aapt2" dump badging "${{ steps.apk.outputs.name }}" | grep -E "^(package|minSdkVersion|targetSdkVersion|application-label:|uses-permission)" || true
+          "$BT/apksigner" verify --print-certs "${{ steps.apk.outputs.name }}" | head -12
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudyMate-Android-${{ steps.apk.outputs.version }}
+          path: |
+            ${{ steps.apk.outputs.name }}
+            ${{ steps.apk.outputs.name }}.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release (android-v${{ steps.apk.outputs.version }})
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-v${{ steps.apk.outputs.version }}
+          name: 공부메이트 Android ${{ steps.apk.outputs.version }} (APK)
+          body: |
+            ## 📱 공부메이트 Android APK v${{ steps.apk.outputs.version }}
+
+            스마트폰에서 공부메이트를 **진짜 안드로이드 앱**으로 쓰는 버전이에요.
+            화면은 공부메이트 웹을 그대로 불러오므로, 웹이 업데이트되면 **APK를 다시 깔지 않아도 화면·기능이 자동으로 바뀌어요.**
+
+            ### 새로 되는 것
+            - 📚 **상단 알림창** — 공부하는 동안 `📚 공부 중 · 과목` / `오늘 0시간 45분 · ₩7,891` 이 조용히 떠 있어요. (브라우저 알림 동의 창 없음)
+            - 🫧 **다른 앱 위 미니 타이머** — 켜 두면 다른 앱을 써도 화면 위에 작은 알약 타이머가 떠요. (드래그 이동 · 탭하면 앱으로 · 길게 누르거나 ×로 숨기기)
+            - 🔔 알림 권한은 앱 설정의 **[켬]** 을 누르면 안드로이드 권한 창이 바로 떠요.
+
+            ### 설치 (3줄)
+            1. 아래 `${{ steps.apk.outputs.name }}` 를 폰에서 내려받아 눌러 설치 (출처를 알 수 없는 앱 허용 1회)
+            2. 앱 → 설정 → **알림에 공부 시간 띄우기 [켬]** → 권한 창 [허용]
+            3. 앱 → 설정 → **다른 앱 위에 미니 타이머 띄우기 [켬]** → 「다른 앱 위에 표시」 [허용]
+
+            - 패키지 `com.ondochastudio.studymate` · minSdk 24 (Android 7.0+) ~ targetSdk 35
+            - SHA-256 `${{ steps.apk.outputs.sha256 }}` (첨부 `.sha256` 파일과 같아야 해요)
+          files: |
+            ${{ steps.apk.outputs.name }}
+            ${{ steps.apk.outputs.name }}.sha256
+          fail_on_unmatched_files: true
+          make_latest: false

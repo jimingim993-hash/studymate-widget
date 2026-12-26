@@ -5,6 +5,11 @@
   /* ─────────────── 상수 · 기본값 ─────────────── */
   const APP_VERSION = '1.6.2';
   window.STUDYMATE_VERSION = APP_VERSION;
+  /* 안드로이드 APK 앱 브릿지 (2026-12-26) — window.StudyMateAndroid 가 있는 APK 안에서만 true.
+     일반 브라우저·PC(.exe)에는 이 객체가 없으므로 아래 안드로이드 훅은 하나도 동작하지 않는다. */
+  const SM_ANDROID = (() => {
+    try { return !!(window.StudyMateAndroid && window.StudyMateAndroid.isNative && window.StudyMateAndroid.isNative()); } catch (e) { return false; }
+  })();
 
   /* 오류 제보용 — 화면에서 난 오류를 최근 20줄만 모아 둔다 (v1.4.3). 기기 밖으로는 제보할 때만 나간다. */
   const BUG_LOG_MAX = 20;
@@ -3929,6 +3934,7 @@
     bindMiniTop();
     bindAutoStart();
     bindNoti();
+    bindAndroid();
     bindTimelapse();
     bindPomo();
     // 머리줄의 빈 곳(왼쪽 여백·제목 옆)을 눌러도 닫힌다 — 창 이동용 .spacer 만 그대로 둔다
@@ -5086,10 +5092,13 @@
   const NOTI_TAG = 'studymate-live';
   const NOTI_EVERY = 15000;
   let notiShownAt = 0, notiShowing = false, notiSig = '';
-  const notiSupported = () => !window.studymate && typeof Notification !== 'undefined' && 'serviceWorker' in navigator;
+  const notiSupported = () => SM_ANDROID || (!window.studymate && typeof Notification !== 'undefined' && 'serviceWorker' in navigator);
   function notiPref() { try { return localStorage.getItem(NOTI_KEY); } catch (e) { return null; } }
   function setNotiPref(v) { try { localStorage.setItem(NOTI_KEY, v); } catch (e) {} }
-  const notiOn = () => notiSupported() && notiPref() === 'on' && Notification.permission === 'granted';
+  /* 권한 상태 — 안드로이드 앱은 브라우저 대신 네이티브 알림 권한(POST_NOTIFICATIONS)을 본다 */
+  const notiPerm = () => SM_ANDROID ? (androidHasNoti() ? 'granted' : 'default')
+    : (typeof Notification !== 'undefined' ? Notification.permission : 'denied');
+  const notiOn = () => notiSupported() && notiPref() === 'on' && notiPerm() === 'granted';
 
   async function notiReg() {
     try { return await navigator.serviceWorker.ready; } catch (e) { return null; }
@@ -5112,6 +5121,7 @@
   }
   let notiBusy = false;
   async function showLiveNoti(force) {
+    if (SM_ANDROID) return;   /* 안드로이드 앱은 네이티브 서비스(StudyService)가 알림창을 맡는다 */
     if (!notiOn() || notiBusy) return;
     const t = notiText();
     const sig = t.title + '|' + t.body;
@@ -5133,7 +5143,7 @@
     finally { notiBusy = false; }
   }
   async function closeLiveNoti() {
-    if (!notiSupported()) return;
+    if (SM_ANDROID || !notiSupported()) return;
     notiShowing = false; notiSig = '';
     const reg = await notiReg();
     if (!reg || !reg.getNotifications) return;
@@ -5141,6 +5151,7 @@
   }
   /* loop() 에서 매 틱 부른다 — 15초마다만 실제로 갱신 */
   function notiTick(nowMs) {
+    if (SM_ANDROID) { androidPushState(nowMs, false); return; }
     if (!notiOn()) { if (notiShowing) closeLiveNoti(); return; }
     if (S.timer.running) {
       if (nowMs - notiShownAt >= NOTI_EVERY || (!notiShowing && nowMs - notiShownAt >= 3000)) showLiveNoti();
@@ -5175,6 +5186,7 @@
     if (box) box.hidden = !show;
   }
   async function enableNoti() {
+    if (SM_ANDROID) return enableAndroidNoti();
     if (!notiSupported()) { toast('이 브라우저는 알림을 지원하지 않아요'); return false; }
     let perm = Notification.permission;
     if (perm === 'default') perm = await askNotiPermission();
@@ -5211,6 +5223,7 @@
   }
   /* 폰 종류별로 알림 켜는 곳 */
   function notiHelpText() {
+    if (SM_ANDROID) return '알림이 꺼져 있어요 — 폰 설정 → 애플리케이션 → 공부메이트 → 알림을 허용해 주세요. (설정의 [켬]을 누르면 권한 창이 바로 떠요)';
     const ua = navigator.userAgent || '';
     if (/iPhone|iPad|iPod/.test(ua)) return '알림이 꺼져 있어요 — 아이폰 설정 → 알림 → 공부메이트 → 알림 허용을 켜 주세요. (홈 화면에 추가한 앱에서만 알림이 돼요)';
     if (/SamsungBrowser/.test(ua)) return '알림이 꺼져 있어요 — 폰 설정 → 애플리케이션 → 삼성 인터넷(또는 공부메이트) → 알림 허용, 그리고 삼성 인터넷 → 설정 → 사이트 및 다운로드 → 알림에서 이 사이트를 허용해 주세요.';
@@ -5221,6 +5234,7 @@
     setNotiPref('off');
     closeLiveNoti();
     renderNotiSeg();
+    if (SM_ANDROID) androidPushState(0, true);
     toast('알림을 껐어요');
   }
   function renderNotiSeg() {
@@ -5232,7 +5246,7 @@
     if ($('notiDiagRow')) $('notiDiagRow').hidden = !sup;
     if (!sup) return;
     const pref = notiPref();
-    const perm = Notification.permission;
+    const perm = notiPerm();
     const on = pref === 'on' && perm === 'granted';
     row.querySelectorAll('[data-noti]').forEach(b => b.classList.toggle('on', pref !== null && (b.dataset.noti === 'on') === on));
     if (hint) hint.textContent = perm === 'denied'
@@ -5248,6 +5262,18 @@
     const lines = [];
     const add = (k, v) => { lines.push(`${k}: ${v}`); out.textContent = lines.join('\n'); };
     out.hidden = false;
+    if (SM_ANDROID) {
+      let av = '';
+      try { av = window.StudyMateAndroid.getAppVersion(); } catch (e) {}
+      add('앱 버전', 'v' + APP_VERSION + ' · Android 앱 ' + av);
+      add('실행', '안드로이드 앱 (네이티브 알림·플로팅)');
+      add('알림 권한', androidHasNoti() ? '허용됨' : '아직 허용 안 됨 — [켬]을 누르면 권한 창이 떠요');
+      add('다른 앱 위에 표시', androidHasOverlay() ? '허용됨' : '아직 허용 안 됨 — 설정 → 다른 앱 위에 띄우기 → [권한 열기]');
+      add('미니 타이머 설정', androidFloatPref() === 'on' ? '켬' : androidFloatPref() === 'off' ? '끔' : '아직 안 고름');
+      add('지금 상태', S.timer.running ? '공부 중 — 알림·플로팅은 앱이 직접 띄워요' : '쉬는 중');
+      add('결론', '브라우저 알림 동의 창은 뜨지 않아요 — 위 권한만 허용되면 돼요');
+      return;
+    }
     add('앱 버전', 'v' + APP_VERSION);
     let standalone = false;
     try { standalone = window.matchMedia('(display-mode: standalone)').matches || !!navigator.standalone; } catch (e) {}
@@ -5288,22 +5314,169 @@
 
   /* 처음 시작을 누를 때 한 번 묻는다 */
   function maybeAskNoti() {
-    if (!notiSupported() || notiPref() !== null || Notification.permission === 'denied') return;
+    if (!notiSupported() || notiPref() !== null || notiPerm() === 'denied') return;
     const box = $('askNoti');
     if (box) box.hidden = false;
   }
+  /* ─────────────── 안드로이드 앱(APK) 브릿지 (2026-12-26) ───────────────
+     window.StudyMateAndroid 가 있는 APK 안에서만 돈다 — 일반 웹·PC 앱에서는 아무 것도 하지 않는다.
+     - 상단 알림창: 네이티브 서비스가 맡는다 (브라우저 알림 동의 창 없음)
+     - 다른 앱 위 미니 타이머: 설정의 [다른 앱 위에 띄우기] 토글 + 알림창 버튼
+     - 1초마다 상태(JSON)를 네이티브에 넘겨 알림·플로팅 숫자를 실제 타이머와 맞춘다 */
+  const ANDROID_FLOAT_KEY = 'studymate.android.float.v1';
+  let smLastSig = '', smLastPush = 0, smLastTheme = '';
+  function androidFloatPref() { try { return localStorage.getItem(ANDROID_FLOAT_KEY); } catch (e) { return null; } }
+  function setAndroidFloatPref(v) { try { localStorage.setItem(ANDROID_FLOAT_KEY, v); } catch (e) {} }
+  const androidFloating = () => SM_ANDROID && androidFloatPref() === 'on';
+  function androidHasOverlay() { try { return !!window.StudyMateAndroid.hasOverlayPermission(); } catch (e) { return false; } }
+  function androidHasNoti() { try { return !!window.StudyMateAndroid.hasNotificationPermission(); } catch (e) { return false; } }
+  function androidStateObj() {
+    const d = today();
+    const sid = activeSubjectId();
+    const subj = sid === SUBJECT_ALL ? '자유공부' : ((subjectById(sid) || {}).name || '공부');
+    const p = pomoOn() ? pomoState() : null;
+    const running = !!S.timer.running;
+    return {
+      running: running,
+      pomo: !!p,
+      phase: p ? p.phase : '',
+      subject: subj,
+      todaySeconds: Math.floor(Number(d.seconds) || 0),
+      earned: Math.floor(Number(d.earned) || 0),
+      startAt: Number(S.timer.runningChangedAt) || 0,
+      stateAt: Date.now(),
+      notiOn: !!(notiPref() === 'on' && androidHasNoti()),
+      floating: androidFloating(),
+      theme: S.settings.theme === 'dark' ? 'dark' : 'light',
+      pomoLeft: p ? Math.max(0, Math.round(Number(p.left) || 0)) : 0,
+      pomoTotal: p ? Math.round(pomoPhaseSec(p.phase)) : 0
+    };
+  }
+  /* 타이머 상태를 네이티브로 넘긴다 — 바뀐 게 없고 쉬는 중이면 건너뛴다 */
+  function androidPushState(nowMs, force) {
+    if (!SM_ANDROID) return;
+    try {
+      const s = androidStateObj();
+      const sig = [s.running, s.phase, s.subject, s.todaySeconds, s.earned, s.startAt, s.notiOn, s.floating, s.theme, s.pomoLeft].join('|');
+      const now = Number(nowMs) || Date.now();
+      if (!force && sig === smLastSig && (!s.running || now - smLastPush < 5000)) return;
+      smLastSig = sig; smLastPush = now;
+      if (s.theme !== smLastTheme) { smLastTheme = s.theme; try { window.StudyMateAndroid.setTheme(s.theme); } catch (e) {} }
+      window.StudyMateAndroid.updateStudyState(JSON.stringify(s));
+    } catch (e) {}
+  }
+  /* 앱의 '켬' → 안드로이드 알림 권한 창을 띄우고, [허용]을 고르면 켜진다 (브라우저 동의 창 없음) */
+  async function enableAndroidNoti() {
+    if (!androidHasNoti()) {
+      try { window.StudyMateAndroid.requestNotificationPermission(); } catch (e) {}
+      const ok = await new Promise((resolve) => {
+        let n = 0;
+        const t = setInterval(() => {
+          n += 1;
+          if (androidHasNoti()) { clearInterval(t); resolve(true); }
+          else if (n >= 60) { clearInterval(t); resolve(false); }
+        }, 250);
+      });
+      if (!ok) {
+        setNotiPref('off');
+        renderNotiSeg();
+        toast('알림 권한이 허용되지 않았어요 · 폰 설정 → 애플리케이션 → 공부메이트 → 알림을 켜 주세요');
+        return false;
+      }
+    }
+    setNotiPref('on');
+    showAllowHelp(false);
+    renderNotiSeg();
+    androidPushState(0, true);
+    toast(S.timer.running ? '알림을 켰어요 · 공부하는 동안 알림창에 오늘 시간이 떠요' : '알림을 켰어요 · 공부를 시작하면 알림창에 오늘 시간이 떠요');
+    return true;
+  }
+  function renderFloatSeg() {
+    if (!SM_ANDROID) return;
+    const row = $('floatRow');
+    if (!row) return;
+    const pref = androidFloatPref();
+    row.querySelectorAll('[data-float]').forEach(b => b.classList.toggle('on', pref !== null && (b.dataset.float === 'on') === (pref === 'on')));
+    const hint = $('floatHint');
+    const perm = androidHasOverlay();
+    const on = pref === 'on';
+    if (hint) {
+      hint.hidden = false;
+      hint.textContent = !on
+        ? '켜면 공부하는 동안 다른 앱 위에 작은 미니 타이머가 떠 있어요.'
+        : perm
+          ? '켬 — 공부를 시작하면 다른 앱 위에 미니 타이머가 떠요. 알림창의 [미니 타이머 끄기]로도 끌 수 있어요.'
+          : '아직 「다른 앱 위에 표시」 권한이 없어요. 아래 버튼으로 권한을 허용하고 돌아오면 바로 떠요.';
+    }
+    const btn = $('floatPermBtn');
+    if (btn) btn.hidden = perm;
+  }
+  function bindAndroid() {
+    if (!SM_ANDROID) return;
+    document.documentElement.classList.add('is-android');
+    /* 네이티브에 남아 있는 설정과 맞춘다 (알림창 버튼·미니 타이머 ×로 껐을 때) */
+    try {
+      const np = window.StudyMateAndroid.getFloatingPref();
+      if ((np === 'on' || np === 'off') && androidFloatPref() !== np) setAndroidFloatPref(np);
+    } catch (e) {}
+    const row = $('floatRow');
+    if (row) row.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-float]');
+      if (!b) return;
+      if (b.dataset.float === 'on') {
+        setAndroidFloatPref('on');
+        if (!androidHasOverlay()) {
+          try { window.StudyMateAndroid.requestOverlayPermission(); } catch (err) {}
+          toast('「다른 앱 위에 표시」를 허용하고 돌아와 주세요');
+        } else {
+          toast(S.timer.running ? '다른 앱 위에 띄우기를 켰어요' : '다른 앱 위에 띄우기를 켰어요 · 공부를 시작하면 떠요');
+        }
+      } else {
+        setAndroidFloatPref('off');
+        toast('다른 앱 위에 띄우기를 껐어요');
+      }
+      renderFloatSeg();
+      androidPushState(0, true);
+    });
+    if ($('floatPermBtn')) $('floatPermBtn').addEventListener('click', () => {
+      try { window.StudyMateAndroid.requestOverlayPermission(); } catch (e) {}
+    });
+    /* 네이티브 → 웹: 알림창 버튼·미니 타이머 ×·길게 누르기로 켜고 끌 때 */
+    window.__smAndroidFloating = function (on) {
+      setAndroidFloatPref(on ? 'on' : 'off');
+      renderFloatSeg();
+      androidPushState(0, true);
+    };
+    /* 앱으로 돌아올 때마다(권한 허용 뒤 포함) 권한·설정을 다시 읽는다 */
+    window.__smAndroidRefresh = function () {
+      renderFloatSeg();
+      renderNotiSeg();
+      androidPushState(0, true);
+    };
+    /* 뒤로가기: 열린 시트가 있으면 닫는다 (없으면 앱을 뒤로 보낸다) */
+    window.__smHandleBack = function () {
+      try { if (sheetsOpen()) { closeSheets(); return true; } } catch (e) {}
+      return false;
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') androidPushState(0, true);
+      else { renderFloatSeg(); renderNotiSeg(); androidPushState(0, true); }
+    });
+    renderFloatSeg();
+  }
+
   function bindNoti() {
     if ($('notiAllowBtn')) $('notiAllowBtn').addEventListener('click', (e) => { e.preventDefault(); openAllowInBrowser(); });
     /* 브라우저 탭에서 ?allowNoti=1 로 열렸으면: 허용 안내 창을 바로 띄운다 (버튼을 눌러야 허용 창이 뜬다) */
     try {
-      if (new URLSearchParams(location.search).get('allowNoti') === '1' && notiSupported() && Notification.permission !== 'granted') {
+      if (!SM_ANDROID && new URLSearchParams(location.search).get('allowNoti') === '1' && notiSupported() && Notification.permission !== 'granted') {
         const box = $('askNoti');
         if (box) {
           const t = box.querySelector('#askNotiTitle'); if (t) t.textContent = '여기서 알림을 허용해 주세요';
           box.hidden = false;
         }
       }
-      if (new URLSearchParams(location.search).get('allowNoti') === '1' && notiSupported() && Notification.permission === 'granted') {
+      if (!SM_ANDROID && new URLSearchParams(location.search).get('allowNoti') === '1' && notiSupported() && Notification.permission === 'granted') {
         setNotiPref('on');
         setTimeout(() => toast('알림이 허용돼 있어요 · 홈 화면의 공부메이트 앱으로 돌아가면 돼요'), 600);
       }
@@ -5569,6 +5742,7 @@
 
   function bugRuntime() {
     if (window.studymate) return 'electron-win';
+    if (SM_ANDROID) return 'android';
     try { if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return 'pwa'; } catch (e) {}
     return 'web';
   }
@@ -6313,6 +6487,7 @@
   const inStandalone = () => {
     try {
       if (window.studymate) return true;   // PC 앱(.exe)은 이미 설치형
+      if (SM_ANDROID) return true;          // 안드로이드 APK 앱도 설치형 — 웹 설치 배너를 띄우지 않는다
       if (window.matchMedia('(display-mode: standalone)').matches) return true;
       if (window.navigator.standalone === true) return true;
     } catch (e) {}
@@ -8709,6 +8884,7 @@
        웹에서, 웹 전용(앱 설치·알림)은 PC에서 보이지 않는다 (v1.5.1) */
     document.documentElement.classList.toggle('is-desktop', isDesktopApp);
     document.documentElement.classList.toggle('is-web', !isDesktopApp);
+    document.documentElement.classList.toggle('is-android', SM_ANDROID);
     applyFontPreset();
     loadSyncCfg();
     await loadDesktopSyncCfg();
