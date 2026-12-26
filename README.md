@@ -106,6 +106,7 @@ python3 tools/build_single.py   # 인터넷 없이 열리는 단일 HTML 생성
 - `tools/test-quotes.mjs` — 공부 명언 366선·366일 무중복 순환 검수 (`node tools/test-quotes.mjs`)
 - `tools/test-alerts-sync.mjs` — v1.6.2 알림 동기화 합치기 검수 (두 기기 알림 합치기·updatedAt 최신 우선·지운 알림 되살아남 방지·구버전 호환·90일 지움 기록 정리)
 - `tools/qa-v162-local.py` — v1.6.2 검수 (다섯 칸 접기/펼치기·한 줄 요약·새로고침 유지, 알림 추가/수정/체크/삭제, 말풍선 발동·중복 방지·닫기·다음 대기, 매일/한 번 다음 날 재발동, PC·폰·다크 화면, 타이머·포모도로·모드·7시 경계 회귀, 콘솔 오류 0)
+- `tools/qa-android-hooks.py` — 공부메이트 Android APK 브릿지 훅 검수 (APK 안에서만 보이는 '다른 앱 위에 미니 타이머' 설정·권한 요청·1초 상태 전송·뒤로가기 훅 달기·일반 웹 무변화, 콘솔 오류 0)
 - `.github/workflows/build-windows.yml` — `windows-latest`에서 portable·설치 exe 빌드 (태그 `v*` 푸시 시 릴리스 첨부)
 - `tools/qa-v1423-local.py` — v1.4.23 검수 (기본 캐릭터 7종: 칸 이름·썸네일 로드(256×256)·하나씩 골라 히어로/미니/미리보기 전환·투명 PNG 여부·새로고침 뒤 유지·예전 `husky` 저장값 전환·다크 테마·콘솔 오류 0)
 - `tools/prep-char-asset.py` — (개발용) 흰 바탕 캐릭터 그림을 v1.4.21 의 배경 지우기와 같은 방식으로 투명 PNG(256×256)로 다듬는 도우미
