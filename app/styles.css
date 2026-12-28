@@ -538,6 +538,60 @@ html[data-theme="dark"] .cell.has.lv3 .time,html[data-theme="dark"] .cell.has.lv
 }
 #ddMemo:focus{border-top-color:var(--accent)}
 
+/* ── 연간 보기 (v1.6.4) — 캘린더 탭 월 | 년 전환 · 1~12월 세로 막대그래프 ── */
+#calMonthView[hidden],#calYearView[hidden]{display:none !important}
+.cal-toprow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.seg.cal-viewseg{padding:1.5px;border-radius:8px;gap:2px;flex:0 0 auto}
+.seg.cal-viewseg button{font-size:9px;padding:3px 11px;border-radius:6px;letter-spacing:-.01em;white-space:nowrap;line-height:1.35}
+.seg.cal-viewseg button.on{font-weight:700}
+.cal-viewhint{font-size:8.5px;color:var(--mute);letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.yr-sums{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:5px 0 8px}
+.yr-sum{min-width:0;padding:7px 4px 6px;border-radius:11px;background:var(--card);border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:2px}
+.yr-sum span{font-size:8px;color:var(--mute);letter-spacing:-.01em;white-space:nowrap}
+.yr-sum b{font-size:11px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.yr-bar-top{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:2px}
+.seg.cal-metricseg{padding:1.5px;border-radius:8px;gap:2px;flex:0 0 auto}
+.seg.cal-metricseg button{font-size:9px;padding:3px 11px;border-radius:6px;letter-spacing:-.01em;white-space:nowrap;line-height:1.35}
+.seg.cal-metricseg button.on{font-weight:700}
+.yr-pdf-btn{flex:0 0 auto;font-size:8.5px;font-weight:700;color:var(--accent-deep);background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 38%,transparent);border-radius:99px;padding:4px 10px;white-space:nowrap;letter-spacing:-.01em}
+.yr-pdf-btn:hover{background:color-mix(in srgb,var(--accent) 24%,transparent)}
+.yr-chart{margin-top:8px;padding:12px 9px 7px;border-radius:13px;background:var(--card);border:1px solid var(--line)}
+.yr-plot{display:grid;grid-template-columns:44px 1fr;grid-template-rows:158px 15px;column-gap:3px}
+.yr-yaxis{grid-column:1;grid-row:1;position:relative}
+.yr-yaxis span{position:absolute;right:0;transform:translateY(50%);font-size:8px;line-height:1;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.yr-grid{grid-column:2;grid-row:1;position:relative;pointer-events:none}
+.yr-gline{position:absolute;left:0;right:0;height:1px;background:var(--line)}
+.yr-gline.base{background:var(--line2)}
+.yr-bars{grid-column:2;grid-row:1 / span 2;position:relative;z-index:1;display:grid;grid-template-columns:repeat(12,1fr);grid-template-rows:158px 15px;gap:0 3px}
+.yr-col{grid-row:1 / span 2;display:flex;flex-direction:column;align-items:center;min-width:0;padding:0;border-radius:6px;cursor:pointer}
+.yr-col:focus-visible{outline:1.5px solid var(--accent-deep);outline-offset:1px}
+.yr-track{flex:1 1 auto;width:100%;display:flex;align-items:flex-end;justify-content:center;min-height:0}
+.yr-fill{display:block;width:100%;max-width:24px;min-height:5px;border-radius:7px 7px 4px 4px;
+  background:color-mix(in srgb,var(--accent) 55%,var(--card));
+  transition:height .35s cubic-bezier(.3,.9,.3,1),background .2s}
+.yr-col:hover .yr-fill{background:color-mix(in srgb,var(--accent) 80%,var(--card))}
+.yr-col.yr-on .yr-fill{background:linear-gradient(180deg,var(--accent) 0%,color-mix(in srgb,var(--accent) 72%,var(--accent-deep)) 100%);
+  box-shadow:0 2px 7px color-mix(in srgb,var(--accent) 38%,transparent)}
+.yr-col.yr-on:hover .yr-fill{background:linear-gradient(180deg,var(--accent) 0%,color-mix(in srgb,var(--accent) 78%,var(--accent-deep)) 100%)}
+.yr-col.zero .yr-fill{height:3px !important;min-height:3px;border-radius:3px;background:var(--line2);box-shadow:none}
+.yr-col.zero.yr-on .yr-fill{background:color-mix(in srgb,var(--accent) 62%,var(--line2))}
+.yr-mnum{margin-top:4px;font-size:8.5px;line-height:1;color:var(--mute);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.yr-col.yr-on .yr-mnum{color:var(--accent-deep);font-weight:800}
+.yr-detail{margin-top:8px;padding:8px 10px;border-radius:12px;background:var(--card);border:1px solid var(--line)}
+.yr-dhead b{font-size:10.5px;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.yr-days{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:3px}
+.yr-days[hidden]{display:none !important}
+.yr-day{display:flex;align-items:baseline;gap:6px;width:100%;padding:7px 9px;border-radius:9px;background:var(--card2);border:1px solid var(--line);
+  font-size:9.5px;color:var(--ink);font-variant-numeric:tabular-nums;text-align:left}
+.yr-day:hover{border-color:var(--accent);background:var(--accent-soft)}
+.yr-day b{font-weight:700;min-width:72px;white-space:nowrap}
+.yr-day b i{font-style:normal;font-weight:400;color:var(--mute)}
+.yr-day span{flex:1 1 auto;text-align:right;color:var(--ink2);white-space:nowrap}
+.yr-day em{font-style:normal;font-weight:700;color:var(--accent-deep);min-width:58px;text-align:right;white-space:nowrap}
+.yr-empty{margin:6px 0 1px;font-size:9.5px;color:var(--mute);text-align:center;letter-spacing:-.01em}
+.yr-empty[hidden]{display:none !important}
+#yrNote{margin-top:8px}
+
 /* quick add */
 .quick{display:flex;gap:6px;margin-bottom:8px;-webkit-app-region:no-drag}
 .quick input{flex:1;height:34px;border-radius:11px;border:1px solid var(--line2);background:var(--card);padding:0 11px;font-size:10.5px;-webkit-app-region:no-drag;user-select:text;pointer-events:auto}
@@ -2255,4 +2309,27 @@ html[data-theme="dark"] .bubble{box-shadow:0 14px 30px rgba(0,0,0,.52), 0 2px 6p
   .bub-time{font-size:11px}
   .bub-msg{font-size:13px}
   .bub-close{height:38px;padding:0 14px;font-size:12px;border-radius:11px}
+}
+
+/* ── 연간 보기 모바일(손가락 터치) (v1.6.4) ── */
+@media (max-width: 520px) and (pointer: coarse){
+  .seg.cal-viewseg button{font-size:11px;padding:6px 15px;border-radius:8px}
+  .seg.cal-metricseg button{font-size:11px;padding:6px 15px;border-radius:8px}
+  .cal-viewhint{font-size:10px}
+  .cal-toprow{margin-bottom:6px}
+  .yr-sums{gap:6px;margin:6px 0 9px}
+  .yr-sum{padding:9px 5px 8px}
+  .yr-sum span{font-size:9.5px}
+  .yr-sum b{font-size:13px}
+  .yr-plot{grid-template-columns:48px 1fr;grid-template-rows:176px 18px}
+  .yr-yaxis span{font-size:9px}
+  .yr-bars{grid-template-rows:176px 18px}
+  .yr-mnum{font-size:10.5px}
+  .yr-pdf-btn{font-size:10px;padding:6px 12px}
+  .yr-dhead b{font-size:12px}
+  .yr-day{font-size:11.5px;padding:9px 10px}
+  .yr-day b{min-width:78px}
+  .yr-day em{min-width:64px}
+  .yr-empty{font-size:11px}
+  #yrNote{font-size:10px}
 }

@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.6.3';
+  const APP_VERSION = '1.6.4';
   window.STUDYMATE_VERSION = APP_VERSION;
   /* 안드로이드 APK 앱 브릿지 (2026-12-26) — window.StudyMateAndroid 가 있는 APK 안에서만 true.
      일반 브라우저·PC(.exe)에는 이 객체가 없으므로 아래 안드로이드 훅은 하나도 동작하지 않는다. */
@@ -1238,6 +1238,11 @@
 
   let S = DEFAULT();
   let viewY, viewM, selectedKey;
+  /* v1.6.4 — 캘린더 탭 보기: 'month' 월간 달력 | 'year' 연간 그래프 */
+  let calView = 'month';
+  let yearViewY = 0;        // 연간 보기에서 보고 있는 해 (0 이면 아직 안 열림)
+  let yearSelMonth = 0;     // 연간 보기에서 고른 달 (1~12)
+  let yearMetric = 'time';  // 연간 그래프 기준: 'time' 시간 | 'money' 금액
   let openSession = '';      // 지금 펼쳐 둔 공부기록(달력 아래 플래너) — 없으면 ''
   let currentStudyKey = null;
   let currentCalKey = null;      // 달력이 보여 주는 '공부일' (자정~경계 시각에는 전날)
@@ -3287,6 +3292,8 @@
 
   /* ─────────────── 캘린더 ─────────────── */
   function renderCalendar() {
+    /* v1.6.4 — 연간 보기 중에는 연간 그래프를 다시 그린다 (월간 달력은 숨겨 둔 채 그대로) */
+    if (calView === 'year') { renderYearView(); return; }
     const y = viewY, m = viewM;
     $('calTitle').textContent = `${y}. ${pad(m + 1)}`;
     let sum = 0;
@@ -3348,6 +3355,207 @@
     const h = Math.floor(mins / 60), m = mins % 60;
     if (h === 0) return `${m}분`;
     return m ? `${h}시간${m}분` : `${h}시간`;
+  }
+
+  /* ─────────────── 연간 보기 (v1.6.4) ───────────────
+     캘린더 탭의 `년` 보기 — 1~12월 세로 막대그래프(시간/금액)와 고른 달의 날짜별 내역.
+     집계는 v1.6.3 buildYearlyReportBody() 와 같은 기준: 모든 학기의 t.days 를 날짜별로 합치고(초·금액),
+     1분 이상 공부한 날만 '공부한 날'과 날짜별 내역에 넣는다. */
+  function yearOverview(year) {
+    const months = [];
+    for (let m = 1; m <= 12; m++) months.push({ m, ym: `${year}-${pad(m)}`, seconds: 0, earned: 0, dayCount: 0, days: [] });
+    const byKey = {};
+    const ys = String(year);
+    termList().forEach(t => {
+      const days = (t && t.days) || {};
+      Object.keys(days).forEach(k => {
+        if (k.slice(0, 4) !== ys) return;
+        const mm = Number(k.slice(5, 7));
+        if (!(mm >= 1 && mm <= 12)) return;
+        const d = days[k] || {};
+        const o = byKey[k] || (byKey[k] = { key: k, seconds: 0, earned: 0 });
+        o.seconds += Number(d.seconds) || 0;
+        o.earned += Number(d.earned) || 0;
+      });
+    });
+    Object.keys(byKey).sort().forEach(k => {
+      const d = byKey[k];
+      const mo = months[Number(k.slice(5, 7)) - 1];
+      mo.seconds += d.seconds;
+      mo.earned += d.earned;
+      if (d.seconds >= 60) { mo.dayCount++; mo.days.push(d); }
+    });
+    return {
+      year, months,
+      totalSeconds: months.reduce((n, mo) => n + mo.seconds, 0),
+      totalEarned: months.reduce((n, mo) => n + mo.earned, 0),
+      totalDays: months.reduce((n, mo) => n + mo.dayCount, 0)
+    };
+  }
+  const curStudyYM = () => {
+    const k = studyKey();
+    return { y: Number(k.slice(0, 4)), m: Number(k.slice(5, 7)) };
+  };
+  /* 다른 해로 넘어가면 기록이 있는 가장 최근 달, 없으면 1월 (올해는 지금 공부월) */
+  function yearDefaultMonth(year) {
+    const c = curStudyYM();
+    if (year === c.y) return c.m;
+    const ov = yearOverview(year);
+    for (let m = 12; m >= 1; m--) if (ov.months[m - 1].seconds > 0 || ov.months[m - 1].dayCount > 0) return m;
+    return 1;
+  }
+  /* 연간용 시간 표기 — 1분 미만은 '1분 미만', 0 은 '0분' (연간 리포트와 같은 기준) */
+  function fmtYearDur(sec) {
+    const s = Math.max(0, Number(sec) || 0);
+    if (s < 1) return '0분';
+    if (s < 60) return '1분 미만';
+    return fmtDur(s);
+  }
+  const YR_TIME_STEPS = [5, 10, 30, 60, 120, 240, 360, 480, 720, 960, 1440, 1920, 2880, 4320, 5760, 7200, 8640, 11520, 14400, 17280, 21600, 28800];
+  const YR_MONEY_STEPS = [1000, 2000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000, 20000000, 50000000, 100000000];
+  function yrTickLabel(metric, v, top) {
+    if (metric === 'money') {
+      const w = Math.round(v);
+      if (w <= 0) return '₩0';
+      if (w >= 10000) {
+        const man = w / 10000;
+        return '₩' + (Math.abs(man - Math.round(man)) < 0.05 ? String(Math.round(man)) : man.toFixed(1).replace(/\.0$/, '')) + '만';
+      }
+      return '₩' + w.toLocaleString('ko-KR');
+    }
+    const mins = Math.round(v);
+    if (mins <= 0) return '0분';
+    /* 2시간 이하 눈금은 분 단위(0분·30분·60분·120분)로 짧게, 그 위는 시간 단위로 */
+    if ((Number(top) || 0) <= 120) return `${mins}분`;
+    const h = Math.floor(mins / 60), m = mins % 60;
+    if (!h) return `${mins}분`;
+    return m ? `${h}시간 ${m}분` : `${h}시간`;
+  }
+  /* 세로축 눈금 — 0 부터 최댓값을 덮는 '보기 좋은' 간격 (간격 × 2~4칸) */
+  function yearAxis(metric, maxSeconds, maxEarned) {
+    let step, n;
+    if (metric === 'money') {
+      if (!(maxEarned > 0)) { step = 10000; n = 3; }           // ₩0 · ₩1만 · ₩2만 · ₩3만
+      else {
+        step = YR_MONEY_STEPS[YR_MONEY_STEPS.length - 1];
+        for (const s of YR_MONEY_STEPS) { if (Math.ceil(maxEarned / s) <= 4) { step = s; break; } }
+        n = Math.max(2, Math.ceil(maxEarned / step));
+      }
+    } else {
+      const maxMin = Math.max(0, Number(maxSeconds) || 0) / 60;
+      if (!(maxMin > 0)) { step = 60; n = 2; }                 // 0분 · 1시간 · 2시간
+      else {
+        step = YR_TIME_STEPS[YR_TIME_STEPS.length - 1];
+        for (const s of YR_TIME_STEPS) { if (Math.ceil(maxMin / s) <= 4) { step = s; break; } }
+        n = Math.max(2, Math.ceil(maxMin / step));
+      }
+    }
+    const top = step * n;
+    const ticks = [];
+    for (let i = 0; i <= n; i++) ticks.push(i * step);
+    return { top, ticks };
+  }
+  function renderYearView() {
+    if (!$('calYearView')) return;
+    const cur = curStudyYM();
+    if (!yearViewY) { yearViewY = cur.y; yearSelMonth = cur.m; }
+    if (!(yearSelMonth >= 1 && yearSelMonth <= 12)) yearSelMonth = cur.m;
+    const ov = yearOverview(yearViewY);
+
+    $('yrTitle').textContent = `${yearViewY}년`;
+    $('yrSub').textContent = yearViewY === cur.y ? '올해 1~12월' : (ov.totalSeconds > 0 ? '1~12월 기록' : '기록 없음');
+    $('yrSumTime').textContent = fmtYearDur(ov.totalSeconds);
+    $('yrSumMoney').textContent = won(ov.totalEarned);
+    $('yrSumDays').textContent = `${ov.totalDays}일`;
+
+    [...$('yrMetricSeg').querySelectorAll('[data-yr-metric]')].forEach(b => {
+      const on = b.dataset.yrMetric === yearMetric;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+
+    const maxSec = Math.max(0, ...ov.months.map(mo => mo.seconds));
+    const maxEarn = Math.max(0, ...ov.months.map(mo => mo.earned));
+    const axis = yearAxis(yearMetric, maxSec, maxEarn);
+    const money = yearMetric === 'money';
+
+    let ticks = '', lines = '';
+    axis.ticks.forEach(v => {
+      const pct = axis.top > 0 ? (v / axis.top) * 100 : 0;
+      ticks += `<span style="bottom:${pct.toFixed(2)}%">${escapeHTML(yrTickLabel(yearMetric, v, axis.top))}</span>`;
+      lines += `<i class="yr-gline${v === 0 ? ' base' : ''}" style="bottom:${pct.toFixed(2)}%"></i>`;
+    });
+    const cols = ov.months.map(mo => {
+      const val = money ? mo.earned : mo.seconds;
+      const zero = !(val > 0);
+      /* 축(top·눈금)은 금액=원, 시간=분 단위 — 막대 값도 같은 단위로 맞춘다 */
+      const v = money ? val : (val / 60);
+      const pct = (zero || !(axis.top > 0)) ? 0 : Math.min(100, (v / axis.top) * 100);
+      const sel = mo.m === yearSelMonth;
+      const lbl = `${mo.m}월: ${fmtYearDur(mo.seconds)} · ${won(mo.earned)}`;
+      return `<button type="button" class="yr-col${sel ? ' yr-on' : ''}${zero ? ' zero' : ''}" data-yr-month="${mo.m}"` +
+        ` aria-label="${escapeAttr(lbl)}" aria-pressed="${sel ? 'true' : 'false'}" title="${escapeAttr(lbl)}">` +
+        `<span class="yr-track"><i class="yr-fill" style="height:${zero ? 0 : Math.max(2, pct).toFixed(1)}%"></i></span>` +
+        `<span class="yr-mnum">${mo.m}</span></button>`;
+    }).join('');
+
+    const chart = $('yrChart');
+    chart.setAttribute('aria-label', `${yearViewY}년 1~12월 월별 ${money ? '모인 금액' : '공부 시간'} 막대그래프`);
+    chart.innerHTML = `<div class="yr-plot">` +
+      `<div class="yr-yaxis" aria-hidden="true">${ticks}</div>` +
+      `<div class="yr-grid" aria-hidden="true">${lines}</div>` +
+      `<div class="yr-bars" role="group" aria-label="${yearViewY}년 1~12월">${cols}</div>` +
+      `</div>`;
+
+    const mo = ov.months[yearSelMonth - 1];
+    $('yrMonthHead').textContent = `${mo.m}월 · ${fmtYearDur(mo.seconds)} · ${won(mo.earned)} · ${mo.dayCount}일`;
+    const list = $('yrDayList');
+    if (mo.days.length) {
+      list.hidden = false;
+      $('yrEmpty').hidden = true;
+      list.innerHTML = mo.days.map(d => {
+        const wd = WEEKDAYS[new Date(d.key + 'T12:00:00').getDay()];
+        return `<li><button type="button" class="yr-day" data-yr-day="${d.key}" title="달력에서 이 날 보기">` +
+          `<b>${d.key.slice(5)} <i>(${wd})</i></b><span>${fmtYearDur(d.seconds)}</span><em>${won(d.earned)}</em></button></li>`;
+      }).join('');
+    } else {
+      list.hidden = true;
+      list.innerHTML = '';
+      $('yrEmpty').hidden = false;
+    }
+    if (typeof updatePanelSum === 'function') updatePanelSum();
+  }
+  /* 월 | 년 보기 전환 */
+  function setCalView(v) {
+    const next = v === 'year' ? 'year' : 'month';
+    calView = next;
+    const seg = $('calViewSeg');
+    if (seg) [...seg.querySelectorAll('[data-cal-view]')].forEach(b => {
+      const on = b.dataset.calView === next;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    const mv = $('calMonthView'), yv = $('calYearView');
+    if (mv) mv.hidden = next !== 'month';
+    if (yv) yv.hidden = next !== 'year';
+    const hint = $('calViewHint');
+    if (hint) hint.textContent = next === 'year' ? '연간 그래프 · 날짜별 내역' : '월간 달력 · 플래너';
+    if (next === 'year') {
+      if (!yearViewY) { const c = curStudyYM(); yearViewY = c.y; yearSelMonth = c.m; }
+      renderYearView();
+    } else {
+      renderCalendar();
+    }
+    if (typeof updatePanelSum === 'function') updatePanelSum();
+  }
+  /* 연간 보기에서 날짜를 누르면 월간 달력으로 넘어가 그 날을 고른다 */
+  function openDayFromYear(key) {
+    const [y, m] = key.split('-').map(Number);
+    if (!(y > 0) || !(m >= 1 && m <= 12)) return;
+    viewY = y; viewM = m - 1; selectedKey = key;
+    setCalView('month');
+    const dd = document.querySelector('#panel-cal .day-detail');
+    if (dd && dd.scrollIntoView) { try { dd.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
   }
 
   /* ── 기록 한 줄 · 고치기 상자 (v1.5.4)
@@ -3990,6 +4198,45 @@
       const [y, m] = selectedKey.split('-').map(Number);
       viewY = y; viewM = m - 1;
       renderCalendar();
+    });
+    /* v1.6.4 — 캘린더 월 | 년 보기 전환 · 연간 그래프 */
+    if ($('calViewSeg')) $('calViewSeg').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-cal-view]');
+      if (!b) return;
+      setCalView(b.dataset.calView);
+    });
+    if ($('yrPrev')) $('yrPrev').addEventListener('click', () => {
+      yearViewY -= 1;
+      yearSelMonth = yearDefaultMonth(yearViewY);
+      renderYearView();
+    });
+    if ($('yrNext')) $('yrNext').addEventListener('click', () => {
+      yearViewY += 1;
+      yearSelMonth = yearDefaultMonth(yearViewY);
+      renderYearView();
+    });
+    if ($('yrChart')) $('yrChart').addEventListener('click', (e) => {
+      const col = e.target.closest('[data-yr-month]');
+      if (!col) return;
+      yearSelMonth = Number(col.dataset.yrMonth) || yearSelMonth;
+      renderYearView();
+    });
+    if ($('yrMetricSeg')) $('yrMetricSeg').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-yr-metric]');
+      if (!b) return;
+      const next = b.dataset.yrMetric === 'money' ? 'money' : 'time';
+      if (yearMetric === next) return;
+      yearMetric = next;
+      renderYearView();
+    });
+    if ($('yrDayList')) $('yrDayList').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-yr-day]');
+      if (!b) return;
+      openDayFromYear(b.dataset.yrDay);
+    });
+    if ($('yrPdfBtn')) $('yrPdfBtn').addEventListener('click', () => {
+      if (!yearViewY) { const c = curStudyYM(); yearViewY = c.y; }
+      exportReport('year', yearViewY);
     });
     $('ddAddForm').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -4765,7 +5012,7 @@
   }
 
   /* ── PDF 리포트 ── */
-  function reportRange(kind) {
+  function reportRange(kind, yearOpt) {
     const base = new Date(studyKey() + 'T12:00:00');
     let from, to, title;
     let yearly = false, year = 0;
@@ -4775,8 +5022,12 @@
       to = new Date(from); to.setDate(from.getDate() + 6);
       title = kind === 'week' ? '이번 주 공부 리포트' : '지난 주 공부 리포트';
     } else if (kind === 'year' || kind === 'lastyear') {
-      /* v1.6.3 — 1년치: 1월 1일 ~ 12월 31일 (공부일 기준 해) */
-      year = base.getFullYear() - (kind === 'lastyear' ? 1 : 0);
+      /* v1.6.3 — 1년치: 1월 1일 ~ 12월 31일 (공부일 기준 해)
+         v1.6.4 — 연간 보기에서 보고 있는 해(yearOpt)를 넘기면 그 해로 */
+      const want = Number(yearOpt);
+      year = (kind === 'year' && yearOpt != null && Number.isFinite(want) && want >= 1900 && want <= 9999)
+        ? Math.round(want)
+        : base.getFullYear() - (kind === 'lastyear' ? 1 : 0);
       from = new Date(year, 0, 1, 12);
       to = new Date(year, 11, 31, 12);
       title = `${year}년 연간 공부 리포트`;
@@ -4931,8 +5182,8 @@
     return { html, best, brk };
   }
 
-  function buildReportHtml(kind, fit) {
-    const R = reportRange(kind);
+  function buildReportHtml(kind, fit, yearOpt) {
+    const R = reportRange(kind, yearOpt);
     const days = R.keys.map(k => Object.assign({ key: k }, dayAll(k)));
     const total = days.reduce((n, d) => n + d.seconds, 0);
     const earned = days.reduce((n, d) => n + d.earned, 0);
@@ -5154,15 +5405,15 @@ ${yrCss}
 <button class="print" onclick="window.print()">PDF로 저장</button>
 </body></html>`;
   }
-  async function exportReport(kind) {
-    const R = reportRange(kind);
+  async function exportReport(kind, yearOpt) {
+    const R = reportRange(kind, yearOpt);
     /* 먼저 지면 배율을 재고(숨은 창에서 A4 한 장에 맞게), 그 배율을 넣은 HTML 을 만든다.
        연간 리포트는 여러 장으로 이어지므로 축소하지 않는다 (v1.6.3) */
     let fit = null;
     if (!R.yearly) {
-      try { fit = await measureReportFit(buildReportHtml(kind, null)); } catch (e) { fit = null; }
+      try { fit = await measureReportFit(buildReportHtml(kind, null, yearOpt)); } catch (e) { fit = null; }
     }
-    const html = buildReportHtml(kind, fit);
+    const html = buildReportHtml(kind, fit, yearOpt);
     const name = `공부메이트-${R.yearly ? '연간' : (R.monthly ? '월간' : '주간')}리포트-${R.from}~${R.to}.pdf`;
     /* PC 앱: 바로 PDF 파일로 저장 */
     if (window.studymate && window.studymate.exportPdf) {
@@ -8968,7 +9219,11 @@ ${yrCss}
     const name = btn ? btn.textContent.trim() : '내용';
     let sum = '';
     if (activeTab === 'cal') {
-      sum = `${$('calTitle') ? $('calTitle').textContent : ''} · 오늘 ${fmtShort(today().seconds)} · ${$('calSum') ? $('calSum').textContent : ''}`;
+      if (calView === 'year' && $('calYearView') && !$('calYearView').hidden) {
+        sum = `${$('yrTitle') ? $('yrTitle').textContent : ''} · ${$('yrSumTime') ? $('yrSumTime').textContent : ''} · ${$('yrSumMoney') ? $('yrSumMoney').textContent : ''}`;
+      } else {
+        sum = `${$('calTitle') ? $('calTitle').textContent : ''} · 오늘 ${fmtShort(today().seconds)} · ${$('calSum') ? $('calSum').textContent : ''}`;
+      }
     } else if (activeTab === 'memo') {
       sum = `메모 ${(S.memos || []).length}개`;
     } else if (activeTab === 'subject') {

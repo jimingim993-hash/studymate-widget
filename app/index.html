@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-theme="light" data-mode="general" data-app-version="1.6.3">
+<html lang="ko" data-theme="light" data-mode="general" data-app-version="1.6.4">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" id="viewport" content="width=400, initial-scale=1, viewport-fit=cover">
@@ -233,25 +233,62 @@
       </button>
 
       <section class="panel on" id="panel-cal">
-        <div class="cal-head">
-          <button class="cbtn" id="calPrev">‹</button>
-          <div class="cal-title"><b id="calTitle">2026. 11</b><span class="sub" id="calSum">이번 달 ₩0</span></div>
-          <button class="cbtn" id="calNext">›</button>
+        <!-- v1.6.4 — 월 | 년 보기 전환 (기본: 월 = 기존 월간 달력) -->
+        <div class="cal-toprow">
+          <div class="seg cal-viewseg" id="calViewSeg" role="group" aria-label="캘린더 보기 방식">
+            <button type="button" data-cal-view="month" class="on" aria-pressed="true">월</button>
+            <button type="button" data-cal-view="year" aria-pressed="false">년</button>
+          </div>
+          <span class="cal-viewhint" id="calViewHint">월간 달력 · 플래너</span>
         </div>
-        <div class="cal-week"><span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span></div>
-        <div class="cal-grid" id="calGrid"></div>
-        <div class="day-detail">
-          <div class="dd-head"><b id="ddTitle">11월 30일 (월)</b><span id="ddStat">0분 · ₩0</span></div>
-          <div class="dd-subj" id="ddSubj"></div>
-          <div class="dd-sessions" id="ddSessions" hidden></div>
-          <div class="dd-events" id="ddEvents"></div>
-          <form class="dd-add" id="ddAddForm">
-            <input id="ddEventInput" maxlength="30" placeholder="일정 추가 (예: 기말 12/8)">
-            <button>추가</button>
-          </form>
-          <textarea id="ddMemo" rows="2" maxlength="120" placeholder="이 날의 한 줄 메모"></textarea>
+        <div id="calMonthView">
+          <div class="cal-head">
+            <button class="cbtn" id="calPrev">‹</button>
+            <div class="cal-title"><b id="calTitle">2026. 11</b><span class="sub" id="calSum">이번 달 ₩0</span></div>
+            <button class="cbtn" id="calNext">›</button>
+          </div>
+          <div class="cal-week"><span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span></div>
+          <div class="cal-grid" id="calGrid"></div>
+          <div class="day-detail">
+            <div class="dd-head"><b id="ddTitle">11월 30일 (월)</b><span id="ddStat">0분 · ₩0</span></div>
+            <div class="dd-subj" id="ddSubj"></div>
+            <div class="dd-sessions" id="ddSessions" hidden></div>
+            <div class="dd-events" id="ddEvents"></div>
+            <form class="dd-add" id="ddAddForm">
+              <input id="ddEventInput" maxlength="30" placeholder="일정 추가 (예: 기말 12/8)">
+              <button>추가</button>
+            </form>
+            <textarea id="ddMemo" rows="2" maxlength="120" placeholder="이 날의 한 줄 메모"></textarea>
+          </div>
+          <p class="note" id="calNote">하루 3시간을 채우면 ₩30,960 — 조금만 더!</p>
         </div>
-        <p class="note" id="calNote">하루 3시간을 채우면 ₩30,960 — 조금만 더!</p>
+        <!-- v1.6.4 — 연간 보기: 1~12월 막대그래프 + 고른 달의 날짜별 내역 -->
+        <div id="calYearView" hidden>
+          <div class="cal-head">
+            <button class="cbtn" id="yrPrev" type="button" aria-label="이전 해">‹</button>
+            <div class="cal-title"><b id="yrTitle">2026년</b><span class="sub" id="yrSub">올해 1~12월</span></div>
+            <button class="cbtn" id="yrNext" type="button" aria-label="다음 해">›</button>
+          </div>
+          <div class="yr-sums">
+            <div class="yr-sum"><span>총 공부 시간</span><b id="yrSumTime">0분</b></div>
+            <div class="yr-sum"><span>모인 금액</span><b id="yrSumMoney">₩0</b></div>
+            <div class="yr-sum"><span>공부한 날</span><b id="yrSumDays">0일</b></div>
+          </div>
+          <div class="yr-bar-top">
+            <div class="seg cal-metricseg" id="yrMetricSeg" role="group" aria-label="그래프 기준">
+              <button type="button" data-yr-metric="time" class="on" aria-pressed="true">시간</button>
+              <button type="button" data-yr-metric="money" aria-pressed="false">금액</button>
+            </div>
+            <button type="button" class="yr-pdf-btn" id="yrPdfBtn" title="보고 있는 해의 연간 공부 리포트를 PDF로 열어요">연간 리포트 PDF</button>
+          </div>
+          <div class="yr-chart" id="yrChart" role="group" aria-label="월별 공부 그래프"></div>
+          <div class="yr-detail">
+            <div class="yr-dhead"><b id="yrMonthHead">12월</b></div>
+            <ul class="yr-days" id="yrDayList"></ul>
+            <p class="yr-empty" id="yrEmpty" hidden>이 달은 아직 공부 기록이 없어요.</p>
+          </div>
+          <p class="note" id="yrNote">막대나 월 숫자를 누르면 그 달의 날짜별 내역이 보이고, 날짜를 누르면 달력으로 이동해요.</p>
+        </div>
       </section>
 
       <section class="panel" id="panel-memo">
@@ -531,7 +568,7 @@
 
             <h4 class="set-sub">도움 · 정보</h4>
             <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
-            <p class="set-ver" id="setVersion">공부메이트 StudyMate · v1.6.3</p>
+            <p class="set-ver" id="setVersion">공부메이트 StudyMate · v1.6.4</p>
           </div>
         </div>
       </div>
@@ -586,7 +623,7 @@
         </div>
         <p class="keys desk-only">단축키 · Space 시작/일시정지 · D 다크 · F 접기 · Esc 화면 닫기</p>
         <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
-        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.6.3</p>
+        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.6.4</p>
       </div>
     </section>
 
