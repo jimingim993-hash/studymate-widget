@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.6.4';
+  const APP_VERSION = '1.7.0';
   window.STUDYMATE_VERSION = APP_VERSION;
   /* 안드로이드 APK 앱 브릿지 (2026-12-26) — window.StudyMateAndroid 가 있는 APK 안에서만 true.
      일반 브라우저·PC(.exe)에는 이 객체가 없으므로 아래 안드로이드 훅은 하나도 동작하지 않는다. */
@@ -1232,7 +1232,9 @@
       pomo: { day: '', phase: 'focus', left: 0, sets: 0, at: 0 },
       /* v1.6.2 — 알림 [{ id, time:'HH:MM', text, rep:'daily'|'once', on, done, created, updatedAt, lastFired }] · 지운 기록 alertsDel{ id: ms } */
       alerts: [],
-      alertsDel: {}
+      alertsDel: {},
+      /* v1.7.0 — 내 방 꾸미기 · 저금통: 방 선택(roomByMode/customRoom) · 산 소품(purchased) · 배치(placed) */
+      room: defaultRoom()
     };
   };
 
@@ -1623,6 +1625,8 @@
     /* v1.6.2 — 알림 (없는 예전 저장은 빈 목록 · 지운 기록에 걸린 알림은 뺀다) */
     base.alertsDel = normAlertDel(raw.alertsDel);
     base.alerts = normAlerts(raw.alerts).filter(a => !(Number(base.alertsDel[a.id]) >= a.updatedAt));
+    /* v1.7.0 — 내 방(방 선택·산 소품·배치). 구버전 저장에는 없으므로 기본값으로 채운다 */
+    base.room = normRoom(raw.room);
 
     if (raw.terms && typeof raw.terms === 'object' && Object.keys(raw.terms).length) {
       base.terms = {};
@@ -1798,6 +1802,21 @@
     /* v1.5.1 — 고정 프리셋 동그라미 대신 '직접 바꾸기' 타일 차트 (포인트·카드·배경·글자) */
     renderThemes();
     renderPalette();
+    /* v1.7.0 — 꾸미기 시트에서도 내 방 배경을 바꿀 수 있다 */
+    if ($('decoRoomList') && typeof ROOM_DEFS !== 'undefined') {
+      const rid = currentRoomId();
+      $('decoRoomList').innerHTML = ROOM_ORDER.map(k => {
+        const d = ROOM_DEFS[k];
+        return `<button type="button" class="rp-item${k === rid ? ' on' : ''}" data-deco-room="${k}" aria-pressed="${k === rid}" title="${escapeAttr(d.desc)}">
+          <span class="rp-thumb"><img src="${d.img}" alt="" draggable="false"><i>${d.tag}</i></span>
+          <span class="rp-name">${escapeHTML(d.name)}</span></button>`;
+      }).join('');
+      if ($('decoRoomHint')) {
+        $('decoRoomHint').textContent = roomFollowMode()
+          ? '모드마다 어울리는 손그림 방이 있어요 — 고르면 지금 모드의 내 방 배경이 바뀌어요.'
+          : '지금은 [모드 따라 자동 전환]이 꺼져 있어 — 고른 방을 모든 모드에서 그대로 써요.';
+      }
+    }
     applyCharacter();
   }
 
@@ -1903,6 +1922,8 @@
     /* v1.6.3 — 누적 금액은 이번 달(공부일 기준 YYYY-MM)만 · 월이 바뀌면 0원부터 */
     const ym = studyKey().slice(0, 7);
     $('totalLine').textContent = `${Number(ym.slice(5, 7))}월 누적 ${won(monthTotal(ym).earned)}`;
+    /* v1.7.0 — 저금통 잔액·내 방 무대(공부 중 표시)도 함께 맞춘다 */
+    updatePiggyUI();
     const g = S.goals[0];
     const gtEarned = grandTotal().earned;
     $('goalLine').textContent = g
@@ -3268,7 +3289,7 @@
     /* 모드마다 보이는 탭이 다르다 (v1.5.0) — 숨은 탭으로는 넘어가지 않는다 */
     const tabs = modeTabs();
     const name = tabs.includes(tab) ? tab : tabs[0];
-    const all = ['cal', 'memo', 'subject', 'goal', 'school', 'job', 'exam', 'work'];
+    const all = ['cal', 'memo', 'subject', 'goal', 'school', 'job', 'exam', 'work', 'room'];
     activeTab = name;
     lastCalRender = Date.now();
     [...$('tabs').querySelectorAll('button')].forEach(b => b.classList.toggle('on', b.dataset.tab === name));
@@ -3287,6 +3308,7 @@
     if (name === 'job') renderJobPanel();
     if (name === 'exam') renderExamPanel();
     if (name === 'work') renderWorkPanel();
+    if (name === 'room') { if (typeof renderRoom === 'function') renderRoom(true); }
     if (typeof updatePanelSum === 'function') updatePanelSum();
   }
 
@@ -3802,7 +3824,7 @@
   window.addEventListener('orientationchange', () => setTimeout(syncSheetTop, 120));
   function openSheet(name) {
     syncSheetTop();
-    ['deco', 'settings', 'guide', 'term', 'bug', 'mode'].forEach(n => $('sheet-' + n).classList.toggle('open', n === name));
+    ['deco', 'settings', 'guide', 'term', 'bug', 'mode', 'room'].forEach(n => $('sheet-' + n).classList.toggle('open', n === name));
     [...$('menu').querySelectorAll('[data-nav]')].forEach(b => b.classList.toggle('on', b.dataset.nav === name));
     /* v1.4.28 — 시트가 열려 있는 동안 홈 상단 바·히어로의 창 이동 영역을 끈다 (styles.css html.sheet-open) */
     document.documentElement.classList.add('sheet-open');
@@ -3812,6 +3834,7 @@
     if (name === 'settings') renderSettings();
     if (name === 'term') renderTerm();
     if (name === 'bug') renderBugInfo();
+    if (name === 'room' && typeof renderRoomSetup === 'function') renderRoomSetup();
   }
   /* v1.5.3 — 시트가 열리고 닫힐 때 창 이동 영역을 바로 + 애니메이션 뒤에 한 번 더 새로 받는다
      (transitionend 를 못 받는 경우에도 ‹ 가 '창 끌기'로 먹히지 않게) */
@@ -3825,14 +3848,14 @@
     }, ms));
   }
   function closeSheets() {
-    ['deco', 'settings', 'guide', 'term', 'bug', 'mode'].forEach(n => $('sheet-' + n).classList.remove('open'));
+    ['deco', 'settings', 'guide', 'term', 'bug', 'mode', 'room'].forEach(n => $('sheet-' + n).classList.remove('open'));
     [...$('menu').querySelectorAll('[data-nav]')].forEach(b => b.classList.toggle('on', b.dataset.nav === 'home'));
     document.documentElement.classList.remove('sheet-open');
     kickRegions();
   }
   /* 지금 열려 있는 시트가 있는가 (Escape·머리줄 클릭 처리에 쓴다) */
   function sheetsOpen() {
-    return ['deco', 'settings', 'guide', 'term', 'bug', 'mode'].some(n => {
+    return ['deco', 'settings', 'guide', 'term', 'bug', 'mode', 'room'].some(n => {
       const el = $('sheet-' + n);
       return !!(el && el.classList.contains('open'));
     });
@@ -4084,6 +4107,7 @@
       if (b) setMode(b.dataset.mode);
     });
     bindModePanels();
+    if (typeof bindRoom === 'function') bindRoom();
 
     // 내 글꼴 (v1.5.0)
     if ($('fontPresetSelect')) $('fontPresetSelect').addEventListener('change', (e) => {
@@ -4164,7 +4188,7 @@
     bindTimelapse();
     bindPomo();
     // 머리줄의 빈 곳(왼쪽 여백·제목 옆)을 눌러도 닫힌다 — 창 이동용 .spacer 만 그대로 둔다
-    ['deco', 'settings', 'guide', 'term', 'bug', 'mode'].forEach(n => {
+    ['deco', 'settings', 'guide', 'term', 'bug', 'mode', 'room'].forEach(n => {
       const head = document.querySelector('#sheet-' + n + ' .sheet-head');
       if (!head) return;
       head.addEventListener('click', (e) => {
@@ -4357,6 +4381,7 @@
         S.settings.modeChars[S.settings.mode] = S.settings.character;
       }
       applyCharacter(); save(true); renderDeco();
+      if (typeof renderRoom === 'function') renderRoom(true);
     });
     if ($('charFile')) $('charFile').addEventListener('change', async (e) => {
       const f = e.target.files && e.target.files[0];
@@ -6572,6 +6597,42 @@ ${yrCss}
        구버전 앱은 알림을 모른 채 자기 자료를 올리지만, 여기서 이 기기의 알림을 다시 더해 살린다. */
     out.alerts = mergeAlerts(out.alerts, other.alerts, out.alertsDel, other.alertsDel);
     out.alertsDel = mergeAlertDel(out.alertsDel, other.alertsDel);
+    /* v1.7.0 — 내 방(저금통 소품·배치·방 선택) 합치기: 산 소품은 합집합,
+       방 선택·배치는 더 나중에 바꾼 쪽(at)을 따른다. 구버전 저장에는 room 이 없다. */
+    const normR = (v) => {
+      const o = (v && typeof v === 'object') ? v : {};
+      const okRoom = (id) => typeof id === 'string' && /^(general|college|high|job|exam|worker)$/.test(id);
+      const pur = (o.purchased && typeof o.purchased === 'object' && !Array.isArray(o.purchased)) ? o.purchased : {};
+      const plc = (o.placed && typeof o.placed === 'object' && !Array.isArray(o.placed)) ? o.placed : {};
+      const p = {};
+      Object.keys(pur).forEach(k => { if (/^[a-z0-9]{1,20}$/.test(k)) p[k] = Number(pur[k]) || 1; });
+      const q = {};
+      Object.keys(p).forEach(k => { q[k] = plc[k] !== false; });
+      const rbm = {};
+      if (o.roomByMode && typeof o.roomByMode === 'object') {
+        Object.keys(o.roomByMode).forEach(k => { if (/^(general|college|high|job|exam|worker)$/.test(k) && okRoom(o.roomByMode[k])) rbm[k] = o.roomByMode[k]; });
+      }
+      return {
+        setupDone: !!o.setupDone, followMode: o.followMode !== false, roomByMode: rbm,
+        customRoom: okRoom(o.customRoom) ? o.customRoom : '', purchased: p, placed: q, at: Number(o.at) || 0
+      };
+    };
+    const bR = normR(base && base.room), oR = normR(other.room);
+    const newR = oR.at > bR.at ? oR : bR, oldR = oR.at > bR.at ? bR : oR;
+    const rPurchased = Object.assign({}, bR.purchased, oR.purchased);
+    const rPlaced = {};
+    Object.keys(rPurchased).forEach(k => {
+      const v = (newR.placed[k] !== undefined) ? newR.placed[k] : oldR.placed[k];
+      rPlaced[k] = v !== false;
+    });
+    out.room = {
+      setupDone: bR.setupDone || oR.setupDone,
+      followMode: newR.followMode,
+      roomByMode: Object.assign({}, oldR.roomByMode, newR.roomByMode),
+      customRoom: newR.customRoom,
+      purchased: rPurchased, placed: rPlaced,
+      at: Math.max(bR.at, oR.at)
+    };
     out.updatedAt = Math.max(Number(out.updatedAt) || 0, Number(other.updatedAt) || 0);
     return out;
   }
@@ -6588,6 +6649,7 @@ ${yrCss}
     renderGoals();
     renderAlerts();
     renderSettings();
+    if ($('roomStage') && typeof renderRoom === 'function') renderRoom(true);
   }
 
   async function syncPush(opts) {
@@ -6958,12 +7020,12 @@ ${yrCss}
     worker: { name: '직장인', icon: '🏢', desc: '퇴근까지 남은 시간 · 업무 · 프로젝트' }
   };
   const MODE_TABS = {
-    general: ['cal', 'memo', 'subject', 'goal'],
-    college: ['school', 'cal', 'memo', 'subject'],
-    high: ['school', 'cal', 'memo'],
-    job: ['job', 'cal', 'memo'],
-    exam: ['exam', 'cal', 'memo', 'subject'],
-    worker: ['work', 'cal', 'memo']
+    general: ['cal', 'memo', 'subject', 'goal', 'room'],
+    college: ['school', 'cal', 'memo', 'subject', 'room'],
+    high: ['school', 'cal', 'memo', 'room'],
+    job: ['job', 'cal', 'memo', 'room'],
+    exam: ['exam', 'cal', 'memo', 'subject', 'room'],
+    worker: ['work', 'cal', 'memo', 'room']
   };
   const DAY7 = ['일', '월', '화', '수', '목', '금', '토'];
   /* 모드별 기본 테마 색 — 꾸미기에서 직접 고르면 그 선택을 존중한다 */
@@ -7001,6 +7063,380 @@ ${yrCss}
   function isCustomCharKey(k) { return k === 'custom' || k === 'custom2'; }
   /* 함수 하나만 떼어 검사하는 테스트(tools/test-todo-delete.mjs)에서도 안전하게 */
   function isKnownMode(v) { return typeof MODES !== 'undefined' && Object.prototype.hasOwnProperty.call(MODES, v); }
+
+  /* ═══════════════ 내 방 꾸미기 · 저금통 (v1.7.0) ═══════════════
+     · 공부한 시간만큼 모은 돈(모든 학기 누적 — 달이 바뀌어도 리셋 안 됨)이 저금통에 쌓인다.
+     · 이번 달 누적(#totalLine)은 기존처럼 달이 바뀌면 0원부터 새로 시작한다.
+     · 저금통 잔액 = 총 누적(grandTotal) − 산 소품 가격 합계(S.room.purchased).
+     · 6개 모드마다 손그림·수채화 방 배경이 있고, 그 방 안에 내 캐릭터와 산 소품을 배치한다.
+     · 벌칙 없음 — 공부 안 한 날에도 방·캐릭터는 시들거나 사라지지 않는다. */
+  const ROOM_DEFS = {
+    general: { name: '아늑한 내 방', tag: '일반', img: 'assets/rooms/room-general.webp', desc: '집처럼 포근한 책상 방' },
+    college: { name: '캠퍼스 자취방', tag: '대학생', img: 'assets/rooms/room-college.webp', desc: '캠퍼스 창가 자취방' },
+    high: { name: '내 공부방', tag: '고등학생', img: 'assets/rooms/room-high.webp', desc: '교과서 쌓인 내 공부방' },
+    job: { name: '집중 서재', tag: '취준생', img: 'assets/rooms/room-job.webp', desc: '서류와 노트북이 놓인 서재' },
+    exam: { name: '스탠드 독서실', tag: '공시생', img: 'assets/rooms/room-exam.webp', desc: '스탠드 켜진 조용한 독서실' },
+    worker: { name: '퇴근 후 홈오피스', tag: '직장인', img: 'assets/rooms/room-worker.webp', desc: '차분한 저녁 홈오피스' }
+  };
+  const ROOM_ORDER = ['general', 'college', 'high', 'job', 'exam', 'worker'];
+  const ROOM_TIERS = ['입문', '중급', '프리미엄'];
+  const ROOM_TIER_NOTE = { '입문': '₩5,000~15,000', '중급': '₩20,000~45,000', '프리미엄': '₩60,000~120,000' };
+  const ROOM_TIER_EMO = { '입문': '🌱', '중급': '🪴', '프리미엄': '✨' };
+  /* 소품 상점 14종 — slot: 방 무대(700×690) 안의 왼쪽·위·너비(%)와 겹침 순서(z) */
+  const ROOM_ITEMS = [
+    { id: 'mug', name: '따뜻한 머그컵', price: 10000, tier: '입문', desc: '따뜻한 차 한 모금', img: 'assets/items/item-mug.webp', slot: { x: 23, y: 51, w: 7, z: 4 } },
+    { id: 'succulent', name: '작은 다육이 화분', price: 8000, tier: '입문', desc: '책상 위 초록 친구', img: 'assets/items/item-succulent.webp', slot: { x: 33.5, y: 47.5, w: 8, z: 4 } },
+    { id: 'clock', name: '미니 탁상시계', price: 12000, tier: '입문', desc: '똑딱똑딱 시간 알림', img: 'assets/items/item-clock.webp', slot: { x: 79, y: 21, w: 8, z: 3 } },
+    { id: 'cushion', name: '파스텔 쿠션', price: 15000, tier: '입문', desc: '폭신한 체크 방석', img: 'assets/items/item-cushion.webp', slot: { x: 51, y: 82, w: 11, z: 2 } },
+    { id: 'books', name: '책 더미 & 북엔드', price: 22000, tier: '중급', desc: '차곡차곡 쌓인 책들', img: 'assets/items/item-books.webp', slot: { x: 24, y: 60, w: 10, z: 2 } },
+    { id: 'moodlamp', name: '무드 스탠드', price: 25000, tier: '중급', desc: '은은한 노란 불빛', img: 'assets/items/item-moodlamp.webp', slot: { x: 55, y: 37, w: 10, z: 4 } },
+    { id: 'corkboard', name: '벽 코르크 보드', price: 28000, tier: '중급', desc: '할 일 메모를 붙이는 보드', img: 'assets/items/item-corkboard.webp', slot: { x: 50, y: 22, w: 15, z: 1 } },
+    { id: 'rug', name: '체크 러그', price: 30000, tier: '중급', desc: '바닥을 데워 주는 러그', img: 'assets/items/item-rug.webp', slot: { x: 36, y: 72, w: 30, z: 1 } },
+    { id: 'garland', name: '가랜드 전구', price: 35000, tier: '중급', desc: '반짝반짝 따뜻한 전구', img: 'assets/items/item-garland.webp', slot: { x: 24, y: 10, w: 30, z: 3 } },
+    { id: 'curtain', name: '아늑한 창가 커튼', price: 60000, tier: '프리미엄', desc: '창가를 부드럽게 감싸는 커튼', img: 'assets/items/item-curtain.webp', slot: { x: 19, y: 15, w: 22, z: 1 } },
+    { id: 'monstera', name: '몬스테라 큰 화분', price: 65000, tier: '프리미엄', desc: '방을 싱그럽게 채우는 큰 잎', img: 'assets/items/item-monstera.webp', slot: { x: 7, y: 57, w: 17, z: 2 } },
+    { id: 'bookshelf', name: '우드 미니 책장', price: 70000, tier: '프리미엄', desc: '책이 차곡차곡 미니 책장', img: 'assets/items/item-bookshelf.webp', slot: { x: 65, y: 39, w: 22, z: 1 } },
+    { id: 'turntable', name: '빈티지 턴테이블', price: 80000, tier: '프리미엄', desc: '잔잔한 음악이 흐르는 라디오', img: 'assets/items/item-turntable.webp', slot: { x: 29, y: 69, w: 12, z: 2 } },
+    { id: 'catbed', name: '고양이 방석', price: 90000, tier: '프리미엄', desc: '새근새근 잠든 고양이', img: 'assets/items/item-catbed.webp', slot: { x: 64, y: 67, w: 16, z: 2 } }
+  ];
+  const ROOM_ITEM_MAP = {};
+  ROOM_ITEMS.forEach(it => { ROOM_ITEM_MAP[it.id] = it; });
+  const ROOM_CHAR_SLOT = { x: 36, y: 42, w: 30 };
+
+  function defaultRoom() {
+    return { setupDone: false, followMode: true, roomByMode: {}, customRoom: '', purchased: {}, placed: {}, at: 0 };
+  }
+  /* 저장·복원·동기화에서 읽은 내 방 상태를 안전하게 정리한다 (구버전 저장 → 기본값으로) */
+  function normRoom(src) {
+    const o = (src && typeof src === 'object') ? src : {};
+    const out = defaultRoom();
+    out.setupDone = !!o.setupDone;
+    out.followMode = o.followMode !== false;
+    out.at = Number(o.at) || 0;
+    if (o.roomByMode && typeof o.roomByMode === 'object') {
+      Object.keys(o.roomByMode).forEach(k => {
+        const id = o.roomByMode[k];
+        if (isKnownMode(k) && typeof id === 'string' && ROOM_DEFS[id]) out.roomByMode[k] = id;
+      });
+    }
+    out.customRoom = (typeof o.customRoom === 'string' && ROOM_DEFS[o.customRoom]) ? o.customRoom : '';
+    const pur = (o.purchased && typeof o.purchased === 'object' && !Array.isArray(o.purchased)) ? o.purchased : {};
+    Object.keys(pur).forEach(id => {
+      if (ROOM_ITEM_MAP[id]) out.purchased[id] = Number(pur[id]) || 1;
+    });
+    const plc = (o.placed && typeof o.placed === 'object' && !Array.isArray(o.placed)) ? o.placed : {};
+    Object.keys(out.purchased).forEach(id => { out.placed[id] = plc[id] !== false; });
+    return out;
+  }
+  function roomState() {
+    if (!S.room || typeof S.room !== 'object') S.room = defaultRoom();
+    const r = S.room;
+    if (!r.roomByMode || typeof r.roomByMode !== 'object') r.roomByMode = {};
+    if (!r.purchased || typeof r.purchased !== 'object') r.purchased = {};
+    if (!r.placed || typeof r.placed !== 'object') r.placed = {};
+    return r;
+  }
+  function roomFollowMode() { return roomState().followMode !== false; }
+  function currentRoomId() {
+    const r = roomState();
+    const m = isKnownMode(S.settings.mode) ? S.settings.mode : 'general';
+    if (!roomFollowMode() && ROOM_DEFS[r.customRoom]) return r.customRoom;
+    const pick = r.roomByMode[m];
+    if (ROOM_DEFS[pick]) return pick;
+    return MODES[m] && ROOM_DEFS[m] ? m : 'general';
+  }
+  /* ── 저금통 계산 ── */
+  function roomItem(id) { return ROOM_ITEM_MAP[id] || null; }
+  function roomOwned(id) { return !!roomState().purchased[id]; }
+  function roomPlaced(id) { return roomOwned(id) && roomState().placed[id] !== false; }
+  function roomSpent() {
+    const r = roomState();
+    let sum = 0;
+    Object.keys(r.purchased).forEach(id => { const it = ROOM_ITEM_MAP[id]; if (it) sum += it.price; });
+    return sum;
+  }
+  function piggyEarned() { return Math.max(0, grandTotal().earned || 0); }
+  function piggyBalance() { return Math.max(0, piggyEarned() - roomSpent()); }
+  function josa(word, withJong, noJong) {
+    const s = String(word || '');
+    const c = s.charCodeAt(s.length - 1);
+    const hangul = c >= 0xAC00 && c <= 0xD7A3;
+    return hangul && ((c - 0xAC00) % 28) !== 0 ? withJong : noJong;
+  }
+  function roomCharName(k) {
+    return k === 'custom' ? '내 사진' : k === 'custom2' ? '사진 2장' : (CHARACTERS[k] ? CHARACTERS[k].name : '친구');
+  }
+  function roomCharPool() {
+    const m = isKnownMode(S.settings.mode) ? S.settings.mode : 'general';
+    return (MODE_CHAR_POOL[m] || MODE_CHAR_POOL.general).filter(k => CHARACTERS[k]);
+  }
+
+  /* ── 소품 구매 · 놓기/치우기 ── */
+  function buyRoomItem(id) {
+    const it = roomItem(id);
+    if (!it) return false;
+    const r = roomState();
+    if (r.purchased[id]) { toast(`${it.name}${josa(it.name, '은', '는')} 이미 있어요`); return false; }
+    const bal = piggyBalance();
+    if (bal < it.price) {
+      toast(`₩${(it.price - bal).toLocaleString('ko-KR')} 더 모으면 살 수 있어요`);
+      return false;
+    }
+    r.purchased[id] = Date.now();
+    r.placed[id] = true;
+    r.at = Date.now();
+    save(true);
+    renderRoom(true); updatePiggyUI();
+    toast(`${it.name}${josa(it.name, '을', '를')} 샀어요!`);
+    return true;
+  }
+  function toggleRoomItem(id) {
+    const it = roomItem(id);
+    const r = roomState();
+    if (!it || !r.purchased[id]) return false;
+    const wasOn = r.placed[id] !== false;
+    r.placed[id] = !wasOn;
+    r.at = Date.now();
+    save(true);
+    renderRoom(true); updatePiggyUI();
+    toast(wasOn ? `${it.name}${josa(it.name, '을', '를')} 치웠어요` : `${it.name}${josa(it.name, '을', '를')} 놨어요`);
+    return true;
+  }
+  function pickRoom(id) {
+    if (!ROOM_DEFS[id]) return;
+    const r = roomState();
+    const m = isKnownMode(S.settings.mode) ? S.settings.mode : 'general';
+    if (roomFollowMode()) r.roomByMode[m] = id; else r.customRoom = id;
+    r.at = Date.now();
+    save(true);
+    renderRoom(true); renderDeco();
+    toast(`내 방을 바꿨어요 · ${ROOM_DEFS[id].name}`);
+  }
+  function pickRoomChar(key) {
+    if (!key) return;
+    if (key === 'custom' && !S.settings.customChar) return;
+    if (key === 'custom2' && !(S.settings.customChar && S.settings.customChar2)) return;
+    if (key !== 'custom' && key !== 'custom2' && !CHARACTERS[key]) return;
+    S.settings.character = key;
+    if (!isCustomCharKey(key) && roomFollowMode()) {
+      if (!S.settings.modeChars) S.settings.modeChars = {};
+      S.settings.modeChars[S.settings.mode] = key;
+    }
+    S.settingsAt = Date.now();
+    save(true);
+    applyCharacter(); renderRoom(true); renderDeco();
+    toast(`함께 공부할 친구를 바꿨어요 · ${roomCharName(key)}`);
+  }
+  function setRoomFollow(on) {
+    const r = roomState();
+    const cur = currentRoomId();
+    r.followMode = !!on;
+    if (!on) r.customRoom = cur;
+    r.at = Date.now();
+    if (on && !isCustomCharKey(S.settings.character)) {
+      const want = modeCharOf(S.settings.mode);
+      if (CHARACTERS[want]) S.settings.character = want;
+    }
+    save(true);
+    applyCharacter(); renderRoom(true); renderDeco(); renderHero();
+    toast(on ? '모드를 바꾸면 그 모드의 방·친구로 함께 바뀌어요' : '지금 고른 방·친구를 모든 모드에서 그대로 써요');
+  }
+
+  /* ── 그리기 ── */
+  let roomSig = '';
+  let lastRoomImg = '';
+  function renderRoom(force) {
+    const stage = $('roomStage');
+    if (!stage) return;
+    const r = roomState();
+    const m = isKnownMode(S.settings.mode) ? S.settings.mode : 'general';
+    const rid = currentRoomId();
+    const rd = ROOM_DEFS[rid];
+    const sig = JSON.stringify([rid, S.settings.character, S.settings.customChar ? 1 : 0, S.settings.customChar2 ? 1 : 0, m,
+      Object.keys(r.purchased).sort().map(k => [k, r.placed[k] !== false]), r.setupDone, r.followMode, r.roomByMode, r.customRoom]);
+    if (!force && sig === roomSig) return;
+    roomSig = sig;
+    stage.dataset.room = rid;
+    if (lastRoomImg !== rid && $('roomBg')) {
+      lastRoomImg = rid;
+      $('roomBg').src = rd.img;
+      $('roomBg').alt = `${rd.name} 배경`;
+    }
+    if ($('roomNameLabel')) $('roomNameLabel').textContent = rd.name;
+    if ($('roomMetaLabel')) $('roomMetaLabel').textContent = `${roomCharName(S.settings.character)}와 함께 · ${rd.desc}`;
+    const itemsBox = $('roomItems');
+    if (itemsBox) {
+      const placedItems = ROOM_ITEMS.filter(it => roomPlaced(it.id))
+        .sort((a, b) => (a.slot.z - b.slot.z) || (ROOM_ITEMS.indexOf(a) - ROOM_ITEMS.indexOf(b)));
+      itemsBox.innerHTML = placedItems.map(it =>
+        `<img class="room-item" data-item="${it.id}" src="${it.img}" alt="${escapeAttr(it.name)}" title="${escapeAttr(it.name)}" draggable="false" style="left:${it.slot.x}%;top:${it.slot.y}%;width:${it.slot.w}%;z-index:${it.slot.z}">`).join('');
+    }
+    if ($('roomChar')) {
+      $('roomChar').style.left = ROOM_CHAR_SLOT.x + '%';
+      $('roomChar').style.top = ROOM_CHAR_SLOT.y + '%';
+      $('roomChar').style.width = ROOM_CHAR_SLOT.w + '%';
+      $('roomChar').innerHTML = charMarkup(S.settings.character);
+    }
+    if ($('roomSetup')) $('roomSetup').hidden = !!r.setupDone;
+    if ($('roomFollowChk')) $('roomFollowChk').checked = roomFollowMode();
+    if ($('roomPicker')) {
+      $('roomPicker').innerHTML = ROOM_ORDER.map(k => {
+        const d = ROOM_DEFS[k];
+        return `<button type="button" class="rp-item${k === rid ? ' on' : ''}" data-room-pick="${k}" aria-pressed="${k === rid}" title="${escapeAttr(d.desc)}">
+          <span class="rp-thumb"><img src="${d.img}" alt="" draggable="false"><i>${d.tag}</i></span>
+          <span class="rp-name">${escapeHTML(d.name)}</span></button>`;
+      }).join('');
+    }
+    if ($('roomChars')) {
+      const extra = [];
+      if (S.settings.customChar) extra.push('custom');
+      if (S.settings.customChar && S.settings.customChar2) extra.push('custom2');
+      $('roomChars').innerHTML = roomCharPool().concat(extra).map(k =>
+        `<button type="button" class="rc-item${k === S.settings.character ? ' on' : ''}" data-room-char="${k}" aria-pressed="${k === S.settings.character}" title="${escapeAttr(k === 'custom' ? '내 사진' : k === 'custom2' ? '사진 2장' : (CHARACTERS[k].title || CHARACTERS[k].name))}">
+          ${charMarkup(k)}<span>${escapeHTML(roomCharName(k))}</span></button>`).join('');
+    }
+    renderShop();
+    updatePiggyUI();
+  }
+  function renderShop() {
+    const box = $('shopList');
+    if (!box) return;
+    const bal = piggyBalance();
+    let html = '';
+    ROOM_TIERS.forEach(tier => {
+      const list = ROOM_ITEMS.filter(it => it.tier === tier);
+      if (!list.length) return;
+      html += `<div class="shop-tier"><span>${ROOM_TIER_EMO[tier]} ${tier}</span><i>${ROOM_TIER_NOTE[tier]}</i></div>`;
+      html += list.map(it => {
+        const own = roomOwned(it.id), on = roomPlaced(it.id);
+        const short = !own && bal < it.price;
+        return `<div class="shop-item${own ? ' owned' : ''}${on ? ' placed' : ''}" data-shop-item="${it.id}">
+          <span class="si-thumb"><img src="${it.img}" alt="" draggable="false"></span>
+          <span class="si-texts"><b>${escapeHTML(it.name)}</b><span>${escapeHTML(it.desc)} · ${own ? (on ? '방에 놓는 중' : '치워 둠') : won(it.price)}</span></span>
+          ${own
+            ? `<button type="button" class="si-btn toggle${on ? ' on' : ''}" data-room-toggle="${it.id}" aria-pressed="${on}">${on ? '치우기' : '놓기'}</button>`
+            : `<button type="button" class="si-btn buy${short ? ' short' : ''}" data-room-buy="${it.id}" title="${short ? `${won(it.price - bal)} 더 모으면 살 수 있어요` : `${won(it.price)}으로 사서 바로 방에 놓기`}">${won(it.price)} 구매</button>`}
+        </div>`;
+      }).join('');
+    });
+    box.innerHTML = html;
+    if ($('shopCount')) $('shopCount').textContent = `보유 ${ROOM_ITEMS.filter(it => roomOwned(it.id)).length}/${ROOM_ITEMS.length}`;
+  }
+  /* 저금통 칩(#piggyLine)·내 방 카드 숫자·공부 중 표시를 맞춘다 — renderHero() 끝에서 부른다 */
+  function updatePiggyUI() {
+    if (typeof $ !== 'function') return;
+    const bal = piggyBalance(), earned = piggyEarned(), spent = roomSpent();
+    const ym = studyKey().slice(0, 7);
+    if ($('piggyLine')) $('piggyLine').textContent = won(bal);
+    if ($('piggyChip')) $('piggyChip').title = `🐷 저금통 ${won(bal)} · 총 누적 ${won(earned)} − 소품에 쓴 돈 ${won(spent)}`;
+    if ($('roomPiggyBal')) $('roomPiggyBal').textContent = won(bal);
+    if ($('roomPiggyEarned')) $('roomPiggyEarned').textContent = won(earned);
+    if ($('roomMonthTotal')) $('roomMonthTotal').textContent = won(monthTotal(ym).earned);
+    if ($('roomPiggyNote')) {
+      $('roomPiggyNote').textContent = `총 누적 ${won(earned)} − 소품에 쓴 돈 ${won(spent)} = 저금통 ${won(bal)} · 이번 달 누적은 달이 바뀌면 0원부터 새로 시작하고, 쌓인 돈은 저금통에 그대로 남아요.`;
+    }
+    const st = $('roomStage');
+    if (st) {
+      const on = !!S.timer.running;
+      if (st.classList.contains('studying') !== on) st.classList.toggle('studying', on);
+      if ($('roomOnChip')) $('roomOnChip').hidden = !on;
+    }
+  }
+
+  /* ── 내 방 시작하기 (온보딩 시트) ── */
+  let rsPick = { room: '', char: '' };
+  function renderRoomSetup() {
+    const m = isKnownMode(S.settings.mode) ? S.settings.mode : 'general';
+    const rid = ROOM_DEFS[rsPick.room] ? rsPick.room : currentRoomId();
+    rsPick.room = rid;
+    const pool = roomCharPool();
+    const curChar = S.settings.character;
+    const cr = rsPick.char || ((pool.includes(curChar) || isCustomCharKey(curChar)) ? curChar : modeCharOf(m));
+    rsPick.char = cr;
+    if ($('rsLead')) $('rsLead').textContent = `1️⃣ 내 방을 골라 주세요 · 지금은 ${MODES[m].icon} ${MODES[m].name} 모드`;
+    if ($('rsRooms')) {
+      $('rsRooms').innerHTML = ROOM_ORDER.map(k => {
+        const d = ROOM_DEFS[k];
+        return `<button type="button" class="rp-item${k === rid ? ' on' : ''}" data-rs-room="${k}" aria-pressed="${k === rid}" title="${escapeAttr(d.desc)}">
+          <span class="rp-thumb"><img src="${d.img}" alt="" draggable="false"><i>${d.tag}</i></span>
+          <span class="rp-name">${escapeHTML(d.name)}</span></button>`;
+      }).join('');
+    }
+    if ($('rsChars')) {
+      const extra = [];
+      if (S.settings.customChar) extra.push('custom');
+      if (S.settings.customChar && S.settings.customChar2) extra.push('custom2');
+      $('rsChars').innerHTML = pool.concat(extra).map(k =>
+        `<button type="button" class="rc-item${k === cr ? ' on' : ''}" data-rs-char="${k}" aria-pressed="${k === cr}">
+          ${charMarkup(k)}<span>${escapeHTML(roomCharName(k))}</span></button>`).join('');
+    }
+    if ($('rsFollow')) $('rsFollow').checked = roomFollowMode();
+  }
+  function openRoomSetup() {
+    rsPick = { room: currentRoomId(), char: S.settings.character };
+    renderRoomSetup();
+    openSheet('room');
+  }
+  function finishRoomSetup() {
+    const r = roomState();
+    const m = isKnownMode(S.settings.mode) ? S.settings.mode : 'general';
+    if ($('rsFollow')) r.followMode = !!$('rsFollow').checked;
+    if (ROOM_DEFS[rsPick.room]) {
+      if (roomFollowMode()) r.roomByMode[m] = rsPick.room; else r.customRoom = rsPick.room;
+    }
+    if (rsPick.char) {
+      S.settings.character = rsPick.char;
+      if (!isCustomCharKey(rsPick.char) && roomFollowMode() && CHARACTERS[rsPick.char]) {
+        if (!S.settings.modeChars) S.settings.modeChars = {};
+        S.settings.modeChars[m] = rsPick.char;
+      }
+    }
+    r.setupDone = true;
+    r.at = Date.now();
+    S.settingsAt = Date.now();
+    save(true);
+    applyCharacter();
+    closeSheets();
+    renderRoom(true); renderDeco(); renderHero();
+    toast('내 방 완성! 공부한 만큼 저금통에 돈이 쌓여요 🐷');
+  }
+  /* ── 내 방 이벤트 ── */
+  function bindRoom() {
+    const panel = $('panel-room');
+    if (!panel) return;
+    panel.addEventListener('click', (e) => {
+      const buy = e.target.closest('[data-room-buy]');
+      if (buy) { buyRoomItem(buy.dataset.roomBuy); return; }
+      const tog = e.target.closest('[data-room-toggle]');
+      if (tog) { toggleRoomItem(tog.dataset.roomToggle); return; }
+      const rp = e.target.closest('[data-room-pick]');
+      if (rp) { pickRoom(rp.dataset.roomPick); return; }
+      const ch = e.target.closest('[data-room-char]');
+      if (ch) { pickRoomChar(ch.dataset.roomChar); return; }
+      if (e.target.closest('#roomDecoBtn') || e.target.closest('#roomSetupBtn')) { openRoomSetup(); return; }
+    });
+    if ($('roomFollowChk')) $('roomFollowChk').addEventListener('change', (e) => setRoomFollow(e.target.checked));
+    const sheet = $('sheet-room');
+    if (sheet) {
+      sheet.addEventListener('click', (e) => {
+        const rr = e.target.closest('[data-rs-room]');
+        if (rr) { rsPick.room = rr.dataset.rsRoom; renderRoomSetup(); return; }
+        const rc = e.target.closest('[data-rs-char]');
+        if (rc) { rsPick.char = rc.dataset.rsChar; renderRoomSetup(); return; }
+        if (e.target.closest('#rsDone')) { finishRoomSetup(); return; }
+      });
+    }
+    if ($('decoRoomList')) $('decoRoomList').addEventListener('click', (e) => {
+      const rb = e.target.closest('[data-deco-room]');
+      if (rb) pickRoom(rb.dataset.decoRoom);
+    });
+    if ($('piggyChip')) $('piggyChip').addEventListener('click', () => {
+      if (foldState.panel) setFold('panel', false);
+      switchTab('room');
+      renderRoom(true);
+    });
+  }
+
   const GRADE_POINTS = { 'A+': 4.5, 'A': 4.0, 'B+': 3.5, 'B': 3.0, 'C+': 2.5, 'C': 2.0, 'D+': 1.5, 'D': 1.0, 'F': 0 };
 
   /* 고등학생 기본 교시 — 점심·야자까지 지민 님이 고칠 수 있다 */
@@ -7369,8 +7805,9 @@ ${yrCss}
       if (S.settings.accent !== want) { S.settings.accent = want; }
     }
     applyAccent();
-    /* 모드 캐릭터 (v1.5.7) — 내가 올린 사진은 모든 모드 공통, 낙서 친구만 모드별로 바뀐다 */
-    if (!isCustomCharKey(S.settings.character)) {
+    /* 모드 캐릭터 (v1.5.7) — 내가 올린 사진은 모든 모드 공통, 낙서 친구만 모드별로 바뀐다.
+       v1.7.0 — [모드 따라 방·캐릭터 자동 전환]을 끄면 모드를 바꿔도 고른 캐릭터를 그대로 지킨다 */
+    if (!isCustomCharKey(S.settings.character) && (typeof roomFollowMode !== 'function' || roomFollowMode())) {
       const wantChar = modeCharOf(m);
       if (S.settings.character !== wantChar) S.settings.character = wantChar;
       applyCharacter();
@@ -7386,7 +7823,7 @@ ${yrCss}
       b.hidden = !allowed;
       b.style.display = allowed ? '' : 'none';
     });
-    ['cal', 'memo', 'subject', 'goal', 'school', 'job', 'exam', 'work'].forEach(t => {
+    ['cal', 'memo', 'subject', 'goal', 'school', 'job', 'exam', 'work', 'room'].forEach(t => {
       const p = $('panel-' + t);
       if (p) p.dataset.modeAllowed = tabs.includes(t) ? '1' : '';
     });
@@ -7395,6 +7832,7 @@ ${yrCss}
     renderExamPanel();
     renderWorkPanel();
     renderModeList();
+    if (typeof renderRoom === 'function') renderRoom(true);
     switchTab(tabs[0]);
     renderModeNow();
   }
@@ -9231,6 +9669,8 @@ ${yrCss}
       sum = `${t.name} · 과목 ${(t.subjects || []).length}개`;
     } else if (activeTab === 'goal') {
       sum = `공부로 모은 돈 ${$('goalTotal') ? $('goalTotal').textContent : ''}`;
+    } else if (activeTab === 'room') {
+      sum = `🐷 저금통 ${won(piggyBalance())} · 소품 ${ROOM_ITEMS.filter(it => roomOwned(it.id)).length}개`;
     } else {
       sum = `${name} 탭 내용`;
     }
@@ -9337,6 +9777,7 @@ ${yrCss}
     loadFold();
     applyFoldHome();
     renderAlerts();
+    if ($('roomStage')) renderRoom(true);
 
     setupInstall();
     renderSync();

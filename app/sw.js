@@ -1,9 +1,9 @@
-/* 공부메이트 StudyMate — 오프라인 캐시 (v52)
+/* 공부메이트 StudyMate — 오프라인 캐시 (v53)
    네트워크가 있으면 항상 새 버전을 먼저 받아 오고(자동 업데이트),
    끊겼을 때만 캐시로 동작한다.
    HTML·JS·CSS 는 브라우저 HTTP 캐시도 건너뛰고(cache: 'no-store')
    매번 서버에서 새로 받아, 새 버전을 올리면 다음 새로고침에 바로 반영된다. */
-const CACHE = 'studymate-v52';
+const CACHE = 'studymate-v53';
 const ASSETS = [
   './',
   './index.html',
@@ -34,6 +34,27 @@ const ASSETS = [
   './assets/char-exam-ticket.png',
   './assets/char-worker-meeting.png',
   './assets/char-worker-commute.png',
+  /* v1.7.0 — 내 방 꾸미기: 손그림·수채화 방 6종 + 소품 상점 14종 */
+  './assets/rooms/room-general.webp',
+  './assets/rooms/room-college.webp',
+  './assets/rooms/room-high.webp',
+  './assets/rooms/room-job.webp',
+  './assets/rooms/room-exam.webp',
+  './assets/rooms/room-worker.webp',
+  './assets/items/item-mug.webp',
+  './assets/items/item-succulent.webp',
+  './assets/items/item-clock.webp',
+  './assets/items/item-cushion.webp',
+  './assets/items/item-books.webp',
+  './assets/items/item-moodlamp.webp',
+  './assets/items/item-corkboard.webp',
+  './assets/items/item-rug.webp',
+  './assets/items/item-garland.webp',
+  './assets/items/item-curtain.webp',
+  './assets/items/item-monstera.webp',
+  './assets/items/item-bookshelf.webp',
+  './assets/items/item-turntable.webp',
+  './assets/items/item-catbed.webp',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];

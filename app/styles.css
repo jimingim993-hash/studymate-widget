@@ -2333,3 +2333,184 @@ html[data-theme="dark"] .bubble{box-shadow:0 14px 30px rgba(0,0,0,.52), 0 2px 6p
   .yr-empty{font-size:11px}
   #yrNote{font-size:10px}
 }
+
+/* ══════════════════════════════════════════════════════════════
+   내 방 꾸미기 · 저금통 (v1.7.0)
+   · 홈 '오늘 번 돈' 카드의 저금통 칩 · 내 방 탭(무대 · 방/친구 고르기 · 소품 상점)
+   · 방 무대(700×690) 위에 캐릭터(36%, 42%, 30%)와 산 소품을 정해진 자리에 얹는다
+   ══════════════════════════════════════════════════════════════ */
+.piggy-chip{
+  display:inline-flex;align-items:center;gap:4px;margin-top:6px;padding:4px 9px 4px 8px;
+  border-radius:99px;background:color-mix(in srgb,var(--accent) 12%,var(--card));
+  border:1px solid color-mix(in srgb,var(--accent) 28%,var(--line));
+  font-size:9.5px;font-weight:600;color:var(--ink2);letter-spacing:-.01em;
+  -webkit-app-region:no-drag;transition:background .18s;
+}
+.piggy-chip:hover{background:color-mix(in srgb,var(--accent) 20%,var(--card))}
+.piggy-chip b{font-size:11px;font-weight:800;color:var(--accent-deep);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.piggy-chip .pc-emo{font-size:11px;line-height:1}
+.piggy-chip .pc-go{font-style:normal;font-size:12px;line-height:1;color:var(--mute)}
+.money.folded .piggy-chip{display:none}
+
+.room-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.room-title{display:flex;flex-direction:column;gap:1px;min-width:0}
+.room-title b{font-size:12.5px;font-weight:800;letter-spacing:-.02em;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.room-title span{font-size:9px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#roomDecoBtn{flex:0 0 auto;font-size:9.5px;padding:5px 9px;border-radius:9px}
+
+.room-stage{
+  position:relative;width:100%;aspect-ratio:700/690;border-radius:16px;overflow:hidden;
+  background:#F6F0E4;border:1px solid var(--line);box-shadow:0 6px 18px rgba(90,70,45,.08);
+  -webkit-app-region:no-drag;
+}
+html[data-theme="dark"] .room-stage{background:#26221D;border-color:var(--line2)}
+html[data-theme="dark"] .room-bg{filter:brightness(.86) saturate(.92)}
+.room-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;user-select:none}
+.room-items{position:absolute;inset:0;pointer-events:none}
+.room-item{position:absolute;height:auto;display:block;pointer-events:none;user-select:none;filter:drop-shadow(0 2px 2px rgba(80,60,40,.14))}
+html[data-theme="dark"] .room-item{filter:drop-shadow(0 2px 3px rgba(0,0,0,.4)) brightness(.95)}
+.room-char{position:absolute;z-index:3;pointer-events:none;filter:drop-shadow(0 3px 4px rgba(70,50,30,.2))}
+.room-char img,.room-char svg{width:100%;height:auto;display:block}
+.room-char .char2{display:block;position:relative;width:100%;aspect-ratio:1/1}
+.room-char .char2 .char-photo{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.room-stage.studying .room-char{animation:roomBreath 4.4s ease-in-out infinite}
+@keyframes roomBreath{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.6%)}}
+.room-focus{position:absolute;inset:0;z-index:5;pointer-events:none;opacity:0;transition:opacity .6s}
+.room-stage.studying .room-focus{opacity:1}
+.room-focus::before{content:'';position:absolute;inset:0;background:radial-gradient(44% 38% at 56% 46%, rgba(255,212,120,.34), rgba(255,212,120,0) 72%)}
+.room-focus i{position:absolute;font-style:normal;font-size:11px;line-height:1;color:#F2C14E;text-shadow:0 0 6px rgba(255,214,120,.9);opacity:0}
+.room-stage.studying .room-focus i{animation:roomTwinkle 2.2s ease-in-out infinite}
+.room-focus .f1{left:24%;top:24%}
+.room-focus .f2{right:22%;top:20%;animation-delay:.7s !important;font-size:9px}
+.room-focus .f3{left:58%;top:60%;animation-delay:1.3s !important;font-size:8px}
+@keyframes roomTwinkle{0%,100%{opacity:.1;transform:scale(.8) rotate(0deg)}50%{opacity:1;transform:scale(1.18) rotate(18deg)}}
+.room-onchip{
+  position:absolute;left:8px;top:8px;z-index:6;padding:3px 8px;border-radius:99px;
+  font-size:8.5px;font-weight:700;letter-spacing:-.01em;color:#7A5312;
+  background:rgba(255,236,196,.92);border:1px solid rgba(226,178,86,.6);
+  backdrop-filter:blur(4px);
+}
+html[data-theme="dark"] .room-onchip{color:#3A2A0E}
+.room-onchip[hidden]{display:none !important}
+
+.room-piggy{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:6px;margin-top:8px}
+.rp-card{
+  display:flex;flex-direction:column;gap:2px;min-width:0;padding:7px 8px;
+  border-radius:12px;border:1px solid var(--line);background:var(--card2);
+}
+.rp-card span{font-size:8px;color:var(--ink2);letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rp-card b{font-size:11px;font-weight:800;letter-spacing:-.03em;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rp-card.hi{background:color-mix(in srgb,var(--accent) 13%,var(--card));border-color:color-mix(in srgb,var(--accent) 32%,var(--line))}
+.rp-card.hi b{color:var(--accent-deep)}
+.room-piggy-note{margin:5px 0 0;font-size:8.5px;line-height:1.5;letter-spacing:-.01em;color:var(--mute)}
+
+.room-setup{
+  margin-top:9px;padding:10px 11px;border-radius:14px;
+  border:1px solid color-mix(in srgb,var(--accent) 34%,var(--line));
+  background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 12%,var(--card)),var(--card));
+  -webkit-app-region:no-drag;
+}
+.room-setup[hidden]{display:none !important}
+.room-setup b{display:block;font-size:11.5px;font-weight:800;letter-spacing:-.02em;color:var(--ink)}
+.room-setup p{margin:3px 0 8px;font-size:9.5px;line-height:1.5;color:var(--ink2);letter-spacing:-.01em}
+.room-setup-go{
+  width:100%;height:34px;border-radius:11px;font-size:11px;font-weight:800;letter-spacing:-.01em;
+  color:var(--accent-on);background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 86%,#fff 14%),var(--accent));
+  border:1px solid color-mix(in srgb,var(--accent) 70%,#000 10%);
+  box-shadow:0 4px 10px color-mix(in srgb,var(--accent) 26%,transparent);
+}
+html[data-theme="dark"] .room-setup-go{color:#1E2721}
+
+.room-h{display:flex;align-items:center;gap:6px;margin:12px 0 5px;font-size:10px;font-weight:800;letter-spacing:-.01em;color:var(--ink)}
+.shop-count{margin-left:auto;font-size:8.5px;font-weight:600;color:var(--mute);letter-spacing:0}
+
+.room-picker{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.rp-item{display:flex;flex-direction:column;gap:3px;min-width:0;text-align:center;-webkit-app-region:no-drag}
+.rp-thumb{position:relative;display:block;width:100%;aspect-ratio:700/690;border-radius:10px;overflow:hidden;border:2px solid transparent;background:#F6F0E4}
+html[data-theme="dark"] .rp-thumb{background:#332E28}
+.rp-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.rp-thumb i{position:absolute;left:4px;top:4px;font-style:normal;font-size:7.5px;font-weight:700;color:#6B5A45;background:rgba(255,252,246,.88);border-radius:99px;padding:1px 5px;line-height:1.4}
+html[data-theme="dark"] .rp-thumb i{color:#EADFCF;background:rgba(40,35,30,.82)}
+.rp-item.on .rp-thumb{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 24%,transparent)}
+.rp-item:hover .rp-thumb{border-color:color-mix(in srgb,var(--accent) 50%,transparent)}
+.rp-name{font-size:8.5px;color:var(--ink2);letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rp-item.on .rp-name{color:var(--accent-deep);font-weight:700}
+
+.room-chars{display:flex;gap:6px;margin-top:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+.rc-item{
+  flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:2px;width:56px;padding:5px 3px 4px;
+  border-radius:12px;border:1.5px solid var(--line);background:var(--card2);
+  -webkit-app-region:no-drag;transition:border-color .18s,background .18s,transform .18s;
+}
+.rc-item:hover{transform:translateY(-1px)}
+.rc-item.on{border-color:var(--accent);background:var(--accent-soft)}
+.rc-item img,.rc-item svg{width:36px;height:36px;object-fit:contain}
+.rc-item .char2{position:relative;width:36px;height:36px}
+.rc-item .char2 .char-photo{position:absolute;inset:0}
+.rc-item span{font-size:8px;color:var(--ink2);letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.rc-item.on span{color:var(--accent-deep);font-weight:700}
+
+.room-follow{display:flex;align-items:center;gap:6px;margin-top:9px;font-size:9.5px;color:var(--ink2);letter-spacing:-.01em;-webkit-app-region:no-drag;user-select:none}
+.room-follow input{width:15px;height:15px;margin:0;accent-color:var(--accent);flex:0 0 auto}
+
+.shop{display:flex;flex-direction:column;gap:5px}
+.shop-tier{display:flex;align-items:center;gap:6px;margin:6px 0 1px;font-size:9px;font-weight:800;color:var(--ink2);letter-spacing:-.01em}
+.shop-tier i{margin-left:auto;font-style:normal;font-weight:600;font-size:8.5px;color:var(--mute)}
+.shop-item{
+  display:flex;align-items:center;gap:8px;padding:6px 7px;border-radius:13px;
+  border:1px solid var(--line);background:var(--card);
+}
+.shop-item.owned{border-color:color-mix(in srgb,var(--accent) 36%,var(--line));background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 9%,var(--card)),var(--card))}
+.si-thumb{flex:0 0 auto;width:42px;height:42px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,#F1E7D6 70%,var(--card));overflow:hidden}
+html[data-theme="dark"] .si-thumb{background:#3A342C}
+.si-thumb img{width:36px;height:36px;object-fit:contain;display:block}
+.si-texts{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+.si-texts b{font-size:10.5px;font-weight:700;letter-spacing:-.02em;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.si-texts span{font-size:8.5px;color:var(--mute);letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.si-btn{flex:0 0 auto;height:30px;padding:0 10px;border-radius:10px;font-size:9.5px;font-weight:800;letter-spacing:-.02em;-webkit-app-region:no-drag;white-space:nowrap}
+.si-btn.buy{color:var(--accent-on);background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 88%,#fff 12%),var(--accent));border:1px solid color-mix(in srgb,var(--accent) 70%,#000 10%)}
+html[data-theme="dark"] .si-btn.buy{color:#1E2721}
+.si-btn.buy.short{color:var(--mute);background:var(--card2);border:1px solid var(--line);font-weight:700}
+.si-btn.toggle{color:var(--accent-deep);background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 42%,transparent)}
+.si-btn.toggle.on{color:var(--ink2);background:var(--card2);border-color:var(--line2)}
+.si-btn:hover{filter:brightness(.97)}
+
+/* 내 방 시작하기 시트 */
+.room-setup-sheet .rs-lead{margin:2px 0 7px;font-size:11.5px;font-weight:800;letter-spacing:-.02em;color:var(--ink)}
+.rs-rooms{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.rs-h{margin:14px 0 6px;font-size:11px;font-weight:800;letter-spacing:-.02em;color:var(--ink)}
+.rs-chars{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.rs-chars .rc-item{width:auto}
+.rs-done{
+  width:100%;height:44px;margin-top:14px;border-radius:14px;font-size:13px;font-weight:800;letter-spacing:-.01em;
+  color:var(--accent-on);background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 86%,#fff 14%),var(--accent));
+  border:1px solid color-mix(in srgb,var(--accent) 70%,#000 10%);
+  box-shadow:0 6px 14px color-mix(in srgb,var(--accent) 26%,transparent);
+}
+html[data-theme="dark"] .rs-done{color:#1E2721}
+
+/* 모바일(터치) — 글자·버튼을 손가락에 맞게 */
+@media (max-width: 520px) and (pointer: coarse){
+  .piggy-chip{font-size:11px;padding:6px 11px}
+  .piggy-chip b{font-size:12.5px}
+  .room-title b{font-size:14px}
+  .room-title span{font-size:10.5px}
+  #roomDecoBtn{font-size:11px;padding:7px 11px}
+  .rp-card span{font-size:9.5px}
+  .rp-card b{font-size:12.5px}
+  .room-piggy-note{font-size:9.5px}
+  .room-setup b{font-size:13px}
+  .room-setup p{font-size:11px}
+  .room-setup-go{height:40px;font-size:12.5px}
+  .room-h{font-size:11.5px}
+  .rp-name{font-size:10px}
+  .rc-item{width:64px}
+  .rc-item span{font-size:9.5px}
+  .room-follow{font-size:11px}
+  .si-texts b{font-size:12px}
+  .si-texts span{font-size:10px}
+  .si-btn{height:36px;padding:0 12px;font-size:11px}
+  .shop-tier{font-size:10.5px}
+  .room-setup-sheet .rs-lead{font-size:13px}
+  .rs-h{font-size:12.5px}
+}

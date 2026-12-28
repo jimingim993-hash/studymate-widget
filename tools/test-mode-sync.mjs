@@ -97,5 +97,24 @@ check('학기 두 개가 합치기 뒤에도 남음', m5.modeData.college.semest
   m5.modeData.college.semesters.map(s => s.name).join(','));
 check('지금 학기 표시도 따라옴', m5.modeData.college.currentSemesterId === 'smA', String(m5.modeData.college.currentSemesterId));
 
+/* v1.7.0 — 내 방(저금통 소품·배치·방 선택) 합치기 */
+const ra = { terms: {}, settingsAt: 1000, settings: { mode: 'general' }, room: {
+  setupDone: true, followMode: true, roomByMode: { general: 'general' }, customRoom: '',
+  purchased: { mug: 100, rug: 100 }, placed: { mug: true, rug: true }, at: 1000 } };
+const rb = { terms: {}, settingsAt: 500, settings: { mode: 'general' }, room: {
+  setupDone: true, followMode: false, roomByMode: { college: 'exam' }, customRoom: 'exam',
+  purchased: { catbed: 200, mug: 150 }, placed: { catbed: true, mug: false }, at: 2000 } };
+const rm = unionStates(ra, rb);
+check('산 소품은 두 기기 합집합(mug·rug·catbed)',
+  ['mug', 'rug', 'catbed'].every(k => rm.room.purchased[k]), Object.keys(rm.room.purchased).join(','));
+check('방 선택·배치는 더 나중에 바꾼 기기(B, at 2000)를 따른다',
+  rm.room.followMode === false && rm.room.customRoom === 'exam' && rm.room.placed.mug === false && rm.room.placed.rug === true,
+  JSON.stringify(rm.room));
+check('모드별 방 선택은 둘 다 남는다(general=general · college=exam)',
+  rm.room.roomByMode.general === 'general' && rm.room.roomByMode.college === 'exam', JSON.stringify(rm.room.roomByMode));
+const rmOld = unionStates({ terms: {} }, { terms: {} });
+check('예전 저장(room 없음)과 합쳐도 기본 내 방이 생김',
+  rmOld.room && rmOld.room.followMode === true && Object.keys(rmOld.room.purchased).length === 0);
+
 console.log(ok ? '\nALL PASS' : '\nSOME FAILED');
 process.exit(ok ? 0 : 1);

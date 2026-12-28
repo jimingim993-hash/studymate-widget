@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-theme="light" data-mode="general" data-app-version="1.6.4">
+<html lang="ko" data-theme="light" data-mode="general" data-app-version="1.7.0">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" id="viewport" content="width=400, initial-scale=1, viewport-fit=cover">
@@ -148,6 +148,10 @@
             <span id="totalLine">누적 ₩0</span>
             <span id="goalLine">목표를 더해보세요</span>
           </div>
+          <!-- v1.7.0 — 저금통 칩: 모든 학기 누적에서 소품에 쓴 돈을 뺀 사용 가능 잔액 -->
+          <button type="button" class="piggy-chip" id="piggyChip" title="🐷 저금통 — 내 방에서 소품을 사요">
+            <span class="pc-emo" aria-hidden="true">🐷</span><span class="pc-lb">저금통</span><b id="piggyLine">₩0</b><i class="pc-go" aria-hidden="true">›</i>
+          </button>
         </div>
       </section>
 
@@ -222,6 +226,7 @@
           <button data-tab="memo">메모</button>
           <button data-tab="subject">과목</button>
           <button data-tab="goal">목표</button>
+          <button data-tab="room">내 방</button>
           <span class="tab-ink" id="tabInk"></span>
         </span>
         <button type="button" class="tab-fold" id="panelFoldBtn" data-fold-sec="panel" aria-expanded="true" title="탭 칸 접기 · 펼치기" aria-label="탭 칸 접기 · 펼치기">▾</button>
@@ -327,6 +332,39 @@
         <p class="note">목표를 향해 쌓이는 건 공부한 시간이에요.</p>
       </section>
 
+      <!-- 🏠 내 방 꾸미기 · 저금통 (v1.7.0) — 손그림 방 6종 · 친구 · 소품 상점 -->
+      <section class="panel" id="panel-room">
+        <div class="room-head">
+          <div class="room-title"><b id="roomNameLabel">아늑한 내 방</b><span id="roomMetaLabel">내 방</span></div>
+          <button type="button" class="btn-ghost sm" id="roomDecoBtn" title="방·친구 바꾸기">방 · 친구 바꾸기</button>
+        </div>
+        <div class="room-stage" id="roomStage" data-room="general">
+          <img class="room-bg" id="roomBg" src="assets/rooms/room-general.webp" alt="내 방 배경" draggable="false">
+          <div class="room-items" id="roomItems"></div>
+          <div class="room-char" id="roomChar"></div>
+          <div class="room-focus" aria-hidden="true"><i class="f1">✦</i><i class="f2">✦</i><i class="f3">✦</i></div>
+          <span class="room-onchip" id="roomOnChip" hidden>● 공부 중</span>
+        </div>
+        <div class="room-piggy">
+          <div class="rp-card hi"><span>🐷 저금통 · 사용 가능</span><b id="roomPiggyBal">₩0</b></div>
+          <div class="rp-card"><span>총 누적 금액</span><b id="roomPiggyEarned">₩0</b></div>
+          <div class="rp-card"><span>이번 달 누적</span><b id="roomMonthTotal">₩0</b></div>
+        </div>
+        <p class="room-piggy-note" id="roomPiggyNote">총 누적 − 소품에 쓴 돈 = 저금통 · 이번 달 누적은 달이 바뀌면 0원부터 새로 시작하고, 쌓인 돈은 저금통에 그대로 남아요.</p>
+        <div class="room-setup" id="roomSetup" hidden>
+          <b>내 방을 시작해 볼까요?</b>
+          <p>모드에 맞는 방과 내 캐릭터를 고르면, 공부한 시간만큼 모은 돈으로 소품을 살 수 있어요.</p>
+          <button type="button" class="room-setup-go" id="roomSetupBtn">내 방 시작하기</button>
+        </div>
+        <h4 class="room-h">방 · 친구 바꾸기</h4>
+        <div class="room-picker" id="roomPicker" role="group" aria-label="내 방 배경 고르기"></div>
+        <div class="room-chars" id="roomChars" role="group" aria-label="함께 공부할 친구 고르기"></div>
+        <label class="room-follow"><input type="checkbox" id="roomFollowChk" checked><span>모드 따라 방·캐릭터 자동 전환</span></label>
+        <h4 class="room-h">소품 상점 <span class="shop-count" id="shopCount">보유 0/14</span></h4>
+        <div class="shop" id="shopList"></div>
+        <p class="note">공부한 시간만큼 쌓인 저금통으로 소품을 사요. 산 소품은 언제든 놓기 / 치우기 할 수 있고, 공부를 안 한 날에도 방은 그대로예요.</p>
+      </section>
+
       <!-- 모드별 탭 — 내용은 app.js 가 그린다 (v1.5.0) -->
       <section class="panel" id="panel-school"></section>
       <section class="panel" id="panel-job"></section>
@@ -411,6 +449,11 @@
 
         <h4>미리보기</h4>
         <div class="preview" id="decoPreview"></div>
+
+        <!-- v1.7.0 — 꾸미기에서도 내 방 배경을 바꿀 수 있다 -->
+        <h4>내 방 배경</h4>
+        <div class="room-picker deco-rooms" id="decoRoomList" role="group" aria-label="내 방 배경"></div>
+        <p class="hint" id="decoRoomHint">모드마다 어울리는 손그림 방이 있어요 — 고르면 지금 모드의 내 방 배경이 바뀌어요.</p>
 
         <h4>함께 공부할 친구</h4>
         <div class="chars" id="charList"></div>
@@ -568,7 +611,7 @@
 
             <h4 class="set-sub">도움 · 정보</h4>
             <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
-            <p class="set-ver" id="setVersion">공부메이트 StudyMate · v1.6.4</p>
+            <p class="set-ver" id="setVersion">공부메이트 StudyMate · v1.7.0</p>
           </div>
         </div>
       </div>
@@ -614,6 +657,7 @@
           <li class="desk-only"><b>창 조작 (PC)</b> — <b>접기</b>는 화면 끝에 붙이기, <b>고정</b>은 항상 위, <b>×</b>는 완전 종료(기록은 자동 저장)예요.</li>
           <li><b>6가지 공부 모드</b> — 상단 <b>모드</b>에서 일반·대학생·고등학생·취준생·공시생·직장인을 골라요. 모드를 바꿔도 공부 기록·할 일·과목은 그대로 남아요. <b>대학생은 방학 때 일반 모드</b>로 바꿔 쓰면 깔끔하고, 지난 학기 시간표·성적도 그대로 남아 있어요.</li>
           <li><b>꾸미기</b> — 내 사진 <b>두 장</b>(번갈아 움직임)·<b>글꼴</b>(추천 5종·내 TTF/OTF)·<b>내 색</b>·문구를 바꿀 수 있어요.</li>
+          <li><b>내 방 · 저금통</b> — <b>내 방</b> 탭에서 모드에 맞는 손그림 방과 친구를 고르고, 공부로 모은 돈(저금통)으로 소품을 사서 방 위에 놓아요. 이번 달 누적은 달이 바뀌면 0원부터 새로 시작하고, 쌓인 돈은 저금통에 그대로 남아요.</li>
           <li><b>동기화 · 백업</b> — 설정에서 <b>동기화 코드</b>로 PC·폰·패드를 실시간 연동하고, JSON으로 백업·복원해요.</li>
           <li class="web-only"><b>폰에서 앱처럼</b> — 브라우저 메뉴의 <b>앱 설치 / 홈 화면에 추가</b>를 누르면 주소창 없이 열려요. (설정 → 동기화·백업에서도 설치)</li>
         </ol>
@@ -623,7 +667,7 @@
         </div>
         <p class="keys desk-only">단축키 · Space 시작/일시정지 · D 다크 · F 접기 · Esc 화면 닫기</p>
         <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
-        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.6.4</p>
+        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.7.0</p>
       </div>
     </section>
 
@@ -635,6 +679,20 @@
         <div class="mode-grid" id="modeList"></div>
         <p class="hint">모드를 바꿔도 지금까지의 공부 기록·할 일·과목은 그대로 남아요. 모드마다 적은 시간표·지원 현황·시험 일정은 기기 간 동기화에도 함께 실려요.</p>
         <button class="btn-ghost sm wide" id="modeLater">나중에 고를게요</button>
+      </div>
+    </section>
+
+    <!-- 🏠 내 방 시작하기 (v1.7.0) — ① 방 고르기 ② 친구 고르기 -->
+    <section class="sheet" id="sheet-room">
+      <div class="sheet-head"><button class="back" data-close="1" aria-label="뒤로">‹</button><b data-close="1">내 방 시작하기</b><span class="spacer"></span><button class="x" data-close="1" aria-label="닫기">✕</button></div>
+      <div class="sheet-body room-setup-sheet">
+        <p class="rs-lead" id="rsLead">1️⃣ 내 방을 골라 주세요</p>
+        <div class="rs-rooms" id="rsRooms" role="group" aria-label="내 방 고르기"></div>
+        <h4 class="rs-h">2️⃣ 함께 공부할 친구를 골라 주세요</h4>
+        <div class="rs-chars" id="rsChars" role="group" aria-label="캐릭터 고르기"></div>
+        <label class="room-follow"><input type="checkbox" id="rsFollow" checked><span>모드 따라 방·캐릭터 자동 전환</span></label>
+        <p class="hint">방과 친구는 언제든 <b>내 방</b> 탭이나 <b>꾸미기</b>에서 다시 바꿀 수 있어요. 공부를 안 한 날에도 방은 시들지 않아요.</p>
+        <button type="button" class="rs-done" id="rsDone">내 방 완성!</button>
       </div>
     </section>
 

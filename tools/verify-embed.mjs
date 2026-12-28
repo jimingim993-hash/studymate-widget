@@ -77,10 +77,10 @@ need(/\.sheet-head b\{[\s\S]{0,200}?-webkit-app-region:no-drag !important/.test(
   '.sheet-head b(제목)이 드래그 영역에서 빠지지 않았어요');
 need(/\.sheet-head \.spacer\{[^}]*?-webkit-app-region:drag/.test(css),
   '.sheet-head .spacer 가 창 이동(drag) 영역이 아니에요');
-need((html.match(/<b data-close="1">/g) || []).length === 6,
-  'app/index.html 의 6개 시트(학기·꾸미기·설정·사용법·오류 제보·모드) 제목(<b>)에 data-close="1" 이 붙지 않았어요');
-need((html.match(/class="x" data-close="1"/g) || []).length === 6,
-  'app/index.html 의 6개 시트(학기·꾸미기·설정·사용법·오류 제보·모드)에 닫기(✕) 버튼이 없어요');
+need((html.match(/<b data-close="1">/g) || []).length === 7,
+  'app/index.html 의 7개 시트(학기·꾸미기·설정·사용법·오류 제보·모드·내 방) 제목(<b>)에 data-close="1" 이 붙지 않았어요');
+need((html.match(/class="x" data-close="1"/g) || []).length === 7,
+  'app/index.html 의 7개 시트(학기·꾸미기·설정·사용법·오류 제보·모드·내 방)에 닫기(✕) 버튼이 없어요');
 need(/function sheetsOpen\(\)/.test(js) && js.includes("e.key === 'Escape'"),
   'app/app.js 에 Escape 로 시트 닫기가 없어요');
 need(/closest\('\[data-close\]'\)/.test(js),
@@ -311,6 +311,37 @@ need(css.includes('.ses-row{') && css.includes('.ses-edit{') && css.includes('.s
   'app/styles.css 에 기록 줄·고치기 상자 스타일이 없어요');
 need(js.includes('aggAt') && js.includes('totalAt'),
   'app/app.js 기기 간 합치기에 고친 날 합계 표시(aggAt·totalAt)가 없어요');
+
+/* v1.7.0 — 내 방 꾸미기 · 저금통 · 손그림 방 6종 · 소품 상점 14종 */
+need(html.includes('id="panel-room"') && html.includes('data-tab="room"'),
+  'app/index.html 에 내 방 탭(#panel-room · data-tab="room")이 없어요');
+need(html.includes('id="piggyChip"') && html.includes('id="piggyLine"') && html.includes('id="totalLine"'),
+  'app/index.html 에 저금통 칩(#piggyChip/#piggyLine)이나 #totalLine 이 없어요');
+need(html.includes('id="sheet-room"') && html.includes('id="rsRooms"') && html.includes('id="rsDone"'),
+  'app/index.html 에 내 방 시작하기 시트(#sheet-room)가 없어요');
+need(js.includes('const ROOM_DEFS = {') && js.includes('const ROOM_ITEMS = ['),
+  'app/app.js 에 내 방 정의(ROOM_DEFS · ROOM_ITEMS)가 없어요');
+const roomItemsBlock = (js.match(/const ROOM_ITEMS = \[[\s\S]*?\n  \];/) || [''])[0];
+const roomItemIds = [...roomItemsBlock.matchAll(/\{ id: '([a-z]+)', name: '/g)].map(m => m[1]);
+need(roomItemIds.length >= 12, `소품 상점이 ${roomItemIds.length}종이에요 (12종 이상이어야 해요)`);
+for (const id of roomItemIds) {
+  const p = path.join(root, 'app', 'assets', 'items', `item-${id}.webp`);
+  need(existsSync(p) && statSync(p).size > 3000, `app/assets/items/item-${id}.webp 소품 그림이 없거나 너무 작아요`);
+  need(sw.includes(`./assets/items/item-${id}.webp`), `app/sw.js 오프라인 캐시 목록에 item-${id}.webp 가 없어요`);
+}
+for (const rid of ['general', 'college', 'high', 'job', 'exam', 'worker']) {
+  const p = path.join(root, 'app', 'assets', 'rooms', `room-${rid}.webp`);
+  need(existsSync(p) && statSync(p).size > 20000, `app/assets/rooms/room-${rid}.webp 방 배경이 없거나 너무 작아요`);
+  need(sw.includes(`./assets/rooms/room-${rid}.webp`), `app/sw.js 오프라인 캐시 목록에 room-${rid}.webp 가 없어요`);
+  need(js.includes(`assets/rooms/room-${rid}.webp`), `app/app.js 의 ROOM_DEFS 에 ${rid} 방 그림이 없어요`);
+}
+need((CACHE_RE ? Number(CACHE_RE[1]) : 0) >= 53, `app/sw.js 캐시가 v${CACHE_RE ? CACHE_RE[1] : '?'} 예요 (v1.7.0 은 v53 이상)`);
+need(js.includes('function piggyBalance(') && js.includes('function buyRoomItem(') && js.includes('function toggleRoomItem('),
+  'app/app.js 에 저금통 계산·소품 구매 함수(piggyBalance·buyRoomItem·toggleRoomItem)가 없어요');
+need(js.includes('function renderRoom(') && js.includes('function currentRoomId(') && js.includes('function setRoomFollow('),
+  'app/app.js 에 내 방 그리기·모드 연동(renderRoom·currentRoomId·setRoomFollow)이 없어요');
+need(js.includes('base.room = normRoom(raw.room)') && js.includes('out.room = {'),
+  'app/app.js 저장·기기 간 합치기에 내 방(room) 상태가 빠졌어요');
 
 /* v1.4.10 — app.js 가 문법 오류 없이 읽히는지 (한 글자 실수로 앱 전체가 멈추지 않게) */
 try { new Function(js); } catch (e) { errors.push('app/app.js 에 문법 오류가 있어요: ' + e.message); }
