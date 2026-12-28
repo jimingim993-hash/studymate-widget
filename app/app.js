@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.6.2';
+  const APP_VERSION = '1.6.3';
   window.STUDYMATE_VERSION = APP_VERSION;
   /* 안드로이드 APK 앱 브릿지 (2026-12-26) — window.StudyMateAndroid 가 있는 APK 안에서만 true.
      일반 브라우저·PC(.exe)에는 이 객체가 없으므로 아래 안드로이드 훅은 하나도 동작하지 않는다. */
@@ -1309,6 +1309,22 @@
     });
     return { seconds, earned };
   }
+  /* 한 달(YYYY-MM)에 모은 금액·공부 시간 — 모든 학기의 그 달 공부 기록(t.days)을 합친다 (v1.6.3).
+     월이 바뀌면 새 달은 0원부터 시작하고, 지난 달 기록은 t.days 에 그대로 남는다. */
+  function monthTotal(ym) {
+    let seconds = 0, earned = 0;
+    const prefix = ym + '-';
+    termList().forEach(t => {
+      const days = (t && t.days) || {};
+      Object.keys(days).forEach(k => {
+        if (k.indexOf(prefix) !== 0) return;
+        const d = days[k] || {};
+        seconds += Number(d.seconds) || 0;
+        earned += Number(d.earned) || 0;
+      });
+    });
+    return { seconds, earned };
+  }
   /* 그날의 과목별 기록 (지운 과목도 이름이 남도록 기록 시점 이름을 함께 저장) */
   function daySubjectRows(rec) {
     const map = (rec && rec.subjects) || {};
@@ -1879,7 +1895,9 @@
     const dd = ddayText();
     $('wageLine').textContent = `시급 ${won(S.settings.wage)}` +
       (dd ? ` · ${dd}` : (freeMode ? ' · 자유 공부' : ` · 하루 ${fmtHours(S.settings.goalHours)}`));
-    $('totalLine').textContent = `누적 ${won(grandTotal().earned)}`;
+    /* v1.6.3 — 누적 금액은 이번 달(공부일 기준 YYYY-MM)만 · 월이 바뀌면 0원부터 */
+    const ym = studyKey().slice(0, 7);
+    $('totalLine').textContent = `${Number(ym.slice(5, 7))}월 누적 ${won(monthTotal(ym).earned)}`;
     const g = S.goals[0];
     const gtEarned = grandTotal().earned;
     $('goalLine').textContent = g
@@ -3492,7 +3510,7 @@
     if (rec) {
       const m = tlMode();
       const tl = m === 'camera' ? '플래너+카메라' : m === 'timeline' ? '플래너 켬' : '플래너 끔';
-      const text = tl + ' · 주간/월간 플래너 PDF';
+      const text = tl + ' · 주간/월간/연간 플래너 PDF';
       if (rec.textContent !== text) rec.textContent = text;
     }
     const tm = $('foldTimeSum');
@@ -4750,11 +4768,19 @@
   function reportRange(kind) {
     const base = new Date(studyKey() + 'T12:00:00');
     let from, to, title;
+    let yearly = false, year = 0;
     if (kind === 'week' || kind === 'lastweek') {
       const dow = (base.getDay() + 6) % 7;            // 월요일 시작
       from = new Date(base); from.setDate(base.getDate() - dow - (kind === 'lastweek' ? 7 : 0));
       to = new Date(from); to.setDate(from.getDate() + 6);
       title = kind === 'week' ? '이번 주 공부 리포트' : '지난 주 공부 리포트';
+    } else if (kind === 'year' || kind === 'lastyear') {
+      /* v1.6.3 — 1년치: 1월 1일 ~ 12월 31일 (공부일 기준 해) */
+      year = base.getFullYear() - (kind === 'lastyear' ? 1 : 0);
+      from = new Date(year, 0, 1, 12);
+      to = new Date(year, 11, 31, 12);
+      title = `${year}년 연간 공부 리포트`;
+      yearly = true;
     } else {
       const m = base.getMonth() - (kind === 'lastmonth' ? 1 : 0);
       from = new Date(base.getFullYear(), m, 1, 12);
@@ -4763,7 +4789,7 @@
     }
     const keys = [];
     for (const d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) keys.push(keyOf(d));
-    return { kind, keys, title, from: keys[0], to: keys[keys.length - 1], monthly: kind === 'month' || kind === 'lastmonth' };
+    return { kind, keys, title, from: keys[0], to: keys[keys.length - 1], monthly: kind === 'month' || kind === 'lastmonth', yearly, year };
   }
   /* 여러 학기에 흩어진 그날 기록을 하나로 */
   function dayAll(key) {
@@ -4848,6 +4874,63 @@
     });
   }
 
+  /* ── 연간 리포트 (v1.6.3) — 1페이지: 연간 합계 + 1~12월 월별 요약 / 다음 장: 월별 → 날짜별 내역 ── */
+  function buildYearlyReportBody(R, days) {
+    const esc = escapeHTML;
+    const months = [];
+    for (let m = 1; m <= 12; m++) months.push({ m, ym: `${R.year}-${pad(m)}`, seconds: 0, earned: 0, dayCount: 0, days: [] });
+    days.forEach(d => {
+      const mo = months[Number(d.key.slice(5, 7)) - 1];
+      if (!mo) return;
+      mo.seconds += d.seconds || 0;
+      mo.earned += d.earned || 0;
+      /* 공부 일수·날짜별 내역은 1분 이상 공부한 날만 */
+      if ((d.seconds || 0) >= 60) { mo.dayCount++; mo.days.push(d); }
+    });
+    const totSec = months.reduce((n, mo) => n + mo.seconds, 0);
+    const totEarn = months.reduce((n, mo) => n + mo.earned, 0);
+    const totDays = months.reduce((n, mo) => n + mo.dayCount, 0);
+    const best = months.reduce((b, mo) => (!b || mo.seconds > b.seconds ? mo : b), null);
+    const maxSec = Math.max(1, ...months.map(mo => mo.seconds));
+
+    /* 1페이지 — 월별 요약 표 */
+    let rows = '<div class="yr-row yr-head"><span>월</span><span>공부 시간</span><span>모인 금액</span><span>공부 일수</span><span>흐름</span></div>';
+    months.forEach(mo => {
+      const isBest = best && mo.seconds >= 60 && mo === best;
+      const w = mo.seconds >= 60 ? Math.max(3, Math.round(mo.seconds / maxSec * 100)) : 0;
+      rows += `<div class="yr-row${isBest ? ' best' : ''}${mo.seconds >= 60 ? '' : ' zero'}">` +
+        `<span class="ym">${mo.m}월${isBest ? ' <i>★</i>' : ''}</span>` +
+        `<span>${mo.seconds >= 60 ? fmtDur(mo.seconds) : (mo.seconds > 0 ? '1분 미만' : '0분')}</span>` +
+        `<span>${won(mo.earned)}</span>` +
+        `<span>${mo.dayCount}일</span>` +
+        `<span class="yr-bar"><i style="width:${w}%"></i></span></div>`;
+    });
+    rows += `<div class="yr-row yr-tot"><span>연간 합계</span><span>${totSec >= 60 ? fmtDur(totSec) : (totSec > 0 ? '1분 미만' : '0분')}</span><span>${won(totEarn)}</span><span>${totDays}일</span><span></span></div>`;
+
+    /* 날짜별 내역 — 기록이 있는 달만 묶어서 */
+    const wd = (k) => WEEKDAYS[new Date(k + 'T12:00:00').getDay()];
+    let detail = '';
+    if (!totDays) {
+      detail = '<div class="yr-detail"><h2>📅 날짜별 공부 내역</h2><p class="yr-empty">아직 공부 기록이 없어요.</p></div>';
+    } else {
+      detail = '<div class="yr-detail"><h2>📅 날짜별 공부 내역</h2>' +
+        '<p class="yr-dh">1분 이상 공부한 날만 · 월별 합계는 위 표와 같아요</p>';
+      months.forEach(mo => {
+        if (!mo.days.length) return;
+        detail += `<div class="yr-m"><div class="yr-mh"><b>${mo.m}월</b><span>${fmtDur(mo.seconds)} · ${won(mo.earned)} · ${mo.dayCount}일</span></div><div class="yr-days">`;
+        mo.days.forEach(d => {
+          detail += `<div class="yr-d"><b>${d.key.slice(5)} <i>(${wd(d.key)})</i></b><span>${fmtDur(d.seconds)}</span><em>${won(d.earned)}</em></div>`;
+        });
+        detail += '</div></div>';
+      });
+      detail += '</div>';
+    }
+    /* 날짜가 많으면 표까지 1페이지로 묶고 내역은 다음 장부터. 적으면(≤6일) 한 장에 이어서 */
+    const brk = totDays > 6;
+    const html = `<div class="yr-cover${brk ? ' brk' : ''}"><div class="yr">${rows}</div></div>${detail}`;
+    return { html, best, brk };
+  }
+
   function buildReportHtml(kind, fit) {
     const R = reportRange(kind);
     const days = R.keys.map(k => Object.assign({ key: k }, dayAll(k)));
@@ -4869,7 +4952,11 @@
       : '<span class="lg">과목별 기록이 없어요</span>';
 
     let body = '';
-    if (!R.monthly) {
+    let bestMonth = null, yrBrk = false;
+    if (R.yearly) {
+      const Y = buildYearlyReportBody(R, days);
+      body = Y.html; bestMonth = Y.best; yrBrk = Y.brk;
+    } else if (!R.monthly) {
       /* ── 주간 플래너: 월~일 7칸, 한 줄에 1시간 · 10분 칸 6개 ── */
       let from = 6, to = 24;
       days.forEach(d => { const rg = plannerRange(d.key, d.sessions, false); if (rg) { from = Math.min(from, rg.from); to = Math.max(to, rg.to); } });
@@ -4937,6 +5024,44 @@
     const F = fit && fit.k < 1 ? fit : null;
     const fitStyle = fit ? `width:${fit.fw}px;height:${fit.fh || REPORT_PAGE.h}px;overflow:hidden` : `width:${REPORT_PAGE.w}px`;
     const sheetStyle = F ? `width:${F.sw}px;transform:scale(${F.k});transform-origin:top left` : '';
+    /* 연간은 날짜별 내역이 길어지므로 페이지 넘김으로 이어 간다(축소하지 않음) */
+    const subExtra = R.yearly
+      ? (bestMonth && bestMonth.seconds >= 60 ? ` · 가장 많이 공부한 달 ${Number(bestMonth.ym.slice(5, 7))}월 (${fmtDur(bestMonth.seconds)} · ${won(bestMonth.earned)})` : '')
+      : (best && best.seconds >= 60 ? ` · 가장 많이 한 날 ${dlabel(best.key)}(${wlabel(best.key)}) ${fmtDur(best.seconds)}` : '');
+    const yrCss = R.yearly ? `
+  .yr-cover.brk{break-after:page;page-break-after:always}
+  .yr{display:flex;flex-direction:column;border:1px solid #e7ded0;border-radius:10px;overflow:hidden;background:#ffffff!important}
+  .yr-row{display:grid;grid-template-columns:64px 1.05fr 1.05fr 72px 1.5fr;align-items:center;gap:0 10px;padding:5px 12px;border-top:1px solid #f1ebe2;font-size:10.5px;font-variant-numeric:tabular-nums;color:#2f2a25!important}
+  .yr-row>span:nth-child(2),.yr-row>span:nth-child(3),.yr-row>span:nth-child(4){text-align:right}
+  .yr-row .ym{font-weight:700;color:#211d19!important}
+  .yr-row .ym i{font-style:normal;color:#c9972e!important;font-size:9px}
+  .yr-row.zero span{color:#a3988a!important}
+  .yr-head{border-top:0;background:#faf5ec!important;font-size:9px;color:#7d746a!important;padding:5px 12px}
+  .yr-head span{text-align:left!important}
+  .yr-head span:nth-child(2),.yr-head span:nth-child(3),.yr-head span:nth-child(4){text-align:right!important}
+  .yr-row.best{background:#f4f9f2!important}
+  .yr-row.best .ym{color:#3f6b4c!important}
+  .yr-row.yr-tot{border-top:2px solid #d9cdb8;background:#fdfaf5!important;font-weight:700;font-size:11.5px}
+  .yr-row.yr-tot span{text-align:right}
+  .yr-row.yr-tot span:first-child{text-align:left}
+  .yr-bar{display:block;height:8px;border-radius:4px;background:#f1ebe2!important;overflow:hidden}
+  .yr-bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#a9cbb1,#7fae8d)}
+  .yr-detail{margin-top:12px}
+  .yr-detail h2{font-size:13px;margin:0 0 2px;color:#211d19!important}
+  .yr-dh{font-size:9px;color:#8a8178!important;margin:0 0 8px}
+  .yr-empty{font-size:11px;color:#6e665d!important;margin:8px 0 0}
+  .yr-m{break-inside:avoid;page-break-inside:avoid;margin:0 0 9px;border:1px solid #e7ded0;border-radius:10px;padding:6px 9px 7px;background:#ffffff!important}
+  .yr-mh{display:flex;align-items:baseline;gap:8px;margin-bottom:4px}
+  .yr-mh b{font-size:12px;color:#211d19!important}
+  .yr-mh span{font-size:9.5px;color:#6e665d!important;font-weight:600;font-variant-numeric:tabular-nums}
+  .yr-days{display:grid;grid-template-columns:repeat(3,1fr);gap:3px 6px}
+  .yr-d{display:flex;align-items:baseline;gap:6px;border:1px solid #efe7da;border-radius:6px;padding:3px 6px;font-size:9.5px;background:#fffdf9!important;color:#2f2a25!important;font-variant-numeric:tabular-nums}
+  .yr-d b{font-weight:700;min-width:70px;color:#211d19!important}
+  .yr-d b i{font-style:normal;font-weight:400;color:#8a8178!important}
+  .yr-d span{flex:1;text-align:right;color:#4a423a!important}
+  .yr-d em{font-style:normal;font-weight:700;color:#3f6b4c!important;min-width:54px;text-align:right}
+  @media print{.yr-m,.yr-d{break-inside:avoid;page-break-inside:avoid}}
+` : '';
     return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="only light"><meta name="darkreader-lock">
 <title>${esc(R.title)} ${R.from}~${R.to}</title>
@@ -5009,19 +5134,20 @@
   .print{position:fixed;right:14px;bottom:14px;border:0;border-radius:12px;padding:12px 16px;font-size:14px;font-weight:700;background:#2f2a25;color:#fff;box-shadow:0 6px 16px rgba(0,0,0,.18)}
   @media screen{body{background:#efebe3!important;padding:12px 0}.fit{box-shadow:0 4px 18px rgba(0,0,0,.12);background:#fff!important}}
   @media print{.print{display:none}body{padding:0!important}}
+${yrCss}
 </style></head><body>
 <div class="fit" style="${fitStyle}"><div class="wrap" id="sheet" style="${sheetStyle}">
   <div class="top">
     <div><h1>📚 ${esc(R.title)}</h1>
-      <p class="sub">${R.from.replace(/-/g, '.')} ~ ${R.to.replace(/-/g, '.')} · 시급 ${won(S.settings.wage)}${best && best.seconds >= 60 ? ` · 가장 많이 한 날 ${dlabel(best.key)}(${wlabel(best.key)}) ${fmtDur(best.seconds)}` : ''}</p></div>
+      <p class="sub">${R.from.replace(/-/g, '.')} ~ ${R.to.replace(/-/g, '.')} · 시급 ${won(S.settings.wage)}${subExtra}</p></div>
     <div class="kpis">
-      <div class="kpi"><span>총 공부 시간</span><b>${fmtDur(total)}</b></div>
-      <div class="kpi"><span>번 돈</span><b>${won(earned)}</b></div>
+      <div class="kpi"><span>총 공부 시간</span><b>${R.yearly && total < 60 ? (total > 0 ? '1분 미만' : '0분') : fmtDur(total)}</b></div>
+      <div class="kpi"><span>${R.yearly ? '모인 금액' : '번 돈'}</span><b>${won(earned)}</b></div>
       <div class="kpi"><span>공부한 날</span><b>${studied.length}/${days.length}일</b></div>
       <div class="kpi"><span>하루 평균</span><b>${studied.length ? fmtDur(total / studied.length) : '0분'}</b></div>
     </div>
   </div>
-  <div class="legend">${legend}</div>
+  ${R.yearly ? '' : '<div class="legend">' + legend + '</div>'}
   ${body}
   <p class="foot">${keyOf(n)} ${hm(n.getTime())} · 공부메이트 StudyMate v${APP_VERSION}</p>
 </div></div>
@@ -5030,11 +5156,14 @@
   }
   async function exportReport(kind) {
     const R = reportRange(kind);
-    /* 먼저 지면 배율을 재고(숨은 창에서 A4 한 장에 맞게), 그 배율을 넣은 HTML 을 만든다 */
+    /* 먼저 지면 배율을 재고(숨은 창에서 A4 한 장에 맞게), 그 배율을 넣은 HTML 을 만든다.
+       연간 리포트는 여러 장으로 이어지므로 축소하지 않는다 (v1.6.3) */
     let fit = null;
-    try { fit = await measureReportFit(buildReportHtml(kind, null)); } catch (e) { fit = null; }
+    if (!R.yearly) {
+      try { fit = await measureReportFit(buildReportHtml(kind, null)); } catch (e) { fit = null; }
+    }
     const html = buildReportHtml(kind, fit);
-    const name = `공부메이트-${R.monthly ? '월간' : '주간'}리포트-${R.from}~${R.to}.pdf`;
+    const name = `공부메이트-${R.yearly ? '연간' : (R.monthly ? '월간' : '주간')}리포트-${R.from}~${R.to}.pdf`;
     /* PC 앱: 바로 PDF 파일로 저장 */
     if (window.studymate && window.studymate.exportPdf) {
       try {
