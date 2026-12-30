@@ -335,13 +335,25 @@ for (const rid of ['general', 'college', 'high', 'job', 'exam', 'worker']) {
   need(sw.includes(`./assets/rooms/room-${rid}.webp`), `app/sw.js 오프라인 캐시 목록에 room-${rid}.webp 가 없어요`);
   need(js.includes(`assets/rooms/room-${rid}.webp`), `app/app.js 의 ROOM_DEFS 에 ${rid} 방 그림이 없어요`);
 }
-need((CACHE_RE ? Number(CACHE_RE[1]) : 0) >= 53, `app/sw.js 캐시가 v${CACHE_RE ? CACHE_RE[1] : '?'} 예요 (v1.7.0 은 v53 이상)`);
+need((CACHE_RE ? Number(CACHE_RE[1]) : 0) >= 54, `app/sw.js 캐시가 v${CACHE_RE ? CACHE_RE[1] : '?'} 예요 (v1.7.1 은 v54 이상)`);
 need(js.includes('function piggyBalance(') && js.includes('function buyRoomItem(') && js.includes('function toggleRoomItem('),
   'app/app.js 에 저금통 계산·소품 구매 함수(piggyBalance·buyRoomItem·toggleRoomItem)가 없어요');
 need(js.includes('function renderRoom(') && js.includes('function currentRoomId(') && js.includes('function setRoomFollow('),
   'app/app.js 에 내 방 그리기·모드 연동(renderRoom·currentRoomId·setRoomFollow)이 없어요');
 need(js.includes('base.room = normRoom(raw.room)') && js.includes('out.room = {'),
   'app/app.js 저장·기기 간 합치기에 내 방(room) 상태가 빠졌어요');
+
+/* v1.7.1 — 소품 자유 배치(배치 꾸미기) · 빈 방·소품 23종 상점 */
+need(roomItemIds.length >= 23, `소품 상점이 ${roomItemIds.length}종이에요 (v1.7.1 은 23종 이상이어야 해요)`);
+need(html.includes('id="roomArrangeBtn"') && html.includes('id="roomArrangeBar"') && html.includes('id="roomArrangeSel"'),
+  'app/index.html 에 배치 꾸미기 버튼·툴바(#roomArrangeBtn/#roomArrangeBar)가 없어요');
+need(js.includes('function beginRoomDrag(') && js.includes('function moveRoomDrag(') && js.includes('function endRoomDrag(')
+  && js.includes('function roomArrangeAction(') && js.includes('function normLayoutEntry(') && js.includes('function roomLayoutFor('),
+  'app/app.js 에 소품 자유 배치(끌기·툴바·저장) 함수가 없어요');
+need(js.includes('r.layout[rid] || 0') && js.includes('layout: rLayout') && js.includes('layout: lay'),
+  'app/app.js 자유 배치 저장(layout)이 저장·합치기·동기화에 연결되지 않았어요');
+need(css.includes('.room-arrange-btn') && css.includes('.room-arrange-bar') && css.includes('.room-stage.arranging .room-item'),
+  'app/styles.css 에 배치 꾸미기 스타일(.room-arrange-btn/.room-arrange-bar/.arranging .room-item)이 없어요');
 
 /* v1.4.10 — app.js 가 문법 오류 없이 읽히는지 (한 글자 실수로 앱 전체가 멈추지 않게) */
 try { new Function(js); } catch (e) { errors.push('app/app.js 에 문법 오류가 있어요: ' + e.message); }

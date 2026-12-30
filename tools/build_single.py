@@ -31,7 +31,7 @@ for char_png in sorted((APP / "assets").glob("char-*.png")):
     b64 = base64.b64encode(char_png.read_bytes()).decode()
     html = html.replace(f"assets/{char_png.name}", f"data:image/png;base64,{b64}")
 
-# v1.7.0 — 내 방 배경(손그림 방 6종)과 소품 상점 14종(WebP)도 파일 안에 넣는다
+# v1.7.0~1.7.1 — 내 방 배경(손그림 방 6종)과 소품 상점 23종(WebP)도 파일 안에 넣는다
 for sub, mime in (("rooms", "image/webp"), ("items", "image/webp")):
     for asset in sorted((APP / "assets" / sub).glob("*.webp")):
         b64 = base64.b64encode(asset.read_bytes()).decode()

@@ -116,5 +116,28 @@ const rmOld = unionStates({ terms: {} }, { terms: {} });
 check('예전 저장(room 없음)과 합쳐도 기본 내 방이 생김',
   rmOld.room && rmOld.room.followMode === true && Object.keys(rmOld.room.purchased).length === 0);
 
+/* v1.7.1 — 소품 자유 배치(layout) 합치기: 방별·소품별, 더 나중에 바꾼 기기가 소품마다 이긴다 */
+const la = { terms: {}, room: { at: 1000, purchased: { mug: 1, rug: 1, laptop: 1 }, placed: { mug: true, rug: true, laptop: true },
+  layout: { general: { mug: { x: 40, y: 30, s: 1.2, f: true, z: 5 },
+                       rug: { x: 20, y: 70, s: 1, f: false, z: 1 } } } } };
+const lb = { terms: {}, room: { at: 2000, purchased: { mug: 1 }, placed: { mug: true },
+  layout: { general: { mug: { x: 55, y: 60, s: 1.5, f: false, z: 7 },
+                       laptop: { x: 44, y: 43, s: 1, f: false, z: 5 } },
+            exam: { mug: { x: 900, y: -50, s: 99, f: 1, z: -3 } } } } };
+const lm = unionStates(la, lb);
+check('자유 배치 — 소품마다 더 나중에 바꾼 기기(B)가 이긴다 (mug)',
+  lm.room.layout.general.mug.x === 55 && lm.room.layout.general.mug.y === 60 && lm.room.layout.general.mug.s === 1.5 && lm.room.layout.general.mug.z === 7,
+  JSON.stringify(lm.room.layout.general.mug));
+check('자유 배치 — B 가 안 바꾼 소품(rug)은 A 의 배치가 남는다',
+  lm.room.layout.general.rug && lm.room.layout.general.rug.x === 20 && lm.room.layout.general.rug.f === false);
+check('자유 배치 — B 라면에만 있는 소품(laptop)·방(exam) 도 합쳐진다',
+  !!lm.room.layout.general.laptop && !!lm.room.layout.exam);
+check('자유 배치 — 이상한 값은 범위 안으로 다듬는다 (x≤100 · y≥0 · s≤2.2 · z≥0)',
+  lm.room.layout.exam.mug.x === 100 && lm.room.layout.exam.mug.y === 0 && lm.room.layout.exam.mug.s <= 2.2 && lm.room.layout.exam.mug.z === 0,
+  JSON.stringify(lm.room.layout.exam.mug));
+const lmOld = unionStates({ terms: {} }, { terms: {} });
+check('예전 저장(layout 없음)과 합쳐도 layout 이 빈 객체로 생김',
+  lmOld.room && lmOld.room.layout && typeof lmOld.room.layout === 'object' && Object.keys(lmOld.room.layout).length === 0);
+
 console.log(ok ? '\nALL PASS' : '\nSOME FAILED');
 process.exit(ok ? 0 : 1);

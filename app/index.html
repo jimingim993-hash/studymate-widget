@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko" data-theme="light" data-mode="general" data-app-version="1.7.0">
+<html lang="ko" data-theme="light" data-mode="general" data-app-version="1.7.1">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" id="viewport" content="width=400, initial-scale=1, viewport-fit=cover">
@@ -344,6 +344,28 @@
           <div class="room-char" id="roomChar"></div>
           <div class="room-focus" aria-hidden="true"><i class="f1">✦</i><i class="f2">✦</i><i class="f3">✦</i></div>
           <span class="room-onchip" id="roomOnChip" hidden>● 공부 중</span>
+          <button type="button" class="room-arrange-btn" id="roomArrangeBtn" aria-pressed="false" title="소품을 끌어서 옮기고 꾸며요">🎨 배치 꾸미기</button>
+        </div>
+        <!-- v1.7.1 — 배치 꾸미기 툴바: 고른 소품 크기(−/+) · 좌우 반전 · 앞으로/뒤로 · 기본 위치 · 초기화 · 완료 -->
+        <div class="room-arrange-bar" id="roomArrangeBar" hidden>
+          <div class="rab-row">
+            <span class="rab-sel" id="roomArrangeSel">소품을 눌러 고르세요</span>
+            <div class="rab-group">
+              <button type="button" class="rab-btn" data-rab="smaller" title="작게" aria-label="작게">−</button>
+              <button type="button" class="rab-btn" data-rab="bigger" title="크게" aria-label="크게">+</button>
+              <button type="button" class="rab-btn" data-rab="flip" title="좌우 반전" aria-label="좌우 반전">⇆</button>
+            </div>
+            <div class="rab-group">
+              <button type="button" class="rab-btn" data-rab="back" title="뒤로 보내기">뒤로</button>
+              <button type="button" class="rab-btn" data-rab="front" title="앞으로 가져오기">앞으로</button>
+              <button type="button" class="rab-btn" data-rab="resetOne" title="이 소품을 기본 위치로">기본 위치</button>
+            </div>
+          </div>
+          <div class="rab-row rab-foot">
+            <button type="button" class="rab-btn ghost" data-rab="resetAll" title="이 방의 소품을 모두 기본 배치로">초기화</button>
+            <span class="rab-hint" id="roomArrangeHint">소품을 끌어서 원하는 자리에 놓아 보세요</span>
+            <button type="button" class="rab-btn done" data-rab="done">완료</button>
+          </div>
         </div>
         <div class="room-piggy">
           <div class="rp-card hi"><span>🐷 저금통 · 사용 가능</span><b id="roomPiggyBal">₩0</b></div>
@@ -362,7 +384,7 @@
         <label class="room-follow"><input type="checkbox" id="roomFollowChk" checked><span>모드 따라 방·캐릭터 자동 전환</span></label>
         <h4 class="room-h">소품 상점 <span class="shop-count" id="shopCount">보유 0/14</span></h4>
         <div class="shop" id="shopList"></div>
-        <p class="note">공부한 시간만큼 쌓인 저금통으로 소품을 사요. 산 소품은 언제든 놓기 / 치우기 할 수 있고, 공부를 안 한 날에도 방은 그대로예요.</p>
+        <p class="note">공부한 시간만큼 쌓인 저금통으로 소품을 사요. 산 소품은 언제든 놓기 / 치우기 할 수 있고, <b>🎨 배치 꾸미기</b>로 방 안에서 직접 끌어 옮기고 크기·반전·순서를 바꿔요. 공부를 안 한 날에도 방은 그대로예요.</p>
       </section>
 
       <!-- 모드별 탭 — 내용은 app.js 가 그린다 (v1.5.0) -->
@@ -611,7 +633,7 @@
 
             <h4 class="set-sub">도움 · 정보</h4>
             <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
-            <p class="set-ver" id="setVersion">공부메이트 StudyMate · v1.7.0</p>
+            <p class="set-ver" id="setVersion">공부메이트 StudyMate · v1.7.1</p>
           </div>
         </div>
       </div>
@@ -667,7 +689,7 @@
         </div>
         <p class="keys desk-only">단축키 · Space 시작/일시정지 · D 다크 · F 접기 · Esc 화면 닫기</p>
         <button class="btn-ghost bug-open" data-open-bug="1">🐛 오류 제보 / 문의하기</button>
-        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.7.0</p>
+        <p class="note">만든 사람 · 공부메이트 StudyMate · v1.7.1</p>
       </div>
     </section>
 

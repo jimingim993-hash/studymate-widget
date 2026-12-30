@@ -2393,6 +2393,46 @@ html[data-theme="dark"] .room-item{filter:drop-shadow(0 2px 3px rgba(0,0,0,.4)) 
 html[data-theme="dark"] .room-onchip{color:#3A2A0E}
 .room-onchip[hidden]{display:none !important}
 
+/* v1.7.1 — 소품 자유 배치 · 배치 꾸미기 모드: 무대 위 토글 버튼 · 무대 아래 미니 툴바 · 끌어서 옮기기 */
+.room-arrange-btn{
+  position:absolute;right:8px;top:8px;z-index:60;
+  display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 10px;border-radius:99px;
+  font-size:9.5px;font-weight:800;letter-spacing:-.02em;color:var(--accent-deep);
+  background:rgba(255,252,246,.92);border:1px solid color-mix(in srgb,var(--accent) 42%,var(--line));
+  backdrop-filter:blur(4px);box-shadow:0 2px 6px rgba(80,60,40,.12);
+  -webkit-app-region:no-drag;white-space:nowrap;
+}
+html[data-theme="dark"] .room-arrange-btn{background:rgba(38,33,28,.9);color:#EADFCF;border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
+.room-arrange-btn[aria-pressed="true"]{color:var(--accent-on);background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 86%,#fff 14%),var(--accent));border-color:color-mix(in srgb,var(--accent) 70%,#000 10%)}
+html[data-theme="dark"] .room-arrange-btn[aria-pressed="true"]{color:#1E2721}
+.room-stage.arranging{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 26%,transparent),0 6px 18px rgba(90,70,45,.1)}
+.room-stage.arranging .room-items{touch-action:none}
+.room-stage.arranging .room-item{pointer-events:auto;cursor:grab;touch-action:none;outline:1.5px dashed color-mix(in srgb,var(--accent) 58%,transparent);outline-offset:1px;border-radius:6px}
+.room-stage.arranging .room-item:hover{outline-color:var(--accent)}
+.room-stage.arranging .room-item.sel{outline:2px solid var(--accent);outline-offset:2px;box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 22%,transparent)}
+.room-stage.arranging .room-item.dragging{cursor:grabbing;opacity:.92;filter:drop-shadow(0 6px 8px rgba(60,40,20,.28))}
+.room-stage.arranging .room-focus{opacity:0 !important}
+
+.room-arrange-bar{
+  margin-top:7px;padding:7px 8px;border-radius:13px;display:flex;flex-direction:column;gap:6px;
+  border:1px solid color-mix(in srgb,var(--accent) 34%,var(--line));
+  background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 10%,var(--card)),var(--card));
+  -webkit-app-region:no-drag;
+}
+.room-arrange-bar[hidden]{display:none !important}
+.rab-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.rab-sel{font-size:9.5px;font-weight:800;letter-spacing:-.02em;color:var(--accent-deep);min-width:0;flex:1 1 100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rab-group{display:inline-flex;gap:4px;align-items:center}
+.rab-btn{
+  height:28px;min-width:28px;padding:0 8px;border-radius:9px;font-size:9.5px;font-weight:700;letter-spacing:-.02em;
+  color:var(--ink2);background:var(--card2);border:1px solid var(--line2);white-space:nowrap;
+}
+.rab-btn:hover:not(:disabled){filter:brightness(.97);border-color:color-mix(in srgb,var(--accent) 46%,var(--line))}
+.rab-btn:disabled{opacity:.42;cursor:default}
+.rab-btn.done{margin-left:auto;height:30px;padding:0 14px;font-weight:800;color:var(--accent-on);background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 86%,#fff 14%),var(--accent));border-color:color-mix(in srgb,var(--accent) 70%,#000 10%)}
+html[data-theme="dark"] .rab-btn.done{color:#1E2721}
+.rab-hint{flex:1 1 80px;min-width:0;font-size:8.5px;color:var(--mute);letter-spacing:-.01em;line-height:1.35}
+
 .room-piggy{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:6px;margin-top:8px}
 .rp-card{
   display:flex;flex-direction:column;gap:2px;min-width:0;padding:7px 8px;
@@ -2513,4 +2553,9 @@ html[data-theme="dark"] .rs-done{color:#1E2721}
   .shop-tier{font-size:10.5px}
   .room-setup-sheet .rs-lead{font-size:13px}
   .rs-h{font-size:12.5px}
+  .room-arrange-btn{height:30px;padding:0 12px;font-size:11px}
+  .rab-sel{font-size:11px}
+  .rab-btn{height:34px;min-width:34px;padding:0 10px;font-size:11px}
+  .rab-btn.done{height:36px;padding:0 16px}
+  .rab-hint{font-size:9.5px}
 }

@@ -1,9 +1,9 @@
-/* 공부메이트 StudyMate — 오프라인 캐시 (v53)
+/* 공부메이트 StudyMate — 오프라인 캐시 (v54)
    네트워크가 있으면 항상 새 버전을 먼저 받아 오고(자동 업데이트),
    끊겼을 때만 캐시로 동작한다.
    HTML·JS·CSS 는 브라우저 HTTP 캐시도 건너뛰고(cache: 'no-store')
    매번 서버에서 새로 받아, 새 버전을 올리면 다음 새로고침에 바로 반영된다. */
-const CACHE = 'studymate-v53';
+const CACHE = 'studymate-v54';
 const ASSETS = [
   './',
   './index.html',
@@ -55,6 +55,16 @@ const ASSETS = [
   './assets/items/item-bookshelf.webp',
   './assets/items/item-turntable.webp',
   './assets/items/item-catbed.webp',
+  /* v1.7.1 — 방 배경 장식물을 걷어 내고 소품 상점에 새로 들인 9종 */
+  './assets/items/item-pencilcup.webp',
+  './assets/items/item-slippers.webp',
+  './assets/items/item-wallcalendar.webp',
+  './assets/items/item-totebag.webp',
+  './assets/items/item-basket.webp',
+  './assets/items/item-framedart.webp',
+  './assets/items/item-hangingplant.webp',
+  './assets/items/item-laptop.webp',
+  './assets/items/item-monitor.webp',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];

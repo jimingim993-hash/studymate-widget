@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.7.0';
+  const APP_VERSION = '1.7.1';
   window.STUDYMATE_VERSION = APP_VERSION;
   /* 안드로이드 APK 앱 브릿지 (2026-12-26) — window.StudyMateAndroid 가 있는 APK 안에서만 true.
      일반 브라우저·PC(.exe)에는 이 객체가 없으므로 아래 안드로이드 훅은 하나도 동작하지 않는다. */
@@ -6612,9 +6612,34 @@ ${yrCss}
       if (o.roomByMode && typeof o.roomByMode === 'object') {
         Object.keys(o.roomByMode).forEach(k => { if (/^(general|college|high|job|exam|worker)$/.test(k) && okRoom(o.roomByMode[k])) rbm[k] = o.roomByMode[k]; });
       }
+      /* v1.7.1 — 소품 자유 배치 맵(방별 · 소품별)도 같이 넘긴다 */
+      const lay = {};
+      if (o.layout && typeof o.layout === 'object' && !Array.isArray(o.layout)) {
+        Object.keys(o.layout).forEach(rid => {
+          if (!okRoom(rid)) return;
+          const m0 = o.layout[rid];
+          if (!m0 || typeof m0 !== 'object' || Array.isArray(m0)) return;
+          const m1 = {};
+          Object.keys(m0).forEach(iid => {
+            if (!/^[a-z0-9]{1,20}$/.test(iid)) return;
+            const e2 = m0[iid];
+            if (!e2 || typeof e2 !== 'object' || Array.isArray(e2)) return;
+            const x = Number(e2.x), y = Number(e2.y), s = Number(e2.s), z = Number(e2.z);
+            if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+            m1[iid] = {
+              x: Math.max(0, Math.min(100, Math.round(x * 10) / 10)),
+              y: Math.max(0, Math.min(100, Math.round(y * 10) / 10)),
+              s: Number.isFinite(s) ? Math.max(0.5, Math.min(2.2, Math.round(s * 100) / 100)) : 1,
+              f: !!e2.f,
+              z: Number.isFinite(z) ? Math.max(0, Math.min(40, Math.round(z))) : 1
+            };
+          });
+          if (Object.keys(m1).length) lay[rid] = m1;
+        });
+      }
       return {
         setupDone: !!o.setupDone, followMode: o.followMode !== false, roomByMode: rbm,
-        customRoom: okRoom(o.customRoom) ? o.customRoom : '', purchased: p, placed: q, at: Number(o.at) || 0
+        customRoom: okRoom(o.customRoom) ? o.customRoom : '', purchased: p, placed: q, layout: lay, at: Number(o.at) || 0
       };
     };
     const bR = normR(base && base.room), oR = normR(other.room);
@@ -6625,12 +6650,17 @@ ${yrCss}
       const v = (newR.placed[k] !== undefined) ? newR.placed[k] : oldR.placed[k];
       rPlaced[k] = v !== false;
     });
+    /* 자유 배치는 방별·소품별로 합친다 — 더 나중에 바꾼 기기(newR)가 소품마다 이긴다 */
+    const rLayout = {};
+    [oldR.layout, newR.layout].forEach(L => Object.keys(L || {}).forEach(rid => {
+      rLayout[rid] = Object.assign({}, rLayout[rid], L[rid]);
+    }));
     out.room = {
       setupDone: bR.setupDone || oR.setupDone,
       followMode: newR.followMode,
       roomByMode: Object.assign({}, oldR.roomByMode, newR.roomByMode),
       customRoom: newR.customRoom,
-      purchased: rPurchased, placed: rPlaced,
+      purchased: rPurchased, placed: rPlaced, layout: rLayout,
       at: Math.max(bR.at, oR.at)
     };
     out.updatedAt = Math.max(Number(out.updatedAt) || 0, Number(other.updatedAt) || 0);
@@ -7082,29 +7112,61 @@ ${yrCss}
   const ROOM_TIERS = ['입문', '중급', '프리미엄'];
   const ROOM_TIER_NOTE = { '입문': '₩5,000~15,000', '중급': '₩20,000~45,000', '프리미엄': '₩60,000~120,000' };
   const ROOM_TIER_EMO = { '입문': '🌱', '중급': '🪴', '프리미엄': '✨' };
-  /* 소품 상점 14종 — slot: 방 무대(700×690) 안의 왼쪽·위·너비(%)와 겹침 순서(z) */
+  /* 소품 상점 23종 — slot: 방 무대(700×690) 안의 왼쪽·위·너비(%)와 겹침 순서(z) · ar: 그림 높이÷너비
+     v1.7.1 — 방 배경은 최소한의 뼈대만 남기고, 장식 소품 9종(연필꽂이·실내 슬리퍼·벽 달력·에코백·보관 바구니·
+     풍경 액자·행잉 플랜트·노트북·빈티지 모니터)을 소품 상점에 새로 들였다. 기존 14종 id·가격은 그대로. */
   const ROOM_ITEMS = [
-    { id: 'mug', name: '따뜻한 머그컵', price: 10000, tier: '입문', desc: '따뜻한 차 한 모금', img: 'assets/items/item-mug.webp', slot: { x: 23, y: 51, w: 7, z: 4 } },
-    { id: 'succulent', name: '작은 다육이 화분', price: 8000, tier: '입문', desc: '책상 위 초록 친구', img: 'assets/items/item-succulent.webp', slot: { x: 33.5, y: 47.5, w: 8, z: 4 } },
-    { id: 'clock', name: '미니 탁상시계', price: 12000, tier: '입문', desc: '똑딱똑딱 시간 알림', img: 'assets/items/item-clock.webp', slot: { x: 79, y: 21, w: 8, z: 3 } },
-    { id: 'cushion', name: '파스텔 쿠션', price: 15000, tier: '입문', desc: '폭신한 체크 방석', img: 'assets/items/item-cushion.webp', slot: { x: 51, y: 82, w: 11, z: 2 } },
-    { id: 'books', name: '책 더미 & 북엔드', price: 22000, tier: '중급', desc: '차곡차곡 쌓인 책들', img: 'assets/items/item-books.webp', slot: { x: 24, y: 60, w: 10, z: 2 } },
-    { id: 'moodlamp', name: '무드 스탠드', price: 25000, tier: '중급', desc: '은은한 노란 불빛', img: 'assets/items/item-moodlamp.webp', slot: { x: 55, y: 37, w: 10, z: 4 } },
-    { id: 'corkboard', name: '벽 코르크 보드', price: 28000, tier: '중급', desc: '할 일 메모를 붙이는 보드', img: 'assets/items/item-corkboard.webp', slot: { x: 50, y: 22, w: 15, z: 1 } },
-    { id: 'rug', name: '체크 러그', price: 30000, tier: '중급', desc: '바닥을 데워 주는 러그', img: 'assets/items/item-rug.webp', slot: { x: 36, y: 72, w: 30, z: 1 } },
-    { id: 'garland', name: '가랜드 전구', price: 35000, tier: '중급', desc: '반짝반짝 따뜻한 전구', img: 'assets/items/item-garland.webp', slot: { x: 24, y: 10, w: 30, z: 3 } },
-    { id: 'curtain', name: '아늑한 창가 커튼', price: 60000, tier: '프리미엄', desc: '창가를 부드럽게 감싸는 커튼', img: 'assets/items/item-curtain.webp', slot: { x: 19, y: 15, w: 22, z: 1 } },
-    { id: 'monstera', name: '몬스테라 큰 화분', price: 65000, tier: '프리미엄', desc: '방을 싱그럽게 채우는 큰 잎', img: 'assets/items/item-monstera.webp', slot: { x: 7, y: 57, w: 17, z: 2 } },
-    { id: 'bookshelf', name: '우드 미니 책장', price: 70000, tier: '프리미엄', desc: '책이 차곡차곡 미니 책장', img: 'assets/items/item-bookshelf.webp', slot: { x: 65, y: 39, w: 22, z: 1 } },
-    { id: 'turntable', name: '빈티지 턴테이블', price: 80000, tier: '프리미엄', desc: '잔잔한 음악이 흐르는 라디오', img: 'assets/items/item-turntable.webp', slot: { x: 29, y: 69, w: 12, z: 2 } },
-    { id: 'catbed', name: '고양이 방석', price: 90000, tier: '프리미엄', desc: '새근새근 잠든 고양이', img: 'assets/items/item-catbed.webp', slot: { x: 64, y: 67, w: 16, z: 2 } }
+    { id: 'mug', name: '따뜻한 머그컵', price: 10000, tier: '입문', desc: '따뜻한 차 한 모금', img: 'assets/items/item-mug.webp', ar: 1.188, slot: { x: 23, y: 51, w: 7, z: 4 } },
+    { id: 'succulent', name: '작은 다육이 화분', price: 8000, tier: '입문', desc: '책상 위 초록 친구', img: 'assets/items/item-succulent.webp', ar: 1.32, slot: { x: 33.5, y: 47.5, w: 8, z: 4 } },
+    { id: 'clock', name: '미니 탁상시계', price: 12000, tier: '입문', desc: '똑딱똑딱 시간 알림', img: 'assets/items/item-clock.webp', ar: 1.335, slot: { x: 79, y: 21, w: 8, z: 3 } },
+    { id: 'cushion', name: '파스텔 쿠션', price: 15000, tier: '입문', desc: '폭신한 체크 방석', img: 'assets/items/item-cushion.webp', ar: 0.713, slot: { x: 51, y: 82, w: 11, z: 2 } },
+    { id: 'pencilcup', name: '알록달록 연필꽂이', price: 9000, tier: '입문', desc: '책상 위 연필과 펜', img: 'assets/items/item-pencilcup.webp', ar: 1.655, slot: { x: 59, y: 46, w: 5, z: 6 } },
+    { id: 'slippers', name: '포근한 실내 슬리퍼', price: 10000, tier: '입문', desc: '바닥에 놓인 몽글 슬리퍼', img: 'assets/items/item-slippers.webp', ar: 0.808, slot: { x: 70, y: 84, w: 12, z: 2 } },
+    { id: 'wallcalendar', name: '벽 걸이 달력', price: 12000, tier: '입문', desc: '벽에 건 작은 달력', img: 'assets/items/item-wallcalendar.webp', ar: 1.244, slot: { x: 75, y: 12, w: 9, z: 1 } },
+    { id: 'books', name: '책 더미 & 북엔드', price: 22000, tier: '중급', desc: '차곡차곡 쌓인 책들', img: 'assets/items/item-books.webp', ar: 0.908, slot: { x: 24, y: 60, w: 10, z: 2 } },
+    { id: 'moodlamp', name: '무드 스탠드', price: 25000, tier: '중급', desc: '은은한 노란 불빛', img: 'assets/items/item-moodlamp.webp', ar: 1.633, slot: { x: 55, y: 37, w: 10, z: 4 } },
+    { id: 'corkboard', name: '벽 코르크 보드', price: 28000, tier: '중급', desc: '할 일 메모를 붙이는 보드', img: 'assets/items/item-corkboard.webp', ar: 0.763, slot: { x: 50, y: 22, w: 15, z: 1 } },
+    { id: 'rug', name: '체크 러그', price: 30000, tier: '중급', desc: '바닥을 데워 주는 러그', img: 'assets/items/item-rug.webp', ar: 0.65, slot: { x: 36, y: 72, w: 30, z: 1 } },
+    { id: 'garland', name: '가랜드 전구', price: 35000, tier: '중급', desc: '반짝반짝 따뜻한 전구', img: 'assets/items/item-garland.webp', ar: 0.233, slot: { x: 24, y: 10, w: 30, z: 3 } },
+    { id: 'totebag', name: '에코백', price: 22000, tier: '중급', desc: '벽에 걸어 둔 하트 에코백', img: 'assets/items/item-totebag.webp', ar: 1.644, slot: { x: 86, y: 35, w: 7.5, z: 2 } },
+    { id: 'basket', name: '보관 바구니', price: 23000, tier: '중급', desc: '담요를 넣어 둔 라탄 바구니', img: 'assets/items/item-basket.webp', ar: 0.771, slot: { x: 6, y: 78, w: 11, z: 2 } },
+    { id: 'framedart', name: '풍경 액자', price: 24000, tier: '중급', desc: '초록 언덕이 담긴 나무 액자', img: 'assets/items/item-framedart.webp', ar: 1.143, slot: { x: 57, y: 12, w: 11, z: 1 } },
+    { id: 'hangingplant', name: '행잉 플랜트', price: 26000, tier: '중급', desc: '창가에 매단 초록 플랜트', img: 'assets/items/item-hangingplant.webp', ar: 2.105, slot: { x: 4, y: 3, w: 9, z: 4 } },
+    { id: 'laptop', name: '책상 위 노트북', price: 35000, tier: '중급', desc: '공부할 때 펼쳐 두는 노트북', img: 'assets/items/item-laptop.webp', ar: 0.842, slot: { x: 44, y: 43, w: 13, z: 5 } },
+    { id: 'monitor', name: '빈티지 모니터', price: 45000, tier: '중급', desc: '책상 위 옛날 모니터', img: 'assets/items/item-monitor.webp', ar: 1.081, slot: { x: 60, y: 34, w: 11, z: 5 } },
+    { id: 'curtain', name: '아늑한 창가 커튼', price: 60000, tier: '프리미엄', desc: '창가를 부드럽게 감싸는 커튼', img: 'assets/items/item-curtain.webp', ar: 1.034, slot: { x: 19, y: 15, w: 22, z: 1 } },
+    { id: 'monstera', name: '몬스테라 큰 화분', price: 65000, tier: '프리미엄', desc: '방을 싱그럽게 채우는 큰 잎', img: 'assets/items/item-monstera.webp', ar: 1.356, slot: { x: 7, y: 57, w: 17, z: 2 } },
+    { id: 'bookshelf', name: '우드 미니 책장', price: 70000, tier: '프리미엄', desc: '책이 차곡차곡 미니 책장', img: 'assets/items/item-bookshelf.webp', ar: 1.319, slot: { x: 65, y: 39, w: 22, z: 1 } },
+    { id: 'turntable', name: '빈티지 턴테이블', price: 80000, tier: '프리미엄', desc: '잔잔한 음악이 흐르는 라디오', img: 'assets/items/item-turntable.webp', ar: 0.742, slot: { x: 29, y: 69, w: 12, z: 2 } },
+    { id: 'catbed', name: '고양이 방석', price: 90000, tier: '프리미엄', desc: '새근새근 잠든 고양이', img: 'assets/items/item-catbed.webp', ar: 0.738, slot: { x: 64, y: 67, w: 16, z: 2 } }
   ];
   const ROOM_ITEM_MAP = {};
   ROOM_ITEMS.forEach(it => { ROOM_ITEM_MAP[it.id] = it; });
   const ROOM_CHAR_SLOT = { x: 36, y: 42, w: 30 };
 
   function defaultRoom() {
-    return { setupDone: false, followMode: true, roomByMode: {}, customRoom: '', purchased: {}, placed: {}, at: 0 };
+    return { setupDone: false, followMode: true, roomByMode: {}, customRoom: '', purchased: {}, placed: {}, layout: {}, at: 0 };
+  }
+  /* v1.7.1 — 소품 자유 배치: 무대(700×690) 안 퍼센트 좌표(x,y) · 크기 배율(s) · 좌우 반전(f) · 순서(z)
+     방마다 배경이 달라서 방별로 따로 저장한다. 저장은 S.room.layout[roomId][itemId]. */
+  const ROOM_STAGE_RATIO = 700 / 690;
+  const ROOM_SCALE_MIN = 0.5, ROOM_SCALE_MAX = 2.2, ROOM_Z_MAX = 40;
+  function roomItemBox(it, l) {
+    const s = clamp(Number(l && l.s) || 1, ROOM_SCALE_MIN, ROOM_SCALE_MAX);
+    const w = Math.min(100, it.slot.w * s);
+    const h = Math.min(100, it.slot.w * s * (it.ar || 1) * ROOM_STAGE_RATIO);
+    return { s, w, h };
+  }
+  /* 좌표·크기·순서를 안전한 범위로 다듬는다 — 소품이 방 무대 밖으로 나가지 않게 */
+  function normLayoutEntry(it, e) {
+    if (!it || !e || typeof e !== 'object') return null;
+    const box = roomItemBox(it, e);
+    const x0 = Number(e.x), y0 = Number(e.y);
+    if (!Number.isFinite(x0) || !Number.isFinite(y0)) return null;
+    const x = clamp(x0, 0, Math.max(0, 100 - box.w));
+    const y = clamp(y0, 0, Math.max(0, 100 - box.h));
+    const z = Number.isFinite(Number(e.z)) ? clamp(Math.round(Number(e.z)), 0, ROOM_Z_MAX) : it.slot.z;
+    return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, s: Math.round(box.s * 100) / 100, f: !!e.f, z };
   }
   /* 저장·복원·동기화에서 읽은 내 방 상태를 안전하게 정리한다 (구버전 저장 → 기본값으로) */
   function normRoom(src) {
@@ -7126,6 +7188,19 @@ ${yrCss}
     });
     const plc = (o.placed && typeof o.placed === 'object' && !Array.isArray(o.placed)) ? o.placed : {};
     Object.keys(out.purchased).forEach(id => { out.placed[id] = plc[id] !== false; });
+    /* v1.7.1 — 자유 배치 맵(방별 · 소품별). 모양이 이상한 값은 버리고 기본 위치를 쓴다 */
+    const lay = (o.layout && typeof o.layout === 'object' && !Array.isArray(o.layout)) ? o.layout : {};
+    Object.keys(lay).forEach(rid => {
+      const src2 = lay[rid];
+      if (!ROOM_DEFS[rid] || !src2 || typeof src2 !== 'object' || Array.isArray(src2)) return;
+      const m = {};
+      Object.keys(src2).forEach(iid => {
+        const it = ROOM_ITEM_MAP[iid];
+        const e = normLayoutEntry(it, src2[iid]);
+        if (it && e) m[iid] = e;
+      });
+      if (Object.keys(m).length) out.layout[rid] = m;
+    });
     return out;
   }
   function roomState() {
@@ -7134,6 +7209,7 @@ ${yrCss}
     if (!r.roomByMode || typeof r.roomByMode !== 'object') r.roomByMode = {};
     if (!r.purchased || typeof r.purchased !== 'object') r.purchased = {};
     if (!r.placed || typeof r.placed !== 'object') r.placed = {};
+    if (!r.layout || typeof r.layout !== 'object' || Array.isArray(r.layout)) r.layout = {};
     return r;
   }
   function roomFollowMode() { return roomState().followMode !== false; }
@@ -7149,6 +7225,31 @@ ${yrCss}
   function roomItem(id) { return ROOM_ITEM_MAP[id] || null; }
   function roomOwned(id) { return !!roomState().purchased[id]; }
   function roomPlaced(id) { return roomOwned(id) && roomState().placed[id] !== false; }
+  /* ── 자유 배치(v1.7.1) — 저장된 위치가 없으면 기본 slot, 있으면 그 위치를 쓴다 ── */
+  function roomLayoutFor(rid, it) {
+    const map = roomState().layout[rid] || {};
+    const e = map[it.id];
+    if (e) return { x: e.x, y: e.y, s: e.s, f: !!e.f, z: e.z };
+    return { x: it.slot.x, y: it.slot.y, s: 1, f: false, z: it.slot.z };
+  }
+  function isDefaultLayout(it, l) {
+    return Math.abs(l.x - it.slot.x) < 0.06 && Math.abs(l.y - it.slot.y) < 0.06
+      && Math.abs(l.s - 1) < 0.001 && !l.f && l.z === it.slot.z;
+  }
+  function setRoomItemLayout(rid, it, l) {
+    const r = roomState();
+    if (!r.layout[rid]) r.layout[rid] = {};
+    const e = l ? normLayoutEntry(it, l) : null;
+    if (!e || isDefaultLayout(it, e)) delete r.layout[rid][it.id];
+    else r.layout[rid][it.id] = e;
+    if (!Object.keys(r.layout[rid]).length) delete r.layout[rid];
+    r.at = Date.now();
+  }
+  function roomPlacedList(rid) {
+    return ROOM_ITEMS.filter(it => roomPlaced(it.id))
+      .map(it => ({ it, l: roomLayoutFor(rid, it) }))
+      .sort((a, b) => (a.l.z - b.l.z) || (ROOM_ITEMS.indexOf(a.it) - ROOM_ITEMS.indexOf(b.it)));
+  }
   function roomSpent() {
     const r = roomState();
     let sum = 0;
@@ -7253,7 +7354,8 @@ ${yrCss}
     const rid = currentRoomId();
     const rd = ROOM_DEFS[rid];
     const sig = JSON.stringify([rid, S.settings.character, S.settings.customChar ? 1 : 0, S.settings.customChar2 ? 1 : 0, m,
-      Object.keys(r.purchased).sort().map(k => [k, r.placed[k] !== false]), r.setupDone, r.followMode, r.roomByMode, r.customRoom]);
+      Object.keys(r.purchased).sort().map(k => [k, r.placed[k] !== false]), r.setupDone, r.followMode, r.roomByMode, r.customRoom,
+      r.layout[rid] || 0]);
     if (!force && sig === roomSig) return;
     roomSig = sig;
     stage.dataset.room = rid;
@@ -7266,10 +7368,12 @@ ${yrCss}
     if ($('roomMetaLabel')) $('roomMetaLabel').textContent = `${roomCharName(S.settings.character)}와 함께 · ${rd.desc}`;
     const itemsBox = $('roomItems');
     if (itemsBox) {
-      const placedItems = ROOM_ITEMS.filter(it => roomPlaced(it.id))
-        .sort((a, b) => (a.slot.z - b.slot.z) || (ROOM_ITEMS.indexOf(a) - ROOM_ITEMS.indexOf(b)));
-      itemsBox.innerHTML = placedItems.map(it =>
-        `<img class="room-item" data-item="${it.id}" src="${it.img}" alt="${escapeAttr(it.name)}" title="${escapeAttr(it.name)}" draggable="false" style="left:${it.slot.x}%;top:${it.slot.y}%;width:${it.slot.w}%;z-index:${it.slot.z}">`).join('');
+      const placed = roomPlacedList(rid);
+      itemsBox.innerHTML = placed.map(({ it, l }) => {
+        const box = roomItemBox(it, l);
+        const selCls = (roomArrange.on && roomArrange.sel === it.id) ? ' sel' : '';
+        return `<img class="room-item${selCls}" data-item="${it.id}" src="${it.img}" alt="${escapeAttr(it.name)}" title="${escapeAttr(it.name)}" draggable="false" style="left:${l.x}%;top:${l.y}%;width:${Math.round(box.w * 100) / 100}%;z-index:${l.z};${l.f ? 'transform:scaleX(-1);' : ''}">`;
+      }).join('');
     }
     if ($('roomChar')) {
       $('roomChar').style.left = ROOM_CHAR_SLOT.x + '%';
@@ -7297,6 +7401,7 @@ ${yrCss}
     }
     renderShop();
     updatePiggyUI();
+    if (typeof roomArrangeToolbar === 'function') roomArrangeToolbar();
   }
   function renderShop() {
     const box = $('shopList');
@@ -7434,6 +7539,181 @@ ${yrCss}
       if (foldState.panel) setFold('panel', false);
       switchTab('room');
       renderRoom(true);
+    });
+    bindRoomArrange();
+  }
+
+  /* ── 소품 자유 배치 · 배치 꾸미기 모드 (v1.7.1) ──
+     · ‘배치 꾸미기’를 켜면 방 무대 위 소품을 마우스·터치로 끌어서 옮긴다.
+     · 고른 소품은 − / + 크기 · 좌우 반전 · 앞으로 / 뒤로 · 기본 위치 툴바로 다듬는다.
+     · 바뀐 위치는 S.room.layout[방id][소품id] 에 저장되어 새로고침·기기 간 동기화에도 따라간다. */
+  let roomArrange = { on: false, sel: '', resetArm: false };
+  let roomDrag = null;
+  function roomArrangeToolbar() {
+    const bar = $('roomArrangeBar'), btn = $('roomArrangeBtn'), stage = $('roomStage');
+    if (!bar || !btn || !stage) return;
+    stage.classList.toggle('arranging', !!roomArrange.on);
+    bar.hidden = !roomArrange.on;
+    btn.setAttribute('aria-pressed', roomArrange.on ? 'true' : 'false');
+    btn.textContent = roomArrange.on ? '✓ 배치 완료' : '🎨 배치 꾸미기';
+    const rid = currentRoomId();
+    const any = roomPlacedList(rid).length > 0;
+    const it = roomArrange.sel ? roomItem(roomArrange.sel) : null;
+    const selOn = !!(it && roomPlaced(it.id));
+    if (!selOn) roomArrange.sel = '';
+    if ($('roomArrangeSel')) {
+      $('roomArrangeSel').textContent = selOn ? `${it.name} 선택됨` : (any ? '소품을 눌러 고르세요' : '아직 방에 놓인 소품이 없어요');
+    }
+    if ($('roomArrangeHint')) {
+      $('roomArrangeHint').textContent = any
+        ? (selOn ? '끄는 대로 움직여요 · 크기·반전·순서도 바꿔 보세요' : '소품을 끌어서 원하는 자리에 놓아 보세요')
+        : '아래 소품 상점에서 소품을 사서 놓으면 여기서 꾸밀 수 있어요';
+    }
+    document.querySelectorAll('#roomArrangeBar [data-rab]').forEach(b => {
+      const act = b.dataset.rab;
+      if (act === 'done') return;
+      if (act === 'resetAll') {
+        b.disabled = !any;
+        if (!roomArrange.resetArm) b.textContent = '초기화';
+        return;
+      }
+      b.disabled = !selOn;
+    });
+    document.querySelectorAll('#roomItems .room-item').forEach(el => {
+      el.classList.toggle('sel', !!roomArrange.on && el.dataset.item === roomArrange.sel);
+    });
+  }
+  function setRoomArrange(on) {
+    roomArrange.on = !!on;
+    roomArrange.resetArm = false;
+    if (!on) { roomArrange.sel = ''; stopRoomDrag(); }
+    roomArrangeToolbar();
+  }
+  function selectRoomItem(id) {
+    if (!roomArrange.on) return;
+    roomArrange.sel = (id && roomItem(id)) ? id : '';
+    roomArrangeToolbar();
+  }
+  function stopRoomDrag() {
+    if (roomDrag && roomDrag.el) {
+      try { roomDrag.el.classList.remove('dragging'); roomDrag.el.releasePointerCapture(roomDrag.pointerId); } catch (err) {}
+    }
+    roomDrag = null;
+  }
+  function beginRoomDrag(e, el) {
+    if (!roomArrange.on) return;
+    const stage = $('roomStage');
+    const it = el && el.dataset ? roomItem(el.dataset.item) : null;
+    if (!stage || !it || !roomPlaced(it.id)) return;
+    selectRoomItem(it.id);
+    const er = el.getBoundingClientRect();
+    const rid = currentRoomId();
+    const cur = roomLayoutFor(rid, it);
+    const box = roomItemBox(it, cur);
+    roomDrag = {
+      id: it.id, rid, el, stage, pointerId: e.pointerId,
+      grabX: clamp(e.clientX - er.left, 0, er.width),
+      grabY: clamp(e.clientY - er.top, 0, er.height),
+      startX: e.clientX, startY: e.clientY, moved: false,
+      wPct: box.w, hPct: box.h,
+      x: cur.x, y: cur.y, s: box.s, f: cur.f, z: cur.z
+    };
+    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+    el.classList.add('dragging');
+  }
+  function moveRoomDrag(e) {
+    const d = roomDrag;
+    if (!d || e.pointerId !== d.pointerId) return;
+    if (!d.moved && Math.abs(e.clientX - d.startX) + Math.abs(e.clientY - d.startY) > 3) d.moved = true;
+    if (!d.moved) return;
+    if (e.cancelable) e.preventDefault();
+    const sr = d.stage.getBoundingClientRect();
+    if (!sr.width || !sr.height) return;
+    d.x = clamp(((e.clientX - sr.left - d.grabX) / sr.width) * 100, 0, Math.max(0, 100 - d.wPct));
+    d.y = clamp(((e.clientY - sr.top - d.grabY) / sr.height) * 100, 0, Math.max(0, 100 - d.hPct));
+    d.el.style.left = d.x + '%';
+    d.el.style.top = d.y + '%';
+  }
+  function endRoomDrag(e) {
+    const d = roomDrag;
+    if (!d || (e && e.pointerId !== undefined && e.pointerId !== d.pointerId)) return;
+    roomDrag = null;
+    try { d.el.classList.remove('dragging'); d.el.releasePointerCapture(d.pointerId); } catch (err) {}
+    if (!d.moved) return;
+    const it = roomItem(d.id);
+    if (!it) return;
+    setRoomItemLayout(d.rid, it, { x: d.x, y: d.y, s: d.s, f: d.f, z: d.z });
+    save(true);
+    renderRoom(true);
+  }
+  function roomArrangeAction(act) {
+    if (act === 'done') { setRoomArrange(false); return; }
+    const rid = currentRoomId();
+    const r = roomState();
+    if (act === 'resetAll') {
+      if (!roomPlacedList(rid).length) return;
+      if (!roomArrange.resetArm) {
+        roomArrange.resetArm = true;
+        const rb = document.querySelector('#roomArrangeBar [data-rab="resetAll"]');
+        if (rb) rb.textContent = '한 번 더 누르면 초기화';
+        setTimeout(() => { if (roomArrange.resetArm) { roomArrange.resetArm = false; roomArrangeToolbar(); } }, 3500);
+        return;
+      }
+      roomArrange.resetArm = false;
+      delete r.layout[rid];
+      r.at = Date.now();
+      save(true);
+      renderRoom(true);
+      toast('소품을 기본 배치로 되돌렸어요');
+      return;
+    }
+    const it = roomArrange.sel ? roomItem(roomArrange.sel) : null;
+    if (!it || !roomPlaced(it.id)) return;
+    const cur = roomLayoutFor(rid, it);
+    const next = Object.assign({}, cur);
+    if (act === 'smaller') next.s = clamp(cur.s / 1.15, ROOM_SCALE_MIN, ROOM_SCALE_MAX);
+    else if (act === 'bigger') next.s = clamp(cur.s * 1.15, ROOM_SCALE_MIN, ROOM_SCALE_MAX);
+    else if (act === 'flip') next.f = !cur.f;
+    else if (act === 'front') { const zs = roomPlacedList(rid).map(o => o.l.z); next.z = clamp(Math.max.apply(null, zs) + 1, 0, ROOM_Z_MAX); }
+    else if (act === 'back') { const zs = roomPlacedList(rid).map(o => o.l.z); next.z = clamp(Math.min.apply(null, zs) - 1, 0, ROOM_Z_MAX); }
+    else if (act === 'resetOne') {
+      setRoomItemLayout(rid, it, null);
+      save(true);
+      renderRoom(true);
+      toast(`${it.name}${josa(it.name, '을', '를')} 기본 위치로 되돌렸어요`);
+      return;
+    } else return;
+    setRoomItemLayout(rid, it, next);
+    save(true);
+    renderRoom(true);
+  }
+  function bindRoomArrange() {
+    if ($('roomArrangeBtn')) $('roomArrangeBtn').addEventListener('click', () => setRoomArrange(!roomArrange.on));
+    const bar = $('roomArrangeBar');
+    if (bar) {
+      bar.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-rab]');
+        if (b && !b.disabled) roomArrangeAction(b.dataset.rab);
+      });
+    }
+    const itemsBox = $('roomItems');
+    if (itemsBox) {
+      itemsBox.addEventListener('pointerdown', (e) => {
+        if (!roomArrange.on) return;
+        const el = e.target.closest('.room-item');
+        if (!el) { selectRoomItem(''); return; }
+        if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+        e.preventDefault();
+        beginRoomDrag(e, el);
+      });
+    }
+    window.addEventListener('pointermove', moveRoomDrag, { passive: false });
+    window.addEventListener('pointerup', endRoomDrag);
+    window.addEventListener('pointercancel', endRoomDrag);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && roomArrange.on && !(e.target && e.target.closest && e.target.closest('input,textarea,select'))) {
+        setRoomArrange(false);
+      }
     });
   }
 
