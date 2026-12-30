@@ -282,7 +282,7 @@ def main(browser):
     mug3 = item_snap(pg, "mug")
     check("6c 라이브 툴바 — `+` 크기(배율 1.15) · `⇆` 좌우 반전(scaleX(-1)) · `앞으로`(겹침 순서 최상위 z)",
           abs(lay2["s"] - 1.15) < 0.001 and lay2["f"] is True and "matrix(-1" in mug3["tf"]
-          and lay2["z"] > max(Number(mug2["z"]), 4), (lay2, mug3["tf"]))
+          and lay2["z"] > max(float(mug2["z"]), 4), (lay2, mug3["tf"]))
     pg.screenshot(path=str(OUT / "live-8-arrange-tools.png"))
 
     # 새로고침(F5) 뒤에도 배치 유지
@@ -332,9 +332,21 @@ def main(browser):
     check("6f 라이브 세 소품을 각자 자리로 끌어 배치 → `완료` 로 종료(툴바 숨김·버튼 `🎨 배치 꾸미기`) · layout 3개 저장",
           set(lay_final.keys()) == {"mug", "succulent", "pencilcup"} and b_done["barHidden"] is True
           and b_done["arranging"] is False and b_done["btn"] == "🎨 배치 꾸미기", (list(lay_final.keys()), b_done))
+    # 새로고침해도 배치가 그대로인지 한 번 더 확인하고, 방 무대가 온전히 보이게 놓아 스크린샷
+    pg.reload(wait_until="load")
+    pg.wait_for_timeout(2500)
+    if pg.evaluate("document.querySelectorAll('.sheet.open').length"):
+        pg.keyboard.press("Escape")
+        pg.wait_for_timeout(250)
+    pg.click("#tabs [data-tab='room']")
+    pg.wait_for_timeout(600)
     pg.evaluate("""() => { const p = document.querySelector('#panel-room'), st = document.querySelector('#roomStage');
-      p.scrollTop = Math.max(0, st.offsetTop - 70); }""")
-    pg.wait_for_timeout(300)
+      p.scrollTop = st.offsetTop + 10; }""")
+    pg.wait_for_timeout(350)
+    lay_final2 = room_layout(pg, "general")
+    check("6f2 라이브 다시 새로고침해도 배치 3개 그대로 · 방 무대가 온전히 보임",
+          set(lay_final2.keys()) == {"mug", "succulent", "pencilcup"}
+          and abs(lay_final2["mug"]["x"] - lay_final["mug"]["x"]) < 0.2, list(lay_final2.keys()))
     pg.screenshot(path=str(OUT / "live-10-arranged-room.png"))
 
     # 잔액 부족 — 고양이 방석 ₩90,000 (잔액 ₩9,120 → ₩80,880 부족)
