@@ -361,6 +361,26 @@ need(css.includes('--pl-hour-on:#A8926F;') && css.includes('--pl-hour-on:#554B3E
   && css.includes('.pl-row:last-child .pl-c.on::after{display:none}'),
   'app/styles.css 에 플래너 채운 칸 1시간 경계선(--pl-hour-on · .pl-c.on::after)이 없어요');
 
+/* v1.7.3 — 2027년 최저시급 10,700원 · 옛 기본값(10,320원) 한 번만 올리는 마이그레이션 */
+need(js.includes('const WAGE_DEFAULT = 10700;') && js.includes('const WAGE_OLD_DEFAULT = 10320;')
+  && js.includes('const WAGE_REV = 2027;') && js.includes('wageRev: WAGE_REV'),
+  'app/app.js 에 2027년 최저시급 상수(WAGE_DEFAULT 10700 · WAGE_OLD_DEFAULT 10320 · WAGE_REV 2027)가 없어요');
+need(js.includes("const rawSettings = raw.settings || {};")
+  && js.includes("if (Number(rawSettings.wageRev) !== WAGE_REV) {")
+  && js.includes("if (Number(rawSettings.wage) === WAGE_OLD_DEFAULT) base.settings.wage = WAGE_DEFAULT;")
+  && js.includes("base.settings.wageRev = WAGE_REV;"),
+  'app/app.js merge() 에 옛 기본 시급(10,320원)만 한 번 10,700원으로 올리는 마이그레이션이 없어요');
+need(html.includes('2027년 최저시급은 10,700원이에요.') && js.includes("'2027년 최저시급은 10,700원이에요. '")
+  && html.includes('id="wageLine">시급 ₩10,700<') && html.includes('오전 7시 초기화 · ₩10,700 · 기말'),
+  'app/index.html·app/app.js 에 2027년 최저시급 10,700원 안내·표시가 없어요');
+need(CACHE_RE && Number(CACHE_RE[1]) >= 56, `app/sw.js 캐시가 v${CACHE_RE ? CACHE_RE[1] : '?'} 예요 (v1.7.3 은 v56 이상)`);
+need(js.includes('function submitTodoForm(form)') && js.includes("input.dataset.enterCompose") && js.includes("t.dataset.ime = '0';")
+  && js.includes("cardList.addEventListener('keyup', (e) => {"),
+  'app/app.js 에 갤탭·안드로이드 할 일 등록 수정(submitTodoForm · enterCompose · focusout 조합 초기화)이 없어요');
+need(read('README.md').includes('2027년 최저시급(10,700원)') && read('README.md').includes('StudyMate-Widget-1.7.3-portable.exe')
+  && read('README.md').includes('StudyMate-Setup-1.7.3.exe'),
+  'README.md 에 2027년 최저시급(10,700원) 설명이나 v1.7.3 exe 이름이 없어요');
+
 /* v1.4.10 — app.js 가 문법 오류 없이 읽히는지 (한 글자 실수로 앱 전체가 멈추지 않게) */
 try { new Function(js); } catch (e) { errors.push('app/app.js 에 문법 오류가 있어요: ' + e.message); }
 

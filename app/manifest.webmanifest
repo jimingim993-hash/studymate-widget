@@ -1,7 +1,7 @@
 {
   "name": "공부메이트",
   "short_name": "공부메이트",
-  "description": "공부한 시간이 2026년 최저시급만큼 쌓이는 공부 타이머 위젯",
+  "description": "공부한 시간이 2027년 최저시급만큼 쌓이는 공부 타이머 위젯",
   "lang": "ko",
   "start_url": "./index.html",
   "scope": "./",

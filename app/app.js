@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.7.2';
+  const APP_VERSION = '1.7.3';
   window.STUDYMATE_VERSION = APP_VERSION;
   /* 안드로이드 APK 앱 브릿지 (2026-12-26) — window.StudyMateAndroid 가 있는 APK 안에서만 true.
      일반 브라우저·PC(.exe)에는 이 객체가 없으므로 아래 안드로이드 훅은 하나도 동작하지 않는다. */
@@ -28,7 +28,9 @@
     const r = e && e.reason;
     pushBugLog(`[reject] ${(r && (r.stack || r.message)) || String(r)}`);
   });
-  const WAGE_DEFAULT = 10320;
+  const WAGE_DEFAULT = 10700;       // 2027년 최저시급 (고용노동부 고시 제2026-60호 · 2027.1.1~12.31)
+  const WAGE_OLD_DEFAULT = 10320;   // 2026년 최저시급 — v1.7.3에서 옛 기본값만 한 번 올린다
+  const WAGE_REV = 2027;            // 시급 기본값 세대 표시 — 한 번 올린 뒤에는 직접 고른 10,320원도 유지
   const KEY = 'studymate.v1';
   const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
   const TERM_DEFAULT = '2026-2학기';
@@ -1192,6 +1194,7 @@
       updatedAt: Date.now(),   // 마지막으로 내용이 바뀐 시각 (기기 간 동기화 충돌 판단용)
       settings: {
         wage: WAGE_DEFAULT,
+        wageRev: WAGE_REV,   // v1.7.3 — 2027년 최저시급 기본값 반영 세대
         goalHours: 0,   // 0 = 자유 스톳워치
         /* v1.5.6 — D-day 는 모드마다 따로 { college: { name, date }, ... } — 지금 모드에 없으면 안 보인다 */
         ddays: {},
@@ -1559,7 +1562,16 @@
     if (!raw || typeof raw !== 'object') return base;
     base.updatedAt = (Number.isFinite(Number(raw.updatedAt)) && Number(raw.updatedAt) > 0)
       ? Number(raw.updatedAt) : 0;
-    base.settings = Object.assign(base.settings, raw.settings || {});
+    const rawSettings = raw.settings || {};
+    base.settings = Object.assign(base.settings, rawSettings);
+    /* v1.7.3 — 2027년 최저시급(10,700원) 반영. 시급을 직접 바꾸지 않아 옛 기본값(10,320원)이
+       그대로 남은 저장(raw 에 wageRev 없음)만 한 번 10,700원으로 올린다. 그 밖의 사용자 지정
+       시급과 과거 기록·저금통 금액은 건드리지 않는다. 원본에 wageRev 2027이 이미 있으면
+       이후에 고른 10,320원도 그대로 둔다. (DEFAULT() 의 wageRev 를 보면 안 되고 raw 를 봐야 한다) */
+    if (Number(rawSettings.wageRev) !== WAGE_REV) {
+      if (Number(rawSettings.wage) === WAGE_OLD_DEFAULT) base.settings.wage = WAGE_DEFAULT;
+      base.settings.wageRev = WAGE_REV;
+    }
     /* 내가 올린 사진 (v1.4.20) — data URL 모양이 아니거나 너무 크면 버린다 */
     const okCharImg = (v) => typeof v === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,/.test(v) && v.length <= CUSTOM_CHAR_MAX_CHARS * 1.6;
     if (!okCharImg(base.settings.customChar)) delete base.settings.customChar;
@@ -3803,7 +3815,7 @@
       const mm = MODES[S.settings.mode] || MODES.general;
       $('setDdayModeNote').textContent = `${mm.icon} ${mm.name} 모드의 D-day예요 · 모드마다 따로 저장되고, 비우면 안 보여요`;
     }
-    $('wageHint').textContent = (S.settings.wage === WAGE_DEFAULT ? '2026년 최저시급은 10,320원이에요. ' : '')
+    $('wageHint').textContent = (S.settings.wage === WAGE_DEFAULT ? '2027년 최저시급은 10,700원이에요. ' : '')
       + `1시간 공부하면 ${won(S.settings.wage)}이 쌓여요.`;
     $('savePath').textContent = window.studymate
       ? `PC 앱 저장소(userData)에 자동 저장돼요 · v${APP_VERSION}`
@@ -4013,43 +4025,78 @@
       e.stopPropagation();
       cancelRenameSubject();
     });
-    cardList.addEventListener('submit', (e) => {
-      const form = e.target.closest('[data-add-stodo]');
-      if (!form) return;
-      e.preventDefault();
+    /* 할 일 등록 — ＋ 버튼(터치·클릭)과 Enter 가 같은 길을 쓴다 (v1.7.3)
+       갤탭·안드로이드 한글 IME 는 조합 중 Enter 를 keydown(229) → compositionend → keyup 순으로 보내고,
+       가끔 compositionend 없이 입력칸을 벗어나 composing 이 켜진 채 남는다. 버튼을 직접 누른 것은
+       조합 상태와 상관없이 지금 입력값 그대로 등록하고, 터치 기기의 Enter 는 조합이 끝난 keyup 에서 등록한다. */
+    function submitTodoForm(form) {
+      if (!form) return false;
       const sid = form.dataset.addStodo;
       const input = form.querySelector('input');
-      /* 한글 조합 중 엔터로 일부 글자만 담기는 것 방지 */
-      if (composing || (input && input.dataset.ime === '1')) { if (input) input.focus(); return; }
-      /* 추가된 글자가 다시 그린 입력칸에 남아 있지 않도록 먼저 비운다 (안 들어가면 되돌림) */
       const typed = input ? input.value : '';
+      if (!String(typed || '').trim()) { if (input) input.focus({ preventScroll: true }); return false; }
+      /* 추가된 글자가 다시 그린 입력칸에 남아 있지 않도록 먼저 비운다 (안 들어가면 되돌림) */
       if (input) input.value = '';
+      composing = false;
+      if (input && input.dataset) input.dataset.ime = '0';
       if (!addTodo(sid, typed) && input) input.value = typed;
       const again = cardList.querySelector(`[data-add-stodo="${sid}"] input`);
       if (again) again.focus({ preventScroll: true });
       else if (input) input.focus({ preventScroll: true });
-    });
-    /* 할 일 입력칸: 클릭·엔터 모두 포커스를 유지하면서 추가 */
-    cardList.addEventListener('keydown', (e) => {
-      const input = e.target.closest && e.target.closest('[data-add-stodo] input');
-      if (!input || e.key !== 'Enter') return;
-      if (e.isComposing || e.keyCode === 229 || composing) return;  // 조합 중에는 확정만
-      e.preventDefault();
-      const form = input.closest('[data-add-stodo]');
+      return true;
+    }
+    cardList.addEventListener('submit', (e) => {
+      const form = e.target.closest('[data-add-stodo]');
       if (!form) return;
-      const sid = form.dataset.addStodo;
-      const typed = input.value;
-      input.value = '';
-      if (!addTodo(sid, typed)) input.value = typed;
-      const again = cardList.querySelector(`[data-add-stodo="${sid}"] input`);
-      if (again) again.focus({ preventScroll: true });
-      else input.focus({ preventScroll: true });
+      e.preventDefault();
+      const input = form.querySelector('input');
+      /* 한글 조합 중 엔터로 일부 글자만 담기는 것 방지 — 조합이 끝난 뒤 다시 누르면 등록된다 */
+      if (composing || (input && input.dataset.ime === '1')) { if (input) input.focus(); return; }
+      submitTodoForm(form);
     });
+    /* ＋ 버튼은 터치·클릭으로 직접 누르면 조합 중이어도 바로 등록 (form submit 중복 방지) */
     cardList.addEventListener('click', (e) => {
+      const btn = e.target.closest && e.target.closest('[data-add-stodo] button');
+      if (btn) {
+        e.preventDefault();
+        submitTodoForm(btn.closest('[data-add-stodo]'));
+        return;
+      }
       const input = e.target.closest && e.target.closest('[data-add-stodo] input');
       if (input && document.activeElement !== input) input.focus({ preventScroll: true });
     });
-    /* 한글 IME 조합 여부를 기억해 두고, 조합 중 엔터를 무시한다 */
+    /* 터치 기기(갤탭·폰)에서만 — 안드로이드 IME 의 조합 중 Enter(keydown 229) 뒤 keyup 에서 한 번 등록 */
+    const touchIme = (() => {
+      try { return !!(window.matchMedia && matchMedia('(pointer: coarse)').matches) || (navigator.maxTouchPoints || 0) > 0; }
+      catch (e) { return false; }
+    })();
+    cardList.addEventListener('keydown', (e) => {
+      const input = e.target.closest && e.target.closest('[data-add-stodo] input');
+      if (!input || e.key !== 'Enter') return;
+      if (e.isComposing || e.keyCode === 229 || composing) { if (input.dataset) input.dataset.enterCompose = '1'; return; }  // 조합 중에는 확정만
+      if (input.dataset && input.dataset.enterCompose) delete input.dataset.enterCompose;
+      e.preventDefault();
+      submitTodoForm(input.closest('[data-add-stodo]'));
+    });
+    cardList.addEventListener('keyup', (e) => {
+      const input = e.target.closest && e.target.closest('[data-add-stodo] input');
+      if (!input || e.key !== 'Enter' || !touchIme || !input.dataset || input.dataset.enterCompose !== '1') return;
+      const form = input.closest('[data-add-stodo]');
+      if (!form) return;
+      const sid = form.dataset.addStodo;
+      /* compositionend 가 keyup 직후에 오는 키보드도 있어 한 박자 뒤에 확인한다 */
+      setTimeout(() => {
+        const f2 = cardList.querySelector(`[data-add-stodo="${sid}"]`);
+        const i2 = f2 && f2.querySelector('input');
+        if (!f2 || !i2) return;
+        if (i2.dataset) delete i2.dataset.enterCompose;
+        if (composing || (i2.dataset && i2.dataset.ime === '1') || !i2.value.trim()) return;
+        submitTodoForm(f2);
+      }, 0);
+    });
+    /* 한글 IME 조합 여부를 기억해 두고, 조합 중 엔터를 무시한다.
+       입력칸을 벗어나면 조합은 끝난 것 — compositionend 가 오지 않는 갤탭·삼성 키보드에서도
+       조합 상태가 남아 등록이 계속 막히지 않게 한다 (v1.7.3). */
     document.addEventListener('compositionstart', (e) => {
       composing = true;
       if (e.target && e.target.dataset) e.target.dataset.ime = '1';
@@ -4057,6 +4104,14 @@
     document.addEventListener('compositionend', (e) => {
       composing = false;
       if (e.target && e.target.dataset) e.target.dataset.ime = '0';
+    }, true);
+    document.addEventListener('focusout', (e) => {
+      const t = e.target;
+      if (!t || !t.dataset) return;
+      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') {
+        composing = false;
+        t.dataset.ime = '0';
+      }
     }, true);
     /* 입력칸에서 커서가 빠지면, 미뤄 둔 카드 갱신을 한 번 적용한다 */
     const refreshSubjectsIfIdle = () => { if (!subjectInputBusy($('scardList'))) renderSubjectTab(); };
@@ -4460,7 +4515,7 @@
       save(true); renderHero(); renderSettings(); renderCalendar();
       toast(S.settings.goalHours > 0 ? '목표 시간을 켰어요' : '자유 스톱워치로 바꿨어요');
     });
-    bindNum('setWage', v => { S.settings.wage = clamp(Math.round(v || WAGE_DEFAULT), 1000, 1000000); });
+    bindNum('setWage', v => { S.settings.wage = clamp(Math.round(v || WAGE_DEFAULT), 1000, 1000000); S.settings.wageRev = WAGE_REV; });
     $('setDayStart').addEventListener('change', (e) => {
       S.settings.dayStart = Number(e.target.value);
       currentStudyKey = studyKey();
@@ -9999,9 +10054,13 @@ ${yrCss}
     if (!raw) {
       try { raw = localStorage.getItem(KEY); } catch (e) {}
     }
+    let wageNormNeeded = false;
     if (raw) {
       let parsed = null;
       try { parsed = JSON.parse(raw); } catch (e) { parsed = null; }
+      /* v1.7.3 — 예전 저장(시급 기본값 세대 표시 없음)은 merge 가 새 기본값·세대 표시를 넣는다.
+         바뀐 설정이 클라우드에도 한 번 올라가게 표시해 둔다. */
+      wageNormNeeded = !!parsed && !(parsed.settings && Number(parsed.settings.wageRev) === WAGE_REV);
       S = parsed ? merge(parsed) : DEFAULT();
       if (parsed && typeof parsed.updatedAt === 'number') S.updatedAt = Math.max(0, parsed.updatedAt);
       /* v1.4.0 이전 기록에는 updatedAt 이 없다 — 이 기기 것이 바탕본이므로 지금 시각으로 둔다 */
@@ -10071,6 +10130,7 @@ ${yrCss}
     /* 지금 남아 있는 할 일(오늘 적은 것)을 바로 그날 기록에 넣는다 (v1.4.22) */
     logAllTodos();
     save(true);   // 첫 실행·이전 버전 마이그레이션 결과를 바로 남긴다
+    if (wageNormNeeded && syncOn()) scheduleSyncPush();   // v1.7.3 시급 기본값 정리 결과를 기기 간에도 반영
 
     /* 접은 상자 모양 — 놓은 방향(오른쪽·왼쪽·위·아래·가운데)에 맞춘다 (v1.4.14) */
     const applyDock = (d) => {
