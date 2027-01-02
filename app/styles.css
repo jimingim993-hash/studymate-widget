@@ -17,6 +17,8 @@ html,body,.shell,.card,.mini,.sheet,.toast{forced-color-adjust:none}
   /* 플래너 격자선 — 크림·베이지 바탕에서도 또렷하게 보이는 따뜻한 회갈색 (v1.4.17) */
   --pl-line:#D9C9B2;
   --pl-line2:#C4B096;
+  /* 색을 채운 칸 위에 그리는 1시간 경계선 (v1.7.2) — 채운 과목 색 위에서도 보이도록 한 단계 진하게 */
+  --pl-hour-on:#A8926F;
   --bg1:#FFFCF7;
   --bg2:#F6EFE4;
   --card:#FFFFFF;
@@ -42,6 +44,7 @@ html[data-theme="dark"]{
   /* 다크 — 어두운 카드(#2B2722) 위에서도 보이도록 한 단계 밝게 (v1.4.17) */
   --pl-line:#554B3E;
   --pl-line2:#6B5F4E;
+  --pl-hour-on:#554B3E;
   --bg1:#221F1B;
   --bg2:#181613;
   --card:#2B2722;
@@ -1328,6 +1331,14 @@ html[data-theme="dark"] .ses-del{color:#E7A78F;border-color:#4C3A31}
 .pl-c{display:block;background-clip:padding-box;border-right:1px solid var(--pl-line)}
 .pl-row .pl-c:last-child{border-right:0}
 .pl-c.on{border-right-color:var(--pl-line)}
+/* v1.7.2 — 색을 채운 칸 위에서도 1시간 경계선이 또렷하게 보이게 한다.
+   채운 칸의 배경(clip: padding-box)이 .pl-row 의 border-bottom 1px 을 덮어, 칠한 줄은
+   1시간 경계선이 아예 사라졌다. 채운 칸 아래 1px 에만 시간 경계선을 겹쳐 그린다
+   — 빈 칸의 분선·시간선과 맨아래 줄(테두리 없음)은 그대로 둔다. */
+.pl-c.on{position:relative}
+.pl-c.on::after{content:'';position:absolute;left:0;right:-1px;bottom:0;height:1px;background:var(--pl-hour-on);pointer-events:none}
+.pl-row .pl-c:last-child.on::after{right:0}
+.pl-row:last-child .pl-c.on::after{display:none}
 .pl-legend{display:flex;flex-wrap:wrap;gap:3px 9px;margin-top:5px;font-size:9px;color:var(--ink2)}
 .pl-lg{display:inline-flex;align-items:center;gap:4px}
 .pl-lg i{width:9px;height:9px;border-radius:3px;display:inline-block}

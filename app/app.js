@@ -3,7 +3,7 @@
   'use strict';
 
   /* ─────────────── 상수 · 기본값 ─────────────── */
-  const APP_VERSION = '1.7.1';
+  const APP_VERSION = '1.7.2';
   window.STUDYMATE_VERSION = APP_VERSION;
   /* 안드로이드 APK 앱 브릿지 (2026-12-26) — window.StudyMateAndroid 가 있는 APK 안에서만 true.
      일반 브라우저·PC(.exe)에는 이 객체가 없으므로 아래 안드로이드 훅은 하나도 동작하지 않는다. */

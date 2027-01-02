@@ -355,6 +355,12 @@ need(js.includes('r.layout[rid] || 0') && js.includes('layout: rLayout') && js.i
 need(css.includes('.room-arrange-btn') && css.includes('.room-arrange-bar') && css.includes('.room-stage.arranging .room-item'),
   'app/styles.css 에 배치 꾸미기 스타일(.room-arrange-btn/.room-arrange-bar/.arranging .room-item)이 없어요');
 
+/* v1.7.2 — 달력 아래 10분 플래너: 색을 채운 칸(.pl-c.on) 위에도 1시간 경계선이 보이게 */
+need(css.includes('--pl-hour-on:#A8926F;') && css.includes('--pl-hour-on:#554B3E;')
+  && css.includes('.pl-c.on::after{content:\'\';position:absolute;left:0;right:-1px;bottom:0;height:1px;background:var(--pl-hour-on);pointer-events:none}')
+  && css.includes('.pl-row:last-child .pl-c.on::after{display:none}'),
+  'app/styles.css 에 플래너 채운 칸 1시간 경계선(--pl-hour-on · .pl-c.on::after)이 없어요');
+
 /* v1.4.10 — app.js 가 문법 오류 없이 읽히는지 (한 글자 실수로 앱 전체가 멈추지 않게) */
 try { new Function(js); } catch (e) { errors.push('app/app.js 에 문법 오류가 있어요: ' + e.message); }
 
